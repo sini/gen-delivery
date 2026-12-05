@@ -71,6 +71,7 @@ let
       algebra
       prelude
       graph
+      identity
       ;
     scope = scope // {
       resolve =
@@ -308,6 +309,86 @@ let
         };
       in
       builtins.deepSeq r.realized.c.${ln d} d;
+    # den-hoag-sqsru: a merge through DISTINCT relay cells per level whose merge routes CARRY A PATH: mergeDepth's
+    # shape with l(i+1)'s two routes at `importsAt [ "sub" ]`. The fixture's receiver declares no `sub`, so the read
+    # is the deepest target's wrapper imports, every function-form module applied and forced (the carriage alone);
+    # its value is the depth.
+    mergePath =
+      let
+        d = builtins.fromJSON n;
+        fx = import forwardFixtureSrc {
+          inherit genDelivery;
+          lib = import "${nixpkgsSrc}/lib";
+        };
+        ln = i: "l${toString i}";
+        ix = builtins.genList (i: i) d;
+        w1 =
+          name: o: from: path:
+          fx.route {
+            inherit name path;
+            order = [ o ];
+            from = {
+              class = "c";
+              node = from;
+            };
+            select = "cell";
+          };
+        own = t: {
+          name = t;
+          value.c = [
+            [
+              "own"
+              (fx.own t)
+            ]
+          ];
+        };
+        r = fx.run {
+          cells = builtins.listToAttrs (
+            map (i: own (ln i)) (ix ++ [ d ])
+            ++ builtins.concatMap (i: [
+              (own "x${toString i}")
+              (own "y${toString i}")
+            ]) ix
+          );
+          routes.c = builtins.listToAttrs (
+            builtins.concatMap (
+              i:
+              let
+                si = toString i;
+              in
+              [
+                {
+                  name = "x${si}";
+                  value = [ (w1 "x${si}" 0 (ln i) [ ]) ];
+                }
+                {
+                  name = "y${si}";
+                  value = [ (w1 "y${si}" 0 (ln i) [ ]) ];
+                }
+                {
+                  name = ln (i + 1);
+                  value = [
+                    (w1 "a${si}" 0 "x${si}" [ "sub" ])
+                    (w1 "b${si}" 1 "y${si}" [ "sub" ])
+                  ];
+                }
+              ]
+            ) ix
+          );
+        };
+        cs = r.projected.nodes.${ln d}.classes.c;
+        applied =
+          v:
+          if builtins.isFunction v then
+            applied (v { })
+          else if builtins.isList v then
+            map applied v
+          else if builtins.isAttrs v then
+            builtins.mapAttrs (_: applied) v
+          else
+            v;
+      in
+      builtins.deepSeq (applied (builtins.elemAt cs (builtins.length cs - 1) { }).imports) d;
     # den-hoag-xwcy6: the relay arms read at depth (`forward-relay-stack` and `forward-relay-flat` in
     # `tests-process.nix`), each over `forward-fixture.nix`, every W1 hop at the root unless named. A
     # succeeding arm's value is the depth; a refusing arm's read is unguarded, so its refusal text reaches
