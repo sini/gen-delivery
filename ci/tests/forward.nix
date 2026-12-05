@@ -738,6 +738,134 @@ let
     };
   };
 
+  # A user class named like the engine's own root-key label: keys are told apart by arity, never by
+  # spelling (ADR-0035), so class "root" routes like any other. `exchange` and the `cyc` core under
+  # class "root"; `rootThrough` is a gimp ⇄ lisle cycle with one hop in class c, one in class "root".
+  rt = node: {
+    class = "root";
+    inherit node;
+  };
+  rootT.root = fx.terminals.c;
+  rootExchange = run {
+    extraTerminals = rootT;
+    cells = {
+      gimp.root = [
+        [
+          "own"
+          (own "gimp")
+        ]
+        [
+          "x"
+          { spools.lisle.thread = "X"; }
+        ]
+      ];
+      lisle.root = [
+        [
+          "own"
+          (own "lisle")
+        ]
+        [
+          "y"
+          { spools.gimp.thread = "Y"; }
+        ]
+      ];
+    };
+    routes.root = {
+      lisle = [
+        (route {
+          name = "x";
+          order = [ 0 ];
+          from = rt "gimp";
+          select = occ "gimp" "root" "x";
+          path = [ ];
+        })
+      ];
+      gimp = [
+        (route {
+          name = "y";
+          order = [ 0 ];
+          from = rt "lisle";
+          select = occ "lisle" "root" "y";
+          path = [ ];
+        })
+      ];
+    };
+  };
+  rootCyc = run {
+    extraTerminals = rootT;
+    cells = {
+      gimp.root = [
+        [
+          "og"
+          (own "gimp")
+        ]
+      ];
+      lisle.root = [
+        [
+          "ol"
+          (own "lisle")
+        ]
+      ];
+    };
+    routes.root = {
+      lisle = [
+        (route {
+          name = "g2l";
+          order = [ 0 ];
+          from = rt "gimp";
+          select = "cell";
+          path = [ ];
+        })
+      ];
+      gimp = [
+        (route {
+          name = "l2g";
+          order = [ 0 ];
+          from = rt "lisle";
+          select = "cell";
+          path = [ ];
+        })
+      ];
+    };
+  };
+  rootThrough = run {
+    extraTerminals = rootT;
+    cells = {
+      gimp.c = [
+        [
+          "og"
+          (own "gimp")
+        ]
+      ];
+      lisle.root = [
+        [
+          "ol"
+          (own "lisle")
+        ]
+      ];
+    };
+    routes = {
+      root.lisle = [
+        (route {
+          name = "g2l";
+          order = [ 0 ];
+          from = c "gimp";
+          select = "cell";
+          path = [ ];
+        })
+      ];
+      c.gimp = [
+        (route {
+          name = "l2g";
+          order = [ 0 ];
+          from = rt "lisle";
+          select = "cell";
+          path = [ ];
+        })
+      ];
+    };
+  };
+
   # ── G6: occurrence-once ──
   # A diamond: damask's o1 reaches pewter through two terminal-less relays, faille and gimp (one L,
   # two routes): one copy. An overlap: an item route plus a W1 of the same cell: one copy.
@@ -1948,6 +2076,44 @@ in
       expected = [
         "lisle/l2g into c.gimp"
         "gimp/g2l into c.lisle"
+      ];
+    };
+    # A class named "root" is an ordinary class. RED (the root key decoded by its "root" spelling):
+    # the exchange aborts `attribute 'r' missing`; both cycles read [ ], affected [ ].
+    test-g4-class-named-root-exchange-delivers-both = {
+      expr = {
+        gimp = rootExchange.realized.root.gimp.gimp.thread;
+        lisle = rootExchange.realized.root.lisle.lisle.thread;
+        check = rootExchange.check;
+        cycles = rootExchange.diagnostics.cycles;
+      };
+      expected = {
+        gimp = "R\nY";
+        lisle = "R\nX";
+        check = true;
+        cycles = [ ];
+      };
+    };
+    test-g4-class-named-root-cycle-is-diagnosed = {
+      expr = {
+        inherit (rootCyc.diagnostics) cycles affected;
+      };
+      expected = {
+        cycles = [
+          "lisle/l2g into root.gimp"
+          "gimp/g2l into root.lisle"
+        ];
+        affected = [
+          "root.gimp"
+          "root.lisle"
+        ];
+      };
+    };
+    test-g4-cycle-with-a-hop-in-class-root-keeps-both-states = {
+      expr = rootThrough.diagnostics.cycles;
+      expected = [
+        "lisle/l2g into c.gimp"
+        "gimp/g2l into root.lisle"
       ];
     };
 

@@ -421,7 +421,8 @@ let
               c = elemAt j 0;
               n = elemAt j 1;
             in
-            if head j == "root" then
+            # Arity is the key kind (global 1, root 3, item 4, tagged 5); no other arity-3 key may reach stateOf (occKey is never a node).
+            if length j == 3 then
               {
                 inherit key;
                 root = true;
