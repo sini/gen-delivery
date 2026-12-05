@@ -1695,6 +1695,69 @@ let
     in
     map (m: builtins.head (builtins.attrNames (applied m).spools))
       ((builtins.elemAt cs (builtins.length cs - 1)) { }).imports;
+
+  # ── path-carrying merge points: merge routes at a non-empty path, so the target is
+  # neither tree-shaped nor flat-placed and its read takes the path-context walk (`../forward-path-merge.nix`). ──
+  pathMerge = import ../forward-path-merge.nix { inherit fx lib; };
+  # A read written compactly: a receiver spool `{ spools.<n> = { spindle = "receiver"; thread = "R"; }; }`
+  # reads as its name and a head `{ <seg>.imports = [ … ]; }` as `{ <seg> = [ … ]; }`; anything else is
+  # left as read, so a module of any other shape still differs.
+  pathShape =
+    m:
+    let
+      ks = builtins.attrNames m;
+      k = builtins.head ks;
+    in
+    if !(builtins.isAttrs m) || builtins.length ks != 1 then
+      m
+    else if
+      k == "spools"
+      && builtins.length (builtins.attrNames m.spools) == 1
+      &&
+        builtins.attrValues m.spools == [
+          {
+            spindle = "receiver";
+            thread = "R";
+          }
+        ]
+    then
+      builtins.head (builtins.attrNames m.spools)
+    else if builtins.isAttrs m.${k} && builtins.attrNames m.${k} == [ "imports" ] then
+      { ${k} = map pathShape m.${k}.imports; }
+    else
+      m;
+  pathRead = cls: shape: map pathShape (pathMerge cls).${shape};
+  # ladderDP's read at depth 4: each level nests the one below it under `sub`, x's branch before y's.
+  ladderDPRead = [
+    {
+      sub = [
+        {
+          sub = [
+            {
+              sub = [
+                {
+                  sub = [
+                    "l0"
+                    "x0"
+                  ];
+                }
+                { sub = [ "y0" ]; }
+                "l1"
+                "x1"
+              ];
+            }
+            { sub = [ "y1" ]; }
+            "l2"
+            "x2"
+          ];
+        }
+        { sub = [ "y2" ]; }
+        "l3"
+        "x3"
+        "y3"
+      ];
+    }
+  ];
 in
 {
   flake.tests.forward = {
@@ -2573,6 +2636,94 @@ in
         "x1"
         "y1"
       ];
+    };
+
+    # ── path-carrying merge points: the path-context walk delivers what `level` over the
+    # received set delivers, linear in depth (`forward-merge-path` on the process plane holds the cost) ──
+    # Four merge levels, every merge route at [ "sub" ]. Each value equals the one `level (receivedFilled …)`
+    # reads, measured before the walk existed.
+    test-forward-path-merge-ladder-nests-each-level-under-its-path = {
+      expr = pathRead "c" "ladderDP";
+      expected = ladderDPRead;
+    };
+    # The y branch declared first at every merge: the walk follows the declared order.
+    test-forward-path-merge-swap-follows-declared-order = {
+      expr = pathRead "c" "swap";
+      expected = [
+        {
+          sub = [
+            {
+              sub = [
+                {
+                  sub = [
+                    {
+                      sub = [
+                        "l0"
+                        "y0"
+                      ];
+                    }
+                    { sub = [ "x0" ]; }
+                    "l1"
+                    "y1"
+                  ];
+                }
+                { sub = [ "x1" ]; }
+                "l2"
+                "y2"
+              ];
+            }
+            { sub = [ "x2" ]; }
+            "l3"
+            "y3"
+            "x3"
+          ];
+        }
+      ];
+    };
+    # A route from an empty cell at [ "other" ] beside a head at [ "sub" ] emits nothing.
+    test-forward-path-merge-empty-route-emits-nothing = {
+      expr = pathRead "c" "vac";
+      expected = [ { sub = [ "x" ]; } ];
+    };
+    # One occurrence reaching the target twice, both at [ "sub" ] (relayed through x, and selected
+    # directly): one path, so it is delivered once.
+    test-forward-path-merge-one-occurrence-at-one-path-delivered-once = {
+      expr = pathRead "c" "occSame";
+      expected = [
+        {
+          sub = [
+            "s"
+            "x"
+          ];
+        }
+      ];
+    };
+    # s's occurrence relayed through x and y, both at [ "sub" ]: delivered once.
+    test-forward-path-merge-relays-at-one-path-deliver-once = {
+      expr = pathRead "c" "relaySame";
+      expected = [ { sub = [ "s" ]; } ];
+    };
+    # relaySame plus z at [ "other" ] after it: the target's level keeps the declared order. RED: the
+    # level's tags taken in reverse read [ { other = [ "z" ]; } { sub = [ "s" ]; } ].
+    test-forward-path-merge-target-level-keeps-declared-order = {
+      expr = pathRead "c" "relayTwo";
+      expected = [
+        { sub = [ "s" ]; }
+        { other = [ "z" ]; }
+      ];
+    };
+    # ladderDP plus a route that carries nothing, its placement aborting if a segment is read: the walk
+    # reads no placement of a route that carries nothing. RED: a walk forcing the placements aborts with P7.
+    test-forward-path-merge-walk-never-forces-a-placement-segment = {
+      expr = pathRead "c" "lazy";
+      expected = ladderDPRead;
+    };
+    # ladderDP in a class named `root`: an item key `["root", n, producer, name]` is not a root key, so
+    # the class delivers as `c` does. RED: a decoder reading the root by its head aborts with
+    # `attribute 'r' missing`.
+    test-forward-path-merge-class-named-root-delivers = {
+      expr = pathRead "root" "ladderDP";
+      expected = ladderDPRead;
     };
   };
 }

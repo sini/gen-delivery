@@ -39,6 +39,13 @@
     gen-graph.url = "github:sini/gen-graph";
     gen-graph.inputs.gen-prelude.follows = "gen-prelude";
     gen-scope.inputs.gen-graph.follows = "gen-graph";
+    # gen-identity: the one minting authority (ADR-0034), read by `forward` for its path-context ids.
+    # gen-scope and gen-aspects follow it, so the identity this library's own
+    # formal receives is the instance those two read; gen-aspects' gen-schema and gen-merge's gen-types
+    # still reach their own copies, which is harmless here: a context id never leaves `forward`.
+    gen-identity.url = "github:sini/gen-identity";
+    gen-scope.inputs.gen-identity.follows = "gen-identity";
+    gen-aspects.inputs.gen-identity.follows = "gen-identity";
   };
 
   outputs = _: {

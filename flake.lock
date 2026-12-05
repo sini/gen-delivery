@@ -108,7 +108,9 @@
     "gen-aspects": {
       "inputs": {
         "gen-algebra": "gen-algebra_2",
-        "gen-identity": "gen-identity",
+        "gen-identity": [
+          "gen-identity"
+        ],
         "gen-merge": "gen-merge",
         "gen-prelude": "gen-prelude_7",
         "gen-schema": "gen-schema"
@@ -317,21 +319,6 @@
       }
     },
     "gen-identity_6": {
-      "locked": {
-        "lastModified": 1796757202,
-        "narHash": "sha256-8KZDRwglAjUFfmfBzQGf7+6f3h5YR7H8xk/mZFyK5vo=",
-        "owner": "sini",
-        "repo": "gen-identity",
-        "rev": "537fa76b3f39c4afa9a3e57bfed1c81e8b42bd4c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "sini",
-        "repo": "gen-identity",
-        "type": "github"
-      }
-    },
-    "gen-identity_7": {
       "locked": {
         "lastModified": 1796757202,
         "narHash": "sha256-8KZDRwglAjUFfmfBzQGf7+6f3h5YR7H8xk/mZFyK5vo=",
@@ -670,7 +657,7 @@
       "inputs": {
         "gen-algebra": "gen-algebra_5",
         "gen-graph": "gen-graph_3",
-        "gen-identity": "gen-identity_4",
+        "gen-identity": "gen-identity_3",
         "gen-merge": "gen-merge_2",
         "gen-prelude": "gen-prelude_14"
       },
@@ -692,7 +679,7 @@
       "inputs": {
         "gen-algebra": "gen-algebra_3",
         "gen-graph": "gen-graph_2",
-        "gen-identity": "gen-identity_2",
+        "gen-identity": "gen-identity",
         "gen-prelude": "gen-prelude_5"
       },
       "locked": {
@@ -713,7 +700,7 @@
       "inputs": {
         "gen-algebra": "gen-algebra_6",
         "gen-graph": "gen-graph_5",
-        "gen-identity": "gen-identity_5",
+        "gen-identity": "gen-identity_4",
         "gen-prelude": "gen-prelude_12"
       },
       "locked": {
@@ -738,7 +725,9 @@
         "gen-graph": [
           "gen-graph"
         ],
-        "gen-identity": "gen-identity_7",
+        "gen-identity": [
+          "gen-identity"
+        ],
         "gen-prelude": "gen-prelude_16"
       },
       "locked": {
@@ -758,7 +747,7 @@
     "gen-types": {
       "inputs": {
         "gen-algebra": "gen-algebra_4",
-        "gen-identity": "gen-identity_3",
+        "gen-identity": "gen-identity_2",
         "gen-prelude": "gen-prelude_6"
       },
       "locked": {
@@ -778,7 +767,7 @@
     "gen-types_2": {
       "inputs": {
         "gen-algebra": "gen-algebra_7",
-        "gen-identity": "gen-identity_6",
+        "gen-identity": "gen-identity_5",
         "gen-prelude": "gen-prelude_13"
       },
       "locked": {
@@ -800,6 +789,7 @@
         "gen-algebra": "gen-algebra",
         "gen-aspects": "gen-aspects",
         "gen-graph": "gen-graph_6",
+        "gen-identity": "gen-identity_6",
         "gen-prelude": "gen-prelude_15",
         "gen-scope": "gen-scope_3"
       }
