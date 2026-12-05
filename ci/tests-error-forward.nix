@@ -314,6 +314,9 @@ let
     }).realized.c.T;
   faultA = exactly "${pre}: route a0/ha: placement segment { scope = \"nopeA\"; }: the scope bindings have no 'nopeA'";
   faultB = exactly "${pre}: route b0/hb: placement segment { scope = \"nopeB\"; }: the scope bindings have no 'nopeB'";
+  # den-hoag-sqsru: the path-carrying merge shapes, each read forced at its target.
+  pathMerge = import ./forward-path-merge.nix { inherit fx lib; };
+  pathRead = cls: shape: builtins.deepSeq (pathMerge cls).${shape} (pathMerge cls).${shape};
 in
 {
   flake.testsError = {
@@ -1055,6 +1058,32 @@ in
         extra = [ "S" ];
       };
       expectedError.msg = faultB;
+    };
+
+    # ── path-carrying merge points (den-hoag-sqsru): an occurrence reaching a target at two paths refuses
+    # by name on the path-context walk, as it does on `level` over the received set ──
+    # s's occurrence relayed through x at [ "sub" ] and y at [ "other" ]. RED: a splice keyed by its cell
+    # alone, without its context, expands the y branch's m once and delivers.
+    test-forward-path-merge-relays-at-two-paths-refuse = {
+      expr = pathRead "c" "relayMix";
+      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, y/b)";
+    };
+    # Four merge levels, the x branch at [ "sub" ] and the y branch at [ "other" ]: l0's own occurrence
+    # reaches l1 at two paths. RED: a walk that never tests the contexts delivers.
+    test-forward-path-merge-ladder-at-two-paths-refuses-at-the-first-level = {
+      expr = pathRead "c" "mixed";
+      expectedError.msg = exactly "${pre}: occurrence [\"l0\",\"c\",\"own\"] arrives at target c.l1 at 2 paths (sub, other; routes x0/a0, y0/b0)";
+    };
+    # s's occurrence relayed through x at [ "sub" ] and selected directly at [ "other" ].
+    test-forward-path-merge-occurrence-at-two-paths-refuses = {
+      expr = pathRead "c" "occDiff";
+      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, s/b)";
+    };
+    # relayMix in a class named `root`: it refuses by name, not on a misdecoded key. RED: a decoder reading
+    # the root by its head aborts with `attribute 'r' missing`.
+    test-forward-path-merge-class-named-root-refuses-by-name = {
+      expr = pathRead "root" "relayMix";
+      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"root\",\"os\"] arrives at target root.t at 2 paths (sub, other; routes x/a, y/b)";
     };
   };
 }

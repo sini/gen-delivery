@@ -82,7 +82,11 @@
 # group or a module, and never a route check. A route that names no carried (class, node) with a
 # well-formed `select` is UNPLACED: it consumes nothing, and its own check runs only in a stripping
 # that leaves declared content, the read `realize` refuses anyway, so it names a candidate cause.
-{ prelude, graph }:
+{
+  prelude,
+  graph,
+  identity,
+}:
 let
   inherit (builtins)
     attrNames
@@ -1330,6 +1334,162 @@ let
       );
       level = emitLevel (h: "p" + toJSON h.path);
 
+      # ── PATH-CARRYING MERGE POINTS (den-hoag-sqsru) ──
+      # A context is the sequence of non-empty resolved paths from the target down, hash-consed by gen-identity,
+      # the one minting authority (ADR-0034): the root is minted over the label set [ "root" ], and entering a
+      # head mints (parent context, the head's path), one fixed-size preimage per hop. The two label sets
+      # differ, so the root never collides with a minted hop. The arm sits under one binding, `ctxArm`: each
+      # binding of this per-call `let` costs one thunk per `forward` call.
+      # Frames are keyed by (cell, context) on a splice and by (key, context) on an occurrence; every other item
+      # is unkeyed. A head's body is a splice of its source at the head's context, then its own occurrences.
+      ctxArm =
+        let
+          ctxRoot = identity.hashIdentity "forward-ctx" [ "root" ] (_: true);
+          ctxMint =
+            ctx: p:
+            identity.hashIdentity "forward-ctx" [
+              "parent"
+              "path"
+            ] (l: if l == "parent" then ctx else p);
+          ctxFrames =
+            pre: ctx: its:
+            genList (i: {
+              it = elemAt its i;
+              inherit ctx;
+              site = "${pre}\n${toString i}";
+            }) (length its);
+          ctxKey =
+            f:
+            if f.it ? splice then
+              "s\n${f.it.c}\n${f.it.n}\n${f.ctx}"
+            else if f.it ? occ then
+              "o\n${f.it.occ.key}\n${f.ctx}"
+            else
+              null;
+          ctxKids =
+            f:
+            let
+              it = f.it;
+            in
+            if it ? splice then
+              ctxFrames (ctxKey f) f.ctx (itemsOfCell it.c it.n)
+            else if it ? h then
+              let
+                ctx' = ctxMint f.ctx it.path;
+              in
+              (
+                if it.src == null then
+                  [ ]
+                else
+                  [
+                    {
+                      it = {
+                        splice = true;
+                        inherit (it.src) c n;
+                      };
+                      ctx = ctx';
+                      site = "${f.site}\nb";
+                    }
+                  ]
+              )
+              ++ ctxFrames "${f.site}\no" ctx' it.own
+            else
+              [ ];
+          # One pre-order walk: each (cell, context) expanded once, each (key, context) visited once. The conflict
+          # test (settle's, lifted to contexts): every key stands at exactly one context, else `received` decides.
+          ctxWalk =
+            its:
+            let
+              nodes =
+                (graph.expandPreorder { } {
+                  roots = ctxFrames "root" ctxRoot its;
+                  key = ctxKey;
+                  edges = ctxKids;
+                }).nodes;
+              occs = filter (f: f.it ? occ) nodes;
+              ctxOfKey = listToAttrs (
+                map (f: {
+                  name = f.it.occ.key;
+                  value = f.ctx;
+                }) occs
+              );
+            in
+            {
+              ok = all (f: ctxOfKey.${f.it.occ.key} == f.ctx) occs;
+              first = listToAttrs (
+                map (f: {
+                  name = f.site;
+                  value = null;
+                }) (filter (f: f.it ? splice || f.it ? occ) nodes)
+              );
+              inherit its;
+            };
+          # Emission keeps the nesting: a keyed site emits only where it was first in the walk's pre-order.
+          ctxLive = w: f: !(f.it ? splice || f.it ? occ) || w.first ? ${f.site};
+          ctxFlat =
+            w: fs:
+            concatMap (
+              f:
+              if !(ctxLive w f) then
+                [ ]
+              else if f.it ? splice then
+                ctxFlat w (ctxKids f)
+              else
+                [ f ]
+            ) fs;
+          ctxInner =
+            w: fs:
+            concatMap (
+              f:
+              if f.it ? h then
+                [
+                  (setAttrByPath f.it.path (_: {
+                    imports = ctxInner w (ctxKids f);
+                  }))
+                ]
+              else if f.it ? chk then
+                [ ]
+              else
+                f.it.occ.group
+            ) (ctxFlat w fs);
+          # The target's own level groups heads by path, as `levelItems` does.
+          ctxLevel =
+            w:
+            let
+              fs = ctxFlat w (ctxFrames "root" ctxRoot w.its);
+              tag =
+                f:
+                if f.it ? h then
+                  "p" + toJSON f.it.path
+                else if f.it ? chk then
+                  "c"
+                else
+                  "o" + f.it.occ.key;
+              tags = uniqueOrdered (map tag fs);
+              byT = groupBy tag fs;
+            in
+            concatMap (
+              tg:
+              let
+                g = byT.${tg};
+                d0 = head g;
+              in
+              if d0.it ? h then
+                [
+                  (setAttrByPath d0.it.path (_: {
+                    imports = concatMap (f: ctxInner w (ctxKids f)) g;
+                  }))
+                ]
+              else if d0.it ? chk then
+                [ ]
+              else
+                d0.it.occ.group
+            ) tags;
+        in
+        {
+          inherit ctxWalk ctxLevel;
+        };
+
       # ── THE TARGET'S WRAPPER BODY ──
       forwardedModules =
         c: n:
@@ -1339,6 +1499,13 @@ let
           (if probed c n then levelItems (itemsOfCell c n) else level (receivedFilled c n))
         else if flatPlaced c n && probed c n then
           levelItems (flattenDag (itemsOfCell c n))
+        else if probed c n then
+          (
+            let
+              w = ctxArm.ctxWalk (itemsOfCell c n);
+            in
+            if w.ok then ctxArm.ctxLevel w else level (receivedFilled c n)
+          )
         else
           level (receivedFilled c n);
       wrapper = c: n: _: { imports = forwardedModules c n; };
