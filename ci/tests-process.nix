@@ -293,6 +293,21 @@
           esac
           [ "$mbb" -le "$mbmax" ] \
             || die forward-merge-depth "a distinct-cell merge level costs more bytes as the merges deepen than bounded: $mbb over d = 32..64, bound $mbmax"
+          # den-hoag-sqsru: the same merge with every merge route carrying a path (`importsAt [ "sub" ]`), so the
+          # target is neither tree-shaped nor flat-placed and its read takes the path-context walk. It is held to
+          # forward-merge-depth's own bounds. Read through `level (receivedFilled …)` it was quadratic: 12808 /
+          # 23536 thunks and 2618288 bytes per level over 16..32 / 32..64 on Nix.
+          at mergePath 1 1; pt1=$thunks
+          at mergePath 16 16; pt16=$thunks
+          at mergePath 32 32; pt32=$thunks pb32=$bytes
+          at mergePath 64 64; pt64=$thunks pb64=$bytes
+          pa=$(((pt32 - pt16) / 16)) pc=$(((pt64 - pt32) / 32)) pbb=$(((pb64 - pb32) / 32))
+          echo "forward-merge-path: $pa / $pc thunks per level over d = 16..32 / 32..64, $pbb bytes over 32..64 ($pt1 / $pt16 / $pt32 / $pt64 thunks)"
+          [ "$pa" -gt 0 ] && [ "$pbb" -gt 0 ] || die forward-merge-path "could not measure: no cost per level ($pt16 / $pt32 thunks, $pb32 / $pb64 bytes)"
+          [ "$pa" -le 5000 ] && [ "$pc" -le 5000 ] \
+            || die forward-merge-path "a path-carrying merge level costs more thunks as the merges deepen than bounded: $pa / $pc over d = 16..32 / 32..64"
+          [ "$pbb" -le "$mbmax" ] \
+            || die forward-merge-path "a path-carrying merge level costs more bytes as the merges deepen than bounded: $pbb over d = 32..64, bound $mbmax"
 
           # den-hoag-xwcy6: a relay read at depth ends in a value or a named refusal, never the evaluator's
           # `max-call-depth exceeded`. `forward` fills a target's carriage memos source first, in the order of
@@ -365,8 +380,8 @@
             || die forward-relay-memory "the peak resident set grows faster than the relay: $r256 -> $r1024 kB over d = 256 -> 1024"
 
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "62" ] || die runner "expected 62 evaluations, ran $ran"
-          echo "tests-process: 13 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "66" ] || die runner "expected 66 evaluations, ran $ran"
+          echo "tests-process: 14 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

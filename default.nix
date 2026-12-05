@@ -104,6 +104,7 @@ in
   prelude ? inputs.gen-prelude or (dep [ "gen-prelude" ]),
   scope ? inputs.gen-scope or (dep [ "gen-scope" ]),
   graph ? inputs.gen-graph or (dep [ "gen-graph" ]),
+  identity ? inputs.gen-identity or (dep [ "gen-identity" ]),
 }:
 # THE BODY IS EAGER, AND THAT IS WHAT MAKES THE ENTRY CELL TOTAL RATHER THAN PARTIAL. `forced` forces
 # every wired dependency to WHNF before `./lib` sees it, so a default that cannot resolve is loud AT
@@ -126,6 +127,7 @@ let
       prelude
       scope
       graph
+      identity
       ;
   };
   forced = builtins.deepSeq (builtins.mapAttrs (_: builtins.typeOf) deps) null;

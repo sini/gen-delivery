@@ -61,6 +61,7 @@
 
       scope = gen-scope.lib;
       graph = gen-graph.lib;
+      identity = gen-aspects.inputs.gen-identity.lib;
       genDeliveryWith =
         scope:
         import ../lib {
@@ -70,6 +71,7 @@
             prelude
             scope
             graph
+            identity
             ;
         };
       genDelivery = genDeliveryWith scope;
