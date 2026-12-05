@@ -200,7 +200,7 @@ let
   # resolves FALSE, so the relation declines the guard (den-hoag-n8wb5). Under the open world above
   # the evaluator refuses it (R), so it is in neither set.
   cnfCw = cnf // {
-    entityKinds = {
+    nodeKinds = {
       host = true;
       user = true;
     };
