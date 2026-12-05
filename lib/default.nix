@@ -711,7 +711,7 @@ let
                 [ ];
           }
           (
-            scope.buildRoots {
+            scope.mkRoots {
               parentGraph = scope.vertices (
                 builtins.attrNames receivers
                 ++ builtins.attrNames facts.nodeData
@@ -881,7 +881,7 @@ let
                 edges-includes = _: v: if v == rootK then [ ] else map keyIn (succ nodeName table.${v});
               }
               (
-                scope.buildRoots {
+                scope.mkRoots {
                   parentGraph = scope.vertices ([ rootK ] ++ builtins.attrNames table);
                 }
               );
@@ -935,7 +935,7 @@ let
                 [ ];
           }
           (
-            scope.buildRoots {
+            scope.mkRoots {
               parentGraph = scope.vertices (builtins.attrNames facts.nodeData);
             }
           );
