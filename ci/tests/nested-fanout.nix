@@ -1,11 +1,11 @@
 # What `project` delivers at host and user nodes when a parametric include fans out over containment
-# descendants (gen-aspects `instancesFor`, den-hoag-8g2rn: rulings 7 and 13, and the 8g2rn rulings
-# S3c, T1 and K-c amended to SHADOW). The relation's nested edges are per reading node
+# descendants (gen-aspects `instancesFor`, its rulings amended to SHADOW).
+# The relation's nested edges are per reading node
 # (`nestedAt.<node>.<iid>`), read through one shared lift.
 #
 # DEN V1 PARITY. Each shape's per-entity values match den v1 (`~/Documents/repos/denful/den` 7e43b21,
-# re-run through its `denTest` harness: reports/den-hoag-8g2rn-spec-v1.probes/out/denv1-*.txt in
-# den-ag-design) at the host node n (host a) and the user nodes m (a, u1) and mu2 (a, u2):
+# re-run through its `denTest` harness)
+# at the host node n (host a) and the user nodes m (a, u1) and mu2 (a, u2):
 #   DIRECT {host} ⊃ {user}              host: tux, pingu   u1: tux       u2: pingu
 #   STATIC {host} ⊃ static ⊃ {user}     as DIRECT
 #   TWO    {host} ⊃ {user} ⊃ {dot}      host: the users, no dots        u1: tux, d1   u2: pingu, d2

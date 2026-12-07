@@ -16,7 +16,7 @@
     gen-aspects.inputs.gen-prelude.follows = "gen-prelude";
 
     # The prelude, declared so the refusal cells compose their expected text through its
-    # `refusals` (den-hoag-7jltk). gen-aspects and gen-scope FOLLOW it, so the run still holds one
+    # `refusals`. gen-aspects and gen-scope FOLLOW it, so the run still holds one
     # gen-prelude instance and a door-check cell never asks which copy answered.
     gen-prelude.url = "github:sini/gen-prelude";
 

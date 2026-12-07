@@ -1,4 +1,4 @@
-# `forward` sibling isolation and total diagnostics (g3p6r, ovt5a): a route-check failure is scoped
+# `forward` sibling isolation and total diagnostics: a route-check failure is scoped
 # to what is read. Values only; the refusal texts are in `../tests-error-forward.nix`.
 { genDelivery, lib, ... }:
 let
@@ -157,7 +157,7 @@ in
         "CAUGHT"
       ]) 3;
     };
-    # D1 (ovt5a): diagnostics stay data beside a malformed route, in a sibling bucket and in a cyclic route's
+    # D1: diagnostics stay data beside a malformed route, in a sibling bucket and in a cyclic route's
     # own bucket. RED (110fb4f): `cycles` and `affected` throw the malformed route's text.
     test-diagnostics-report-a-cycle-beside-a-malformed-route = {
       expr = map (r: { inherit (r.diagnostics) cycles affected refusing; }) [

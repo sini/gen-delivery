@@ -44,7 +44,7 @@
 # Inline content belongs to its host's group, so no positional `<iid>/includes/<i>` address is ever
 # an occurrence. Source identity L = (node, class, instance id), keyed `toJSON [ n c id ]`: a
 # reference tuple of already-minted identities, which mints nothing (ADR-0034, for addressing INSIDE
-# this transformation only; an identity that crosses into a receipt key is minted at gkrtw).
+# this transformation only; an identity that crosses into a receipt key is minted where it crosses).
 # Delivered identity D equals L across a relay and across `importsAt` (placement is destination
 # metadata); the slice has no remap, so nothing is re-minted.
 #

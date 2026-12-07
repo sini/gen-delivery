@@ -1,11 +1,11 @@
-# THE PARAMETRIC FIXTURE (den-hoag-wpn8c) — one aspect tree, its node set, and gen-aspects' own
+# THE PARAMETRIC FIXTURE — one aspect tree, its node set, and gen-aspects' own
 # instance relation over them (`instancesFor`), shared by the value cells in
 # `tests/include-closure.nix` and the door cells in `tests-error.nix`. It lives outside ./tests
 # because every file there is a test module.
 #
 # Every aspect carries `nixos.marks = [ "<its name>" ]`; the list merge reverses module order, so a
 # value reads last-delivered first. Guards of one condition carry distinct `description`s, though a
-# placed guard is identified by its declared path and not by its term (den-hoag-ehkse): `collide`
+# placed guard is identified by its declared path and not by its term: `collide`
 # below holds two equal terms at two paths.
 {
   genDelivery,
@@ -75,7 +75,7 @@ let
             }
           ];
         };
-        # The empty reach in a handed scope (den-hoag-n8wb5): `hm` reached directly, and nested inside
+        # The empty reach in a handed scope: `hm` reached directly, and nested inside
         # `eu`; declined under the closed world, refused (R) under the open world.
         hm = guard (pred.has "user") (marked "hm" // { description = "hm"; });
         home = marked "home" // {
@@ -124,7 +124,7 @@ let
       inherit suppliers;
       inherit containment;
     } scopes;
-  # The entity graph's one-step containment (den-hoag-8g2rn). `fan` fans over a host's users in the
+  # The entity graph's one-step containment. `fan` fans over a host's users in the
   # users' IDENTIFIER order: nfH holds u1 (uA) and u2 (uB); nfrH holds the same values under
   # identifiers in the other order, w1 (uB) and w2 (uA), the renamed arm (W7). nhuH holds the one
   # user `nhu` reaches.
@@ -197,7 +197,7 @@ let
   };
 
   # The same tree and scopes under the CLOSED world (a declared coordinate set): an absent `user`
-  # resolves FALSE, so the relation declines the guard (den-hoag-n8wb5). Under the open world above
+  # resolves FALSE, so the relation declines the guard. Under the open world above
   # the evaluator refuses it (R), so it is in neither set.
   cnfCw = cnf // {
     nodeKinds = {
@@ -260,7 +260,7 @@ let
     });
   iidOf = n: a: builtins.head rel.reaches.${n}.${a};
 
-  # den-hoag-ehkse: two guards whose condition and non-class body are equal are two declarations, so
+  # Two guards whose condition and non-class body are equal are two declarations, so
   # two instances, each delivering its own marks. `distinct` is the control: distinct descriptions.
   collideOf =
     described:

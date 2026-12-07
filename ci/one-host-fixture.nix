@@ -1,4 +1,4 @@
-# THE ONE-HOST-OF-N FIXTURE (den-hoag-ien5k) — n declared hosts of a `mkInstanceRegistry` kind, each a
+# THE ONE-HOST-OF-N FIXTURE — n declared hosts of a `mkInstanceRegistry` kind, each a
 # member of aspect `a` (class T content), one terminal `T`. Shared by the fleet-check cells in
 # `tests-error.nix` and the cost cells in `tests-process-cells.nix`, which build its arguments from
 # raw source. It lives outside ./tests because every file there is a test module.

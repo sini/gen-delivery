@@ -1,5 +1,5 @@
-# TWO RECEIVER-ROOTED QUERIES PRODUCE THE ELEMENT LIST (den-hoag-htfv3-stage-c-graph-query-xm29n,
-# den-hoag-rdzqb).
+# TWO RECEIVER-ROOTED QUERIES PRODUCE THE ELEMENT LIST.
+#
 #
 # `project` runs gen-scope's `resolve` twice per node: the membership query (M) from the receiver
 # over one lifted graph, whose answers read as a set are the node's projection, and the order query
@@ -82,9 +82,9 @@ in
     };
     # S4: the parametric fixture under both worlds is byte-identical to the walk-only projection
     # (gen-delivery a89dda5, the stage-B view). RED: an over-listed `reaches.na` (S3) reads
-    # `5d8fc74d…`. Re-pinned for den-hoag-8g2rn's one containment (`791de44e…` before): every node's
+    # `5d8fc74d…`. Re-pinned for the one-step containment (`791de44e…` before): every node's
     # output is unchanged except `nhu`'s `hm` id, now minted over its own host's user u3. Re-pinned
-    # for den-hoag-8hlo3 (`bb649ac7…` before): the applied body's literal is named, its two
+    # for anonymous nodes (`bb649ac7…` before): the applied body's literal is named, its two
     # `elementIds` entries `null` → `<iid>/includes/0`; with the ids removed both read `4862ef61…`.
     test-projection-equals-the-walk-only-projection = {
       expr = builtins.hashString "sha256" (builtins.toJSON (outputOf (fxWith scope)));

@@ -1,4 +1,4 @@
-# ANONYMOUS DECLARATIONS ARE DELIVERED AS NODES (den-hoag-8hlo3; identity design 2026-09-30 §2, §3,
+# ANONYMOUS DECLARATIONS ARE DELIVERED AS NODES (identity design 2026-09-30 §2, §3,
 # §4 row 1).
 #
 # gen-aspects publishes inline include content as nodes keyed by their declaration, and an applied
@@ -187,7 +187,7 @@ let
     name = "t";
     T.marks = [ m ];
   };
-  # `occurrenceIds` (den-hoag-6md1q): each element's contributing instance, positional beside
+  # `occurrenceIds`: each element's contributing instance, positional beside
   # `elementIds`. Inline content belongs to its host, so no `<iid>/includes/<i>` address is one.
   occurrenceCells =
     let
@@ -471,8 +471,8 @@ in
     };
   };
 
-  # K1 and K3 through `project`. Named content is delivered as its class's node (gen-aspects
-  # den-hoag-qxip5, Q5): one value included twice, or from two modules, is one node, delivered once,
+  # K1 and K3 through `project`. Named content is delivered as its class's node (gen-aspects,
+  # Q5): one value included twice, or from two modules, is one node, delivered once,
   # and a factory's two contents are two; a host reaching none of it (`y`, which reaches only `c`) is
   # untouched. An unnamed element writing `meta.loc` refuses at the host that reaches it, and only
   # there. RED (named content keyed into the node set): every named arm's `x` and `y` REFUSED; (the

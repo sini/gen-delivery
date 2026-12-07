@@ -173,7 +173,7 @@ in
     # ── O-DECL-3a: the missing INPUT refuses — and the PAIR is the measurement ──
     # Absence of the declaration INPUT and absence of a KEY's declaration go opposite ways. Read
     # alone either cell is satisfied by a surface that treats all absence alike; together they show
-    # the surface discriminates the two. `cnf` is a positional operand (den-hoag-7gp66 P2), so its
+    # the surface discriminates the two. `cnf` is a positional operand, so its
     # absence is written as `null`, the absent state `requireCnf` refuses.
     test-missing-category-source-refuses = {
       expr = refuses (genDelivery.project { } null values);

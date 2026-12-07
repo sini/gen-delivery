@@ -36,7 +36,7 @@
 let
   exactly = msg: "^" + lib.escapeRegex msg + "$";
   # gen-prelude's refusal text, composed with this library's own literal door, field and accepted
-  # set (den-hoag-7jltk): every assertion kept, none of gen-prelude's wording copied.
+  # set: every assertion kept, none of gen-prelude's wording copied.
   inherit (prelude) refusals;
   fx = import ./parametric-fixture.nix {
     inherit
@@ -96,7 +96,7 @@ let
     in
     builtins.attrNames
       (genDelivery.project { selectNodes = v: v.hosts; } cnf values).nodes.server.classes;
-  # A context closure: gen-aspects refuses it upstream (den-hoag-lwbb1 stage 2b), naming the gen-rules
+  # A context closure: gen-aspects refuses it upstream, naming the gen-rules
   # door, before delivery reads it. The parametric shape that still reaches delivery's own refusals is
   # a first-order guard, `hostGuard`.
   hostFn =
@@ -129,7 +129,7 @@ let
     + "aspect, so the instance relation can hold no instance of it (declare it as a named aspect and "
     + "include it by key), and any other value (a list, a number) is not an aspect";
   # Inside an anonymous declaration: the refusal names its node, then the aspect it was written in,
-  # with the position path from that aspect (den-hoag-8hlo3).
+  # with the position path from that aspect.
   sealedInlineInclude =
     id: position:
     "gen-delivery: project: aspect '${id}', inline content of aspect 'a', carries at include position ${position} an element that is "
@@ -152,7 +152,7 @@ let
   declinedNotList =
     scope: t:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${t}";
-  # THE PROJECTION-PARITY DOOR's two arms (den-hoag-htfv3-stage-c-graph-query-xm29n). The first
+  # THE PROJECTION-PARITY DOOR's two arms. The first
   # names the least vertex in dispute; the second the first member reach that leaves the projection.
   parity =
     node: v: inQuery:
@@ -202,7 +202,7 @@ let
     };
   edgeFrom = "gen-delivery: project: the instance relation's edge";
 
-  # ── THE FLEET CHECKS ON A ONE-HOST READ (den-hoag-ien5k) ── four hosts, the plant at h3, read
+  # ── THE FLEET CHECKS ON A ONE-HOST READ ── four hosts, the plant at h3, read
   # through h0's artifact and through the class spine: neither read deep-forces h3, so each cell reds
   # if its check moves under h3's own value.
   oneOfN =
@@ -301,7 +301,7 @@ in
     # THE MISSING DECLARATION INPUT. Its suite cell asserts THAT the surface refuses; this one
     # asserts it refuses AS the missing category source, which is the half that distinguishes it
     # from the refusal below and from any other throw the projection could produce. `cnf` is a
-    # positional operand (den-hoag-7gp66 P2), so its absence is written as `null`, the absent state.
+    # positional operand, so its absence is written as `null`, the absent state.
     test-missing-category-source-names-the-input = {
       expr = (genDelivery.project { } null { }).aspects;
       expectedError.msg = exactly missingCategorySource;
@@ -499,7 +499,7 @@ in
         sealedInlineInclude "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0,\"imports\",0,\"includes\",0]" "0.0.0"
       );
     };
-    # A named element inside an anonymous declaration is its class's node (gen-aspects den-hoag-qxip5),
+    # A named element inside an anonymous declaration is its class's node,
     # which nests under no host (its key carries none): the refusal names the class, whose §2 key spells
     # the `name`'s position and file (a store path, matched by shape), and the position inside it.
     test-sealed-guard-in-a-named-element-inside-inline-content-names-its-class = {
@@ -554,7 +554,7 @@ in
           ];
       expectedError.msg = exactly (noInstance "server" "p" null);
     };
-    # den-hoag-bgeum (gate C2): gen-aspects publishes a parametric declaration's members, `deferred`
+    # gen-aspects publishes a parametric declaration's members, `deferred`
     # where an element reads the context. The closure never walks a guard leaf's members: they exist
     # only where its condition holds. So the reached guard node, handed no instances, reads the
     # no-instance door, never a sealed-content refusal naming a guard its include position does not hold.
@@ -592,13 +592,13 @@ in
       );
     };
 
-    # ── THE INSTANCE RELATION'S DOORS (den-hoag-wpn8c) ──
+    # ── THE INSTANCE RELATION'S DOORS ──
     # W3: a node the relation was handed no scope for reaches `p`; undecided, so it refuses.
     test-unhanded-node-reaching-a-parametric-node-names-the-node-scope-door = {
       expr = fx.mW "nmiss";
       expectedError.msg = exactly (noInstance "nmiss" "p" null);
     };
-    # den-hoag-n8wb5, the undecided door under the OPEN world: `has user` over a scope with no user is
+    # The undecided door under the OPEN world: `has user` over a scope with no user is
     # refused by the evaluator (R), so the relation neither lists nor declines `hm` (`nh`, `nhe`
     # nested); `nomit`'s TRUE `p` was never walked, its member omitted from the scope.
     test-condition-false-reach-names-the-undecided-door = {
@@ -613,7 +613,7 @@ in
       expr = fx.mW "nomit";
       expectedError.msg = exactly (undecided "nomit" "p" null);
     };
-    # den-hoag-n8wb5: under the closed world the omitted member still names the undecided door (it was
+    # Under the closed world the omitted member still names the undecided door (it was
     # never walked), and a declined list that is not a list names its own door.
     test-omitted-member-closed-world-names-the-undecided-door = {
       expr = fx.mCw "nomit";
@@ -661,7 +661,7 @@ in
       };
       expectedError.msg = exactly (noInstance "na" "s" null);
     };
-    # W4 (htfv3 I9): `e@nb`'s nested entry is absent, so its `q` is undecided there.
+    # W4: `e@nb`'s nested entry is absent, so its `q` is undecided there.
     test-instance-without-a-nested-entry-names-the-instance-scope-door = {
       expr = fx.withView (
         fx.rel
@@ -805,7 +805,7 @@ in
       };
       expectedError.msg = exactly "gen-delivery: project: authored classes T, U at node 'a' land in one delivery class 'U' under deliveryClasses; their contents would merge in one terminal";
     };
-    # ── THE FLEET CHECKS ON A ONE-HOST READ (den-hoag-ien5k) ──
+    # ── THE FLEET CHECKS ON A ONE-HOST READ ──
     test-one-host-read-refuses-another-nodes-content-with-no-terminal = {
       expr = (oneOfN "content").one;
       expectedError.msg = exactly "gen-delivery: realize: node h3 carries declared U content, and class U has no terminal — the content would be dropped";
@@ -840,7 +840,7 @@ in
       expectedError.msg = exactly "gen-delivery: realize: node c carries declared T content, and class T has no terminal — the content would be dropped";
     };
 
-    # ── THE DOOR CHECKS (den-hoag-7gp66 P2): each refusal names the door, then the primitive ──
+    # ── THE DOOR CHECKS: each refusal names the door, then the primitive ──
     # `ci/tests/doors.nix` pins that these are catchable; these pin WHICH refusal fired. Both doors
     # take their options first, one closed set: an unknown option, a non-set options argument and
     # the old one-record shape (whose first field is not an option) are each refused by name at

@@ -1,4 +1,4 @@
-# THE DOOR CHECKS (den-hoag-7gp66 P2 — `prelude.door`, R7 argument structure / R5 field closure) —
+# THE DOOR CHECKS (a `prelude.door`: argument structure and field closure) —
 # every published step of gen-delivery that takes a RECORD catches its own violations, at its own
 # application, catchably.
 #
@@ -8,7 +8,7 @@
 #     every input when absent, so it is an operand; `selectNodes` is omittable (its absence refuses
 #     only where the node set is read), so it is an option;
 #   · `realize { bindings ?; refinements ?; layerOrder ?; extraModules ?; } terminals projected`;
-#   · `forward { routes ?; unresolved ?; } terminals projected` (den-hoag-6md1q).
+#   · `forward { routes ?; unresolved ?; } terminals projected`.
 # There is no record step, so no row here carries R5's admitted-extra case or `optionsStep`.
 #
 # WHICH refusal fired is a claim about the message and `tryEval` yields only `success`; the byte

@@ -1,4 +1,4 @@
-# THE SHARED-EVALUATION FIXTURE (den-hoag-htfv3 U3) — entities a and b (pin p1, delivery class T1)
+# THE SHARED-EVALUATION FIXTURE — entities a and b (pin p1, delivery class T1)
 # and c (pin p2, T2), their instance relation (`instancesFor`), and the desugared cold arm, shared by
 # the `elementIds`, map × instances and parity cells in `tests/include-closure.nix`.
 #
@@ -97,7 +97,7 @@ let
     ${src "u2"}.user = "uB";
     ${src "f"}.host = "hf";
   };
-  # The entity graph's one-step containment (den-hoag-8g2rn): host f contains the users `fan` fans over.
+  # The entity graph's one-step containment: host f contains the users `fan` fans over.
   rec0 = parent: key: x: {
     inherit parent key;
     identity = src x;

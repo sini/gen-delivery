@@ -1,4 +1,4 @@
-# THE PER-PROCESS CELLS (den-hoag-ien5k) — one host's artifact read in a projection of n hosts
+# THE PER-PROCESS CELLS — one host's artifact read in a projection of n hosts
 # (`one-host-fixture.nix`), with gen-scope's `resolve` spied: each call traces `label`, which
 # `tests-process.nix` counts on stderr, and the evaluator's statistics count the thunks.
 #
@@ -104,7 +104,7 @@ let
     members3 = hostsIn (at 3).members;
     # Every host's artifact read; its value is the host count.
     every = hostsIn (at 1).every;
-    # den-hoag-lrnaw: `forward`'s bucket width, n routes from n producers into ONE target, its
+    # `forward`'s bucket width, n routes from n producers into ONE target, its
     # delivery and `check` forced; its value is the route count.
     width =
       let
@@ -149,7 +149,7 @@ let
         };
       in
       builtins.deepSeq [ r.realized.c.t0 r.check ] k;
-    # den-hoag-92bpu: `forward`'s relay depth, a W1 chain t0 -> ... -> tn at the root (`importsAt [ ]`), its
+    # `forward`'s relay depth, a W1 chain t0 -> ... -> tn at the root (`importsAt [ ]`), its
     # deepest target alone realized (`check` not forced); its value is the depth.
     depth =
       let
@@ -192,7 +192,7 @@ let
         };
       in
       builtins.deepSeq r.realized.c.${tn d} d;
-    # den-hoag-wk4in: `forward`'s merge depth, the twin ladder l0 .. ld, each l(i+1) with TWO W1 routes from
+    # `forward`'s merge depth, the twin ladder l0 .. ld, each l(i+1) with TWO W1 routes from
     # l(i) at the root (producers a and b), its deepest target alone realized; its value is the depth.
     ladder =
       let
@@ -240,7 +240,7 @@ let
         };
       in
       builtins.deepSeq r.realized.c.${ln d} d;
-    # den-hoag-wk4in: a merge through DISTINCT relay cells per level, l(i) -> x(i), y(i) -> l(i+1), every
+    # A merge through DISTINCT relay cells per level, l(i) -> x(i), y(i) -> l(i+1), every
     # route W1 at the root, its deepest target alone realized; its value is the depth.
     mergeDepth =
       let
@@ -308,7 +308,7 @@ let
         };
       in
       builtins.deepSeq r.realized.c.${ln d} d;
-    # den-hoag-xwcy6: the relay arms read at depth (`forward-relay-stack` and `forward-relay-flat` in
+    # The relay arms read at depth (`forward-relay-stack` and `forward-relay-flat` in
     # `tests-process.nix`), each over `forward-fixture.nix`, every W1 hop at the root unless named. A
     # succeeding arm's value is the depth; a refusing arm's read is unguarded, so its refusal text reaches
     # stderr.

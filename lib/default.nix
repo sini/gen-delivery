@@ -18,7 +18,7 @@
 #
 # `prelude` arrives the same way, and only its door constructor is read: `project` and `realize`
 # take their options first, one closed set built with `prelude.door`, and their operands
-# positionally after it, the subject last (den-hoag-7gp66 P2). An unknown option is then a refusal
+# positionally after it, the subject last. An unknown option is then a refusal
 # naming the door that `builtins.tryEval` catches, at the options application itself, where a
 # native closed formal aborted past it.
 #
@@ -217,7 +217,7 @@ let
   edgeAspectRefusal =
     scope: a: iid:
     "gen-delivery: project: the instance relation's edge from '${scope}' lists instance '${iid}' under aspect '${a}', and it does not instantiate '${a}'";
-  # The view's malformed shapes, each read where O's edges read it (htfv3 §2.3's view doors).
+  # The view's malformed shapes, each read where O's edges read it.
   edgesNotAttrsRefusal =
     scope: v:
     "gen-delivery: project: the instance relation's edges from '${scope}' must be an attrset { <aspect> = [ <instance id> ]; }, got ${builtins.typeOf v}";
@@ -262,13 +262,13 @@ let
   #                elementIds = { <delivery class> = [ <id or null> ]; }; }; }
   # PURE — no nixpkgs; the deferredModules stay unforced (opaque) until the terminal imports them.
   #
-  # ── WHAT WAS DELIVERED IS NAMED BESIDE IT (den-hoag-htfv3) ──
+  # ── WHAT WAS DELIVERED IS NAMED BESIDE IT ──
   # Delivery is a relation, node delivers element, where an element is a named aspect or an instance
   # vertex (ADR-0010 §4(a); ADR-0012: one graph, two node kinds). `classes` is its positional
   # projection onto content and `elementIds` its projection onto identity: both read one list of
   # reached elements (ADR-0012 clause 2, one list, two materialised views), so their keys and
   # positions agree by construction. A named aspect's id is its facts id, an instance's its vertex id
-  # (each fan-out sibling its own), and inline content's its anonymous declaration's (den-hoag-8hlo3):
+  # (each fan-out sibling its own), and inline content's its anonymous declaration's:
   # `null` only for inline content that is no node, whose key is an address, never a name. One
   # vertex two nodes reach is one id in both lists. `realize` reads neither.
   #
@@ -310,13 +310,13 @@ let
   # holds, so a static descent through it would deliver them unconditionally. Where it is reached it is
   # replaced by the instances the caller's materialised relation (`instances`, gen-aspects'
   # `instancesFor`) lists at the reaching scope: `reaches.<node>.<id>` for the projected node,
-  # `nestedAt.<node>.<iid>.<id>` inside an instance read at that node (den-hoag-8g2rn: a nested
+  # `nestedAt.<node>.<iid>.<id>` inside an instance read at that node (a nested
   # include fans out at the meet of its vertex and the reading node, so its edges are per node). An instance item delivers the vertex's `entry` (σ applied
   # per field by the producer) and follows that entry's own `includes`. `instantiates.<iid> == [ id ]`
   # is a well-formedness check that the producer's grouping agrees with the `I` edge; it is not a
   # member resolution. A static node is always reached at node scope, wherever it is reached from.
   #
-  # THE EMPTY REACH, THREE ARMS (den-hoag-n8wb5). The relation publishes beside its edges the walked
+  # THE EMPTY REACH, THREE ARMS. The relation publishes beside its edges the walked
   # guards whose condition was decided FALSE (`declined.reaches.<node>`,
   # `declined.nestedAt.<node>.<iid>`). A
   # reach that lists no instance, in a scope whose edge entry is present:
@@ -325,7 +325,7 @@ let
   #   2. otherwise, a first-order guard (it has a `condition`): the undecided door. The relation
   #      neither decided it TRUE nor FALSE there: it never walked it (a scope handed without that
   #      member, or a relation over another tree), or the evaluator refused its condition (R: `has`
-  #      over a coordinate the scope lacks under the open world, quf7g OQ1);
+  #      over a coordinate the scope lacks under the open world);
   #   3. otherwise, and wherever the scope's entry is absent (no `instances`, a node missing from
   #      `reaches`, an instance missing from the node's `nestedAt`) or the id is a guard carrier (it admits every
   #      tuple): the no-instance door.
@@ -345,7 +345,7 @@ let
   # coordinate set, (i) and (ii) deliver nothing at rc 0.
   #
   # A node's key is its id, and so is an anonymous declaration's (gen-aspects' facts node for
-  # static content, `<iid>/includes/<i>` for an applied body's, den-hoag-8hlo3): inline content is
+  # static content, `<iid>/includes/<i>` for an applied body's): inline content is
   # delivered as the node it is. An inline site that is no node (a named element, content past the
   # depth budget) keys `[ anchor ] ++ positionPath`, an ADDRESS into the anchor node's published
   # declaration and never a name for the content: it is generated exactly once (in the one content tree
@@ -385,8 +385,8 @@ let
       # edge. An empty reach takes THE EMPTY REACH's three arms: declined (in a present edge entry)
       # delivers nothing, a first-order guard (gen-aspects' `termGuard`: it has a `condition`) in a
       # present entry refuses as undecided, and anything else by the no-instance door.
-      # The nested edges a node reads are the relation's edges AT that node (gen-aspects `nestedAt`,
-      # den-hoag-8g2rn S3c: a nested include fans out at the meet of its vertex and the reading node).
+      # The nested edges a node reads are the relation's edges AT that node (gen-aspects `nestedAt`:
+      # a nested include fans out at the meet of its vertex and the reading node).
       nestedOf = nodeName: v: instances.nestedAt.${nodeName}.${v} or null;
       instancesAt =
         nodeName: inst: id:
@@ -642,7 +642,7 @@ let
       instTargets = v: instLocal v (sitesOfInstance v);
       # ONE shared lift: an instance vertex is lifted once per node that reaches it, as an OCCURRENCE
       # `[ node iid ]`, so the per-node nested edges are edges of one receiver-independent graph and
-      # the lift is linear in the occurrences (den-hoag-8g2rn).
+      # the lift is linear in the occurrences.
       occ =
         n: iid:
         builtins.toJSON [
@@ -901,7 +901,7 @@ let
         builtins.foldl' (e: i: builtins.elemAt e.includes i) (
           if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${anchorOf item}
         ) item.pos;
-      # ── THE KEY SET IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE (den-hoag-ien5k) ──
+      # ── THE KEY SET IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
       # A node's `classes` key set and each list's length are its element SET's, never its ORDER's.
       # M distributes over the first step: `members (includes | nested)*` from a receiver is the
       # union, over its members, of `includes*` from each member (a facts vertex has no `nested`
@@ -1134,7 +1134,7 @@ let
         elementIds = ordersOf.${nodeName}.ids.elementIds;
       }) nodes;
       # `{ <node> = { <delivery class> = [ <instance id> ]; }; }`: each element's CONTRIBUTING
-      # INSTANCE, positional beside `elementIds` (den-hoag-6md1q). Inline content belongs to its host,
+      # INSTANCE, positional beside `elementIds`. Inline content belongs to its host,
       # so an anonymous declaration's or an applied body's `<iid>/includes/<i>` is never one. Held at
       # the projection's top level, so a node entry allocates nothing for it.
       occurrenceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.occurrenceIds) nodes;
@@ -1143,8 +1143,8 @@ let
   # `project` — the flat aspect registry plus the per-node build projection. Both keys were
   # published by the dissolving library's compose result; they are this surface's own now.
   #
-  # `project { selectNodes ?; deliveryClasses ?; instances ?; } cnf values` (den-hoag-7gp66 P2, rules
-  # 2 and 4). The options are one closed set first, a `prelude.door` refused by name and catchably at
+  # `project { selectNodes ?; deliveryClasses ?; instances ?; } cnf values`.
+  # The options are one closed set first, a `prelude.door` refused by name and catchably at
   # `project opts`'s own WHNF. `selectNodes` is an option because a caller may omit it — its absence
   # is refused only where the node set is read, so an `aspects`-only caller never supplies it (the
   # criterion at `selector` below). `cnf` is NOT: its absence is refused at the root on every input,
@@ -1336,7 +1336,7 @@ let
   #                Opaque: this surface never reads inside it, and the keys in it are the
   #                consumer's own (`osConfig` is one framework's instance of one).
   #
-  # den-hoag-7gp66 P2, rules 2 and 4: the layer inputs and the extras are one closed options set
+  # The layer inputs and the extras are one closed options set
   # first, a `prelude.door` refused by name and catchably at `realize opts`'s own WHNF. The terminals
   # are configuration and the projection the subject the fold realizes, so `realize opts terminals`
   # is a realization awaiting its projection.

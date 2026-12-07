@@ -1,5 +1,5 @@
 # A NAMED VALUE IN AN APPLIED BODY IS DELIVERED AS ITS CLASS'S NODE
-# (den-hoag-named-include-instance-bodies-sfkyy; identity design 2026-09-30 §2, Q5 "yes").
+# (identity design 2026-09-30 §2, Q5 "yes").
 #
 # gen-aspects keys a named value by its own sighting (`includeSitesOfInstance cnf aspects instances
 # iid`): the static class it joins, else its content digest, else (content the mint refuses) a class
@@ -349,12 +349,12 @@ in
     };
 
   # D4, a DECLARED RESIDUE (ADR-0025 item 1; ADR-0034's quotient paragraph, its third declared
-  # exception), retiring at den-hoag-gkrtw. A named class collapses `==`-equal sightings, and Nix `==`
+  # exception), retiring once every datum's edges are carried. A named class collapses `==`-equal sightings, and Nix `==`
   # ignores string context, so two sightings that differ only in context are one node that keeps ONE
   # sighting's context, not the union: the static node's where the class joined one, else the
   # occurrence the receiver keeps (the first it reaches). `f` with a context-carrying string in guard `g` and a context-free
   # copy in `a`: `x` reaches `g` alone, `y` both, `z` (static arm) `a` alone. This cell pins the
-  # residue as it stands; gkrtw's landing (store dependencies as graph edges) flips it. RED (gen-aspects
+  # residue as it stands; carrying store dependencies as graph edges flips it. RED (gen-aspects
   # fd07b3c, one node per instance): `joined.x` and `appliedOnly.x` carry context under their own ids.
   flake.tests.named-content-applied-bodies.test-a-collapsed-class-keeps-one-sightings-context =
     let
@@ -582,7 +582,7 @@ in
   # one applied named value alone at its §2 key reads its content without its class id, so a leaf no
   # comparison reaches, which the id's digest would read, is never read by projecting the host's own
   # content, nested content included, as at main. One factory makes `x`'s value (`T` holding an
-  # uncatchable leaf) and `y`'s. RED the id read by every projection (sfkyy-a4): `x`'s projection aborts.
+  # uncatchable leaf) and `y`'s. RED the id read by every projection: `x`'s projection aborts.
   flake.tests.named-content-applied-bodies.test-a-value-alone-at-its-key-is-projected-without-its-id =
     let
       f =

@@ -1593,7 +1593,7 @@ let
       })
     ];
   };
-  # ── lrnaw: a route carrying an undeclared key (a closure `guard`) into pewter, sibling welt. The
+  # ── A route carrying an undeclared key (a closure `guard`) into pewter, sibling welt. The
   # source class has a terminal; welt's read does not reach the key check, with or without one
   # (sibling isolation). ──
   guarded =
@@ -1632,7 +1632,7 @@ let
       extraTerminals = xT;
     };
 
-  # ── merge points through distinct relay cells (den-hoag-wk4in): a diamond per level, t(i) -> x(i),
+  # ── merge points through distinct relay cells: a diamond per level, t(i) -> x(i),
   # y(i) -> t(i+1), every route W1 at the root, so the read takes the flat merge walk. ──
   ownCell = n: {
     c = [
@@ -1832,8 +1832,8 @@ in
     # six order assignments (keyed by the delivered order: "BCA" gives B [0], C [1], A [2]) reads
     # one value under all six list orders, and the six values are distinct. The multi-int arms
     # order three routes lexicographically, each listed so a stable sort reads otherwise. den v1's
-    # direct three-producer forward delivers the same order in all six assignments (the d6zee
-    # parity scout's G1 rows: a MATCH). RED: an unsorted bucket (list order) flips five list
+    # direct three-producer forward delivers the same order in all six assignments (the
+    # parity scout: a MATCH). RED: an unsorted bucket (list order) flips five list
     # orders per assignment and the multi-int arms; comparing the first int only flips both
     # multi-int arms.
     test-order-three-producers-declared-order-not-list-order =
@@ -2413,7 +2413,7 @@ in
     };
 
     # ── the check, as a value ──
-    # den-hoag-92bpu: a route that carries nothing is never placed, so its placement is never read (here it
+    # A route that carries nothing is never placed, so its placement is never read (here it
     # aborts if read), on the shared carriage as before it.
     test-relay-route-that-carries-nothing-is-never-placed = {
       expr =
@@ -2506,7 +2506,7 @@ in
       };
     };
 
-    # ── merge points (den-hoag-wk4in): the flat merge walk delivers `received`'s first-occurrence order ──
+    # ── merge points: the flat merge walk delivers `received`'s first-occurrence order ──
     # t0 -> x0, y0, z0 -> t1 -> x1, y1 -> t2. RED: the walk taking a splice's items in reverse reads
     # [ t1 z0 t0 y0 x0 x1 y1 ].
     test-forward-merge-through-distinct-relays-keeps-first-occurrence-order = {

@@ -128,7 +128,7 @@ let
       unresolved = u;
       extraTerminals = xT;
     };
-  # Several malformed routes in one bucket (den-hoag-in23c): every reader traverses the bucket's
+  # Several malformed routes in one bucket: every reader traverses the bucket's
   # checked memo in list order, so the first malformed route refuses, and within one route the
   # declared-key check runs before `checkRoute`. Every source carries an `s` terminal.
   good =
@@ -177,7 +177,7 @@ let
       extraTerminals.s = _: null;
     };
   orderText = "${pre}: route into c.t0: p1/g1 must carry `order`, its declaration order, as a list of non-negative ints (the resolver supplies it)";
-  # g3p6r / ovt5a: only p0 and p1 carry `s` content, and `s` has no terminal.
+  # Only p0 and p1 carry `s` content, and `s` has no terminal.
   srcs2 = lib.genAttrs [ "p0" "p1" ] (p: {
     s = [
       [
@@ -226,7 +226,7 @@ let
     site = "fixture:${name}";
     reason = "${name}-reason";
   };
-  # den-hoag-xwcy6 O7: the two-fault fixtures. T reads A and B through W1 routes, each `[ name order ]`;
+  # The two-fault fixtures. T reads A and B through W1 routes, each `[ name order ]`;
   # A's foot `ha` (from a0) and B's foot `hb` (from b0) place at a scope segment that does not exist.
   twoCells =
     names:
@@ -531,7 +531,7 @@ in
     };
 
     # ── an undeclared key on a closed resolved-form record refuses by name, with gen-prelude's shared
-    # text (lrnaw). RED: `forward` ignoring the key returns a value. ──
+    # text. RED: `forward` ignoring the key returns a value. ──
     test-forward-route-undeclared-key-refuses-by-name = {
       expr = at [
         (
@@ -606,8 +606,8 @@ in
       expectedError.msg = exactly "${pre}: check: 1 route(s) fail: target c.pewter refuses its forwarded content (read the target for the reason)";
     };
 
-    # ── several malformed routes: the first in list order refuses, the key check first within one
-    # (den-hoag-in23c). RED: the memo without `checkRoute` (an evaluator error), or each bucket
+    # ── several malformed routes: the first in list order refuses, the key check first within one.
+    # RED: the memo without `checkRoute` (an evaluator error), or each bucket
     # reversed (the later route refuses). ──
     test-forward-bucket-first-malformed-route-refuses-bad-order-first = {
       expr =
@@ -645,7 +645,7 @@ in
       expr = dropped.realized.c.t0;
       expectedError.msg = exactly "${pre}: route into c.t1: p1/g1 must carry `from = { class; node; select; }`";
     };
-    # den-hoag-92bpu: on a relay chain, the placement refusal a read raises is the first refusing entry of a
+    # On a relay chain, the placement refusal a read raises is the first refusing entry of a
     # post-order from the target, sources in declared order: the deepest carrying hop, as the recursive read
     # descends; between routes into one target it follows the carried occurrence keys.
     test-forward-relay-chain-placement-refuses-at-the-deepest-hop = {
@@ -963,7 +963,7 @@ in
         }).realized.c.t2;
       expectedError.msg = exactly "${pre}: route into c.t1: p1/g1 must carry `order`, its declaration order, as a list of non-negative ints (the resolver supplies it)";
     };
-    # ── den-hoag-xwcy6 O7: refusal PRIORITY between two faulting branches ──
+    # ── Refusal PRIORITY between two faulting branches ──
     # `forward` fills a target's closure in the rooted lowlink run's order (sources first, each state's
     # sources in its bucket's declared order), so with two faults the read raises the first refusing entry
     # of a post-order from the target: the one the recursive read reaches first. O7a-d are tree closures;

@@ -68,8 +68,8 @@ let
 
   refuses = e: !(builtins.tryEval (builtins.deepSeq e e)).success;
 
-  # A parametric aspect is a first-order guard: a context closure is refused upstream by gen-aspects
-  # (den-hoag-lwbb1 stage 2b), so the shape that still reaches delivery's own refusals is a guard.
+  # A parametric aspect is a first-order guard: a context closure is refused upstream by gen-aspects,
+  # so the shape that still reaches delivery's own refusals is a guard.
   hostFn = aspects.guard (aspects.pred.has "host") { nixos.marks = [ "host" ]; };
   diamond = {
     aspects.base.nixos.marks = [ "base" ];
@@ -492,7 +492,7 @@ in
       };
     };
 
-    # ── G9j / G9j′: a reached PARAMETRIC node is delivered through its instances (den-hoag-wpn8c) ──
+    # ── G9j / G9j′: a reached PARAMETRIC node is delivered through its instances ──
     # A guard definition beside an attrset one folds the whole aspect into a guard carrier, static
     # part included (`s`); as the only definition it is a guard leaf (`p`). Both are delivered from
     # the instance the relation lists at the node; with no relation, both refuse by name.
@@ -513,7 +513,7 @@ in
         unreached = [ "c" ];
       };
     };
-    # W1 (htfv3 I1, I5): `na` and `nb` reach `e` through static `web`, and each instance's
+    # W1: `na` and `nb` reach `e` through static `web`, and each instance's
     # context-computed include names its own host.
     test-instances-vary-by-entity = {
       expr = {
@@ -539,7 +539,7 @@ in
         ];
       };
     };
-    # W5a / W5b (htfv3 I4, I4b): `q` nested inside `e`'s instance, and inside inline content of `ei`'s.
+    # W5a / W5b: `q` nested inside `e`'s instance, and inside inline content of `ei`'s.
     test-nested-instances-are-delivered = {
       expr = {
         inInstance = builtins.elem "q" (fx.mW "nb");
@@ -553,13 +553,13 @@ in
         ];
       };
     };
-    # W6 (htfv3 I7): static `hb`, reached inside `e@nb`, is walked at node scope, so its parametric
+    # W6: static `hb`, reached inside `e@nb`, is walked at node scope, so its parametric
     # `r` resolves through `reaches.nb`, never `nested`.
     test-static-node-in-an-instance-walks-at-node-scope = {
       expr = builtins.elem "r" (fx.mW "nb");
       expected = true;
     };
-    # W7 (htfv3 I8, delivery half): `fan` admits only the two user descendants, and both siblings are
+    # W7 (delivery half): `fan` admits only the two user descendants, and both siblings are
     # delivered, in the producer's edge order: the descendants' IDENTIFIER order, canonical (gen-aspects
     # `instancesFor`, ruling 13). The realized list is that order REVERSED by the list merge, so `nf`'s
     # `[ u1 u2 ]` (uA, uB) reads `[ uB uA ]`, and `nfr`'s `[ w1 w2 ]`, the same values under
@@ -581,9 +581,9 @@ in
         ];
       };
     };
-    # ── htfv3 U3: element identity beside delivered content (`elementIds`) ──
+    # ── Element identity beside delivered content (`elementIds`) ──
     # B1 (I2): each delivered element's id, positionally beside `classes` — a named node's facts id, an
-    # instance's vertex id, inline content its anonymous declaration's id (den-hoag-8hlo3). S is one vertex a and b both reach, so one id; each
+    # instance's vertex id, inline content its anonymous declaration's id. S is one vertex a and b both reach, so one id; each
     # entity's E is its own. RED (an id per reaching node): S's id differs at a and b; (the view
     # `remint`, b's S under a fresh id on the same vertex): b's id differs while its marks do not, so
     # this cell alone gates it.
@@ -748,7 +748,7 @@ in
         closureRefuses = true;
       };
     };
-    # den-hoag-n8wb5: a reach the relation DECLINED (its condition resolved FALSE there) is no edge
+    # A reach the relation DECLINED (its condition resolved FALSE there) is no edge
     # (ADR-0019): under the closed world `nh` (no users) reaches `has user` `hm` directly and receives
     # only `home`; `nhe` receives `eu`, its nested `hm` declined at `eu`'s tuple. `nomit` reaches TRUE
     # `p`, a member its handed scope omits: never walked, so undecided, and it refuses (read on the
@@ -816,7 +816,7 @@ in
         memberHanded = [ "p" ];
       };
     };
-    # den-hoag-ehkse: two guards with one condition and one non-class body, at two paths, are two
+    # Two guards with one condition and one non-class body, at two paths, are two
     # declarations (identity design §1), so each delivers its own marks. RED (a guard keyed by its
     # term): one instance listed under both, and the `I`-edge door refuses it. Control: distinct
     # descriptions deliver both in either arm.
@@ -837,7 +837,7 @@ in
       };
     };
 
-    # den-hoag-gywcg: `aspects."f/x"` beside `aspects.f.x` are two declarations, and a node whose
+    # `aspects."f/x"` beside `aspects.f.x` are two declarations, and a node whose
     # members name both receives both. RED (a raw "/" join): both render `f/x`, so the registry holds
     # one and the `"f/x"` content is dropped at exit 0. Control: `f.y` beside `f.x` delivers both in
     # either arm.
