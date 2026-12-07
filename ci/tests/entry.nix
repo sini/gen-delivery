@@ -52,7 +52,12 @@
 # boundary, so a WHNF force of the root reaches every one of them whatever the surface's shape.
 # Driven per path, seal one and resolve the rest: landed body 0 of 2, landed cell 1 of 2, eager body
 # 2 of 2.
-{ genDelivery, lockedRepo, ... }:
+{
+  genDelivery,
+  lockedRepo,
+  prelude,
+  ...
+}:
 let
   entry = import ../..;
   dispatched = if builtins.isFunction entry then entry { } else entry;
@@ -65,8 +70,12 @@ let
   # nothing below transcribes that rule. So this application is hermetic by CONSTRUCTION and not by
   # luck. It is bound because an argument set written as a literal at `import ../..` is the
   # bare-application shape this domain's structural cells refuse.
+  # ★★ THE ROOT CHECKS ITS ARGUMENTS WITH ITS OWN `prelude` (`prelude.checkOptions`, unconditionally),
+  # so the seam cannot leave prelude's path as a bare list: `dep` answers a real prelude for
+  # prelude's own path, carrying that path as `__segs`, and every other path stays the path itself.
+  preludeSegs = [ "gen-prelude" ];
   pathArgs = {
-    dep = segs: segs;
+    dep = segs: if segs == preludeSegs then prelude // { __segs = segs; } else segs;
     wire = args: args;
   };
   seam = import ../.. pathArgs;
@@ -226,8 +235,28 @@ let
   };
   refusesFetch =
     locked: !(builtins.tryEval (builtins.deepSeq (seam.fetch.locked locked) true)).success;
+  # An unknown root argument, with nothing the root may fetch. The argument set is bound, not
+  # written at the application, so `…-never-applied-to-a-literal` holds for this file too.
+  plantedArgs = {
+    inherit prelude;
+    src = _: throw "entry rootPlanted: a dependency was resolved before the check";
+    bogus = 1;
+  };
+  rootPlanted = import ../.. plantedArgs;
 in
 {
+  # The seam still reads prelude's path from the formal-to-path map, through the injected `__segs`.
+  flake.tests.entry.test-the-seam-still-reads-preludes-path = {
+    expr = seam.deps.prelude.__segs;
+    expected = preludeSegs;
+  };
+
+  # An unknown argument at the root is refused catchably.
+  flake.tests.entry.test-an-unknown-root-argument-is-caught = {
+    expr = !(builtins.tryEval (builtins.deepSeq rootPlanted true)).success;
+    expected = true;
+  };
+
   # The two entry paths are ONE library. `genDelivery` is built from ci's flake inputs, `dispatched`
   # from the same `ci/flake.lock` read as data — so this compares the two suppliers of one
   # construction rather than an expression with itself.
@@ -247,7 +276,7 @@ in
   # repository — the shim's declared path is the only statement of intent, so there is no independent
   # `expected` to compare a resolved node against. Recorded open rather than repaired.
   flake.tests.entry.test-every-wired-dependency-defaults-to-its-own-node = {
-    expr = builtins.mapAttrs (_: repoOf lock) paths;
+    expr = builtins.mapAttrs (_: p: repoOf lock (p.__segs or p)) paths;
     expected = builtins.mapAttrs (formal: _: "gen-" + formal) paths;
   };
 
@@ -356,12 +385,15 @@ in
       bag = builtins.listToAttrs (
         map (formal: {
           name = "gen-" + formal;
-          value = overrides.${formal};
+          value =
+            if formal == "prelude" then prelude // { __marker = overrides.prelude; } else overrides.${formal};
         }) (builtins.attrNames paths)
       );
     in
     {
-      expr = (import ../.. (pathArgs // { inputs = bag; })).deps;
+      expr =
+        builtins.mapAttrs (_: v: v.__marker or v)
+          (import ../.. (pathArgs // { inputs = bag; })).deps;
       expected = overrides;
     };
 
