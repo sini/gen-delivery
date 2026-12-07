@@ -1,7 +1,7 @@
 {
   description = "gen-delivery — the delivery-class realization surface: the projection that discovers declared delivery classes per node and the fold that hands each class's collected content to its target-owned terminal";
 
-  # DECLARED, NOT APPLIED (owner-ruled Arm A, 2026-09-16: `den-hoag-4dfsv` §4.2). The library still
+  # DECLARED, NOT APPLIED (owner-ruled Arm A, 2026-09-16). The library still
   # takes its substrate — the record algebra and the aspect layer that owns the key-category
   # declaration — as INJECTED VALUES constructed inside the consumer's own evaluation, which is the
   # gen↔gen boundary rule's shape: only plain data crosses. What changes is which artefact this
@@ -25,7 +25,7 @@
   #
   # `gen-prelude` is the third declared input, and it is declared on the same terms: the closed doors
   # (`project`, `realize`) take its shared `checkOptions`/`checkRequired` from an injected `prelude`
-  # value (den-hoag-7gp66 P1), so it is an edge of this library the hub's library-graph check reads
+  # value, so it is an edge of this library the hub's library-graph check reads
   # here, and a pin `nix flake lock` writes — never a value this flake applies.
   inputs = {
     gen-algebra.url = "github:sini/gen-algebra";
