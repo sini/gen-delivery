@@ -112,7 +112,7 @@
             resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
           }
 
-          # den-hoag-ien5k G1a: one host's artifact resolves the same number of times at every fleet
+          # One host's artifact resolves the same number of times at every fleet
           # size. Forcing every node's order reads 2 per node.
           at one 1 '[ "a" ]'; t1=$thunks r1=$resolves
           at one 4 '[ "a" ]'; r4=$resolves
@@ -150,7 +150,7 @@
           [ "$s3" -le $((15 * 43)) ] \
             || die three-member-slope "one host's read costs more than 43 thunks per host above the floor: $s3 over 15 hosts"
 
-          # den-hoag-9z993 G1: the whole fleet's read costs at most 511 thunks per host above its floor on
+          # The whole fleet's read costs at most 511 thunks per host above its floor on
           # every segment of four sizes, so the bound holds flat in n (measured on all three evaluators).
           # It pins `keyCategory cnf` bound once per `projectNodes`: re-entering gen-aspects' cnf door per
           # key per item read 759.
@@ -169,7 +169,7 @@
             prev=$n pe=$e pf=$f
           done
 
-          # den-hoag-lrnaw, den-hoag-in23c: every route check runs once per route, in its bucket's memo,
+          # Every route check runs once per route, in its bucket's memo,
           # so `forward` costs the same per route however wide the bucket. Checked per read it read
           # quadratic (16844 thunks per route over 16..64). Thunks are bounded per route by one flat
           # ceiling on both segments, 1..16 and 16..64 (the `fleet-per-host` form); bytes over 16..64 only
@@ -195,7 +195,7 @@
           [ "$bb" -le "$bmax" ] \
             || die forward-width "a route costs more bytes as the bucket widens than bounded: $bb over k = 16..64, bound $bmax"
 
-          # den-hoag-92bpu: a W1 hop carries its source's received set by reference, so a target's read costs
+          # A W1 hop carries its source's received set by reference, so a target's read costs
           # the same per hop however deep the relay (first slice section 2.10, "linear in relay depth").
           # Re-materialised per hop it read quadratic (1874 / 2793 thunks per hop over 16..32 / 32..64 on Nix).
           # Section 2.10 is amended for one class only: a W1 route whose placement reads `captured` (or a `ref`
@@ -239,7 +239,7 @@
               ;;
           esac
 
-          # den-hoag-wk4in: a merge point carries its sources by reference too, so a target's read costs the same
+          # A merge point carries its sources by reference too, so a target's read costs the same
           # per level however deep the merges (first slice section 2.10 keeps the claim for merge points). Two
           # classes, each re-materialising the received set per route per level before: twins (two routes
           # selecting one cell alike, the tree test read them as shared) read 2941 / 4127 thunks per level over
@@ -294,7 +294,7 @@
           [ "$mbb" -le "$mbmax" ] \
             || die forward-merge-depth "a distinct-cell merge level costs more bytes as the merges deepen than bounded: $mbb over d = 32..64, bound $mbmax"
 
-          # den-hoag-xwcy6: a relay read at depth ends in a value or a named refusal, never the evaluator's
+          # A relay read at depth ends in a value or a named refusal, never the evaluator's
           # `max-call-depth exceeded`. `forward` fills a target's carriage memos source first, in the order of
           # gen-graph's rooted lowlink run, so each memo entry finds its sources already forced and costs one
           # frame however deep the relay. Before that, each read cost 5 to 13 frames per hop and every arm
