@@ -47,6 +47,51 @@ let
     pSKIP = guard (has "host") { includes = [ "pinD" ]; };
     pSKIPS = guard (has "host") { includes = [ "sD" ]; };
     pUD = guard (has "host") { includes = [ "innerUD" ]; };
+    # SHARED: one named {user} aspect `shared` reached through two fanned {user} parents p1, p2.
+    # `shared2` is a distinct declaration with the same content (the two-distinct control).
+    shared = guard (has "user") {
+      nixos.marks = [ "v-shared" ];
+      includes = [ (term.readCtx "user" [ ]) ];
+    };
+    shared2 = guard (has "user") {
+      nixos.marks = [ "v-shared" ];
+      includes = [ (term.readCtx "user" [ ]) ];
+    };
+    p1 = guard (has "user") { includes = [ "shared" ]; };
+    p2 = guard (has "user") { includes = [ "shared" ]; };
+    p2d = guard (has "user") { includes = [ "shared2" ]; };
+    pP1P2 = guard (has "host") {
+      includes = [
+        "p1"
+        "p2"
+      ];
+    };
+    pP2P1 = guard (has "host") {
+      includes = [
+        "p2"
+        "p1"
+      ];
+    };
+    pP1P2D = guard (has "host") {
+      includes = [
+        "p1"
+        "p2"
+        "shared"
+      ];
+    };
+    pDP2P1 = guard (has "host") {
+      includes = [
+        "shared"
+        "p2"
+        "p1"
+      ];
+    };
+    pDISTINCT = guard (has "host") {
+      includes = [
+        "p1"
+        "p2d"
+      ];
+    };
   }
   // builtins.listToAttrs (
     map
@@ -396,6 +441,67 @@ in
         shared = true;
         n = 2;
         m = 1;
+      };
+    };
+    # SHARED: `shared` reached through both {user} parents is delivered once per user: once at each
+    # user's node, once per user at the host, whatever the parents' order and whether the host also
+    # names it directly. RED (an occurrence per path): `v-shared` twice at m and mu2, four times at n.
+    test-shared-through-two-parents-once-per-user = {
+      expr = {
+        p1p2 = valuesAt { shape = "pP1P2"; };
+        p2p1 = valuesAt { shape = "pP2P1"; };
+        p1p2Direct = valuesAt { shape = "pP1P2D"; };
+        directP2p1 = valuesAt { shape = "pDP2P1"; };
+      };
+      expected =
+        let
+          v = {
+            n = [
+              "v-shared"
+              "v-shared"
+              "v-u1"
+              "v-u2"
+            ];
+            m = [
+              "v-shared"
+              "v-u1"
+            ];
+            mu2 = [
+              "v-shared"
+              "v-u2"
+            ];
+          };
+        in
+        {
+          p1p2 = v;
+          p2p1 = v;
+          p1p2Direct = v;
+          directP2p1 = v;
+        };
+    };
+    # The discriminator: two distinct declarations with the same content are two deliveries per user,
+    # so the cell above counts declarations, not marks. RED (identity by content): as above.
+    test-two-distinct-shared-are-two-per-user = {
+      expr = valuesAt { shape = "pDISTINCT"; };
+      expected = {
+        n = [
+          "v-shared"
+          "v-shared"
+          "v-shared"
+          "v-shared"
+          "v-u1"
+          "v-u2"
+        ];
+        m = [
+          "v-shared"
+          "v-shared"
+          "v-u1"
+        ];
+        mu2 = [
+          "v-shared"
+          "v-shared"
+          "v-u2"
+        ];
       };
     };
   };
