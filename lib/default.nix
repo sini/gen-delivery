@@ -714,7 +714,7 @@ let
           }
           (
             scope.mkRoots {
-              parentGraph = scope.vertices (
+              parentGraph = scope.graph.nodes (
                 builtins.attrNames receivers
                 ++ builtins.attrNames facts.nodeData
                 ++ builtins.attrNames occs
@@ -884,7 +884,7 @@ let
               }
               (
                 scope.mkRoots {
-                  parentGraph = scope.vertices ([ rootK ] ++ builtins.attrNames table);
+                  parentGraph = scope.graph.nodes ([ rootK ] ++ builtins.attrNames table);
                 }
               );
         in
@@ -938,7 +938,7 @@ let
           }
           (
             scope.mkRoots {
-              parentGraph = scope.vertices (builtins.attrNames facts.nodeData);
+              parentGraph = scope.graph.nodes (builtins.attrNames facts.nodeData);
             }
           );
       reachOf = builtins.mapAttrs (
