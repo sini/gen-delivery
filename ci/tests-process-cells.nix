@@ -30,6 +30,8 @@
   # `forward-fixture.nix` and nixpkgs, whose module system is its receiver (the `width` arm only).
   forwardFixtureSrc ? null,
   nixpkgsSrc ? null,
+  # `g1-fixture.nix` (the `g1-*` arms only).
+  g1FixtureSrc ? null,
 }:
 let
   prelude = import "${genPreludeSrc}/lib";
@@ -79,6 +81,22 @@ let
         builtins.trace label (scope.resolve o s from);
     };
   };
+  # The same library over the UNSPIED gen-scope: the spy rebuilds `resolve opts` per call, so a
+  # resolution `projectNodes` binds once reads as per receiver through it. The `g1-*` arms' instance.
+  genDeliveryPlain = import libSrc {
+    inherit
+      aspects
+      algebra
+      prelude
+      graph
+      identity
+      scope
+      ;
+  };
+  g1 = import g1FixtureSrc {
+    genDelivery = genDeliveryPlain;
+    inherit aspects genMerge;
+  };
   fixture = import fixtureSrc {
     inherit
       genDelivery
@@ -95,6 +113,31 @@ let
     };
 
   cells = {
+    # den-hoag-9z993 A1: every host's classes and element ids in a projection of n hosts, one arm per
+    # `g1-fixture.nix` shape; the value is the read's digest.
+    g1-s1 = g1 {
+      n = builtins.fromJSON n;
+      shape = "s1";
+    };
+    g1-s2 = g1 {
+      n = builtins.fromJSON n;
+      shape = "s2";
+    };
+    g1-s3 = g1 {
+      n = builtins.fromJSON n;
+      shape = "s3";
+    };
+    # The projection's own record, every value forced and serialised: a function anywhere in it (a
+    # bound resolution escaping `projectNodes`) aborts `toJSON`. The value is its digest.
+    g1-escape =
+      let
+        r = g1 {
+          n = builtins.fromJSON n;
+          shape = "s2";
+          escape = true;
+        };
+      in
+      builtins.deepSeq r (builtins.hashString "sha256" (builtins.toJSON r));
     # One host's artifact, every host a member of `a`.
     one = (at 1).one;
     # Every host's declared members, the floor a content-decided key set reads; its value is the

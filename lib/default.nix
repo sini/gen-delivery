@@ -737,6 +737,12 @@ let
         ];
         expression = "(members | reaches) (includes | nested)*";
       };
+      # Bound once: each `scope.resolve` application builds its `wf`'s derivative automaton; bound once,
+      # every receiver walks the one automaton.
+      reachResolve = scope.resolve {
+        inherit wf;
+        dataFilter = _: true;
+      };
       # The query's answers, read as a SET: nothing orders over them (O orders), so any permutation
       # of M's answers gives byte-identical output.
       # Per receiver, computed once: the projection and the content items it names read one answer set.
@@ -744,11 +750,7 @@ let
       reachedBy =
         nodeName:
         let
-          answers =
-            (scope.resolve {
-              inherit wf;
-              dataFilter = _: true;
-            } lifted (rid nodeName)).answers;
+          answers = (reachResolve lifted (rid nodeName)).answers;
           # The §2 keys this receiver holds: an applied content answer's (`k2`, read without its id)
           # and a static named class's (its id's §2 segment). An applied named answer alone at its key
           # is named by its address (a lazy id); one beside another sighting at its key, by its class id.
@@ -849,6 +851,11 @@ let
         ];
         expression = "members includes*";
       };
+      # Bound once, as `reachResolve` is.
+      orderResolve = scope.resolve {
+        wf = orderWf;
+        dataFilter = _: true;
+      };
       # The node's element list: O's first-reach answers from the root, mapped to their records.
       # Its edges are the member reaches, in declared order, and `succ`, whose doors fire from these
       # edge reads. An edge leaving S refuses by the parity door's second arm; the start keys are
@@ -888,14 +895,7 @@ let
                 }
               );
         in
-        builtins.deepSeq startKeys (
-          map (a: table.${a.node}) (
-            (scope.resolve {
-              wf = orderWf;
-              dataFilter = _: true;
-            } g rootK).answers
-          )
-        );
+        builtins.deepSeq startKeys (map (a: table.${a.node}) ((orderResolve g rootK).answers));
       # The entry an item delivers: a node's value or an instance's entry, or the element at the
       # site's position inside its anchor's `includes`, descending through each level's `includes`.
       contentOf =
@@ -921,6 +921,11 @@ let
         alphabet = [ "includes" ];
         expression = "includes*";
       };
+      # Bound once, as `reachResolve` is.
+      staticResolve = scope.resolve {
+        wf = staticWf;
+        dataFilter = _: true;
+      };
       staticLifted =
         scope.eval
           {
@@ -942,13 +947,7 @@ let
             }
           );
       reachOf = builtins.mapAttrs (
-        v: _:
-        map (a: a.node) (
-          (scope.resolve {
-            wf = staticWf;
-            dataFilter = _: true;
-          } staticLifted v).answers
-        )
+        v: _: map (a: a.node) ((staticResolve staticLifted v).answers)
       ) facts.nodeData;
       # Per facts vertex: its items' sites pass `succ`'s refusals, every site kind `succ` does not
       # deliver refusing by `succ`'s own arm. An anonymous declaration's sites are its host's items.

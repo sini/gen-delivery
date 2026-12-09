@@ -35,6 +35,7 @@
           export genMemoSrc=${inputs.gen-aspects.inputs.gen-merge.inputs.gen-memo}
           export genGraphSrc=${inputs.gen-graph}
           export forwardFixtureSrc=${./forward-fixture.nix} nixpkgsSrc=${inputs.nixpkgs}
+          export g1FixtureSrc=${./g1-fixture.nix}
           # A fresh working directory per run (gen-harness `process-plane.nix`).
           TMPDIR=$(mktemp -d) out=$(mktemp)
           export TMPDIR out
@@ -91,6 +92,7 @@
               --argstr genAspectsAlgebraSrc "$genAspectsAlgebraSrc" \
               --argstr forwardFixtureSrc "$forwardFixtureSrc" \
               --argstr nixpkgsSrc "$nixpkgsSrc" \
+              --argstr g1FixtureSrc "$g1FixtureSrc" \
               --argstr label "$label" \
               --argstr n "$k" \
               "$cells" 2> "$TMPDIR/err") || rc=$?
@@ -379,9 +381,67 @@
           [ "$r1024" -lt $((4 * r256)) ] \
             || die forward-relay-memory "the peak resident set grows faster than the relay: $r256 -> $r1024 kB over d = 256 -> 1024"
 
+          # den-hoag-9z993 A1, g1-per-node: every host's classes and element ids in a projection of n hosts
+          # (`g1-fixture.nix`, over an UNSPIED gen-scope). `projectNodes` binds each `scope.resolve` once, and
+          # gen-scope's `resolve opts` holds the automaton, so every receiver walks one automaton per
+          # resolution. Thunks per host are held under one ceiling per shape and evaluator family on every
+          # segment of n = 125, 500, 1000, 2000, so the bound holds flat in n; bytes per host over 1000..2000
+          # under a bound per shape and family, and within 8% of 125..500. Each figure was measured on all
+          # three evaluators; a byte bound is the measured figure rounded up to the next 1000, plus 1000. With
+          # gen-scope building the automaton per walk (s1 / s2 / s3 read 3,285 / 5,526 / 3,949 on Nix), or with
+          # `projectNodes` re-applying a resolution per receiver (reach +319, order +62, static +31 on s3, which
+          # alone keys `staticResolve`: s1 and s2 put every host on the per-node strata), it reds here. The
+          # value is the read's digest, the same at every revision since this cell was built.
+          for g in s1:125:ba31442a74fe99b265debbf28d85ad27373800ce8265aa0353e1eab2e90c28f7 \
+            s1:500:f6f117eec2f0f8e3210844f84096729f8dcd431b5629211bc94e5a7386977338 \
+            s1:1000:de85eade4c6e2446d34ecc138e93f3f09e9a3162b84613ac07d343252091d3a8 \
+            s1:2000:fcfd8978a80108fbdac95ebf52006cba9b1c1646bc8eefb740dc8559d61fcc9d \
+            s2:125:610bcca316aed5062489c3faf73abd4c54e29bae9a82cff5b1501858a38e7c71 \
+            s2:500:59d3b9671013abd8638decc232bb63d94a83817a8c2f210ef85d9d800e0124ce \
+            s2:1000:2c96e7d9c3c57298346960605f2c9ae0eef1dd29232e62451c257d755befa850 \
+            s2:2000:340f1b82c69987fa606161327f3239d17b757b45584a4da589ee03720c5e94a8 \
+            s3:125:716bb4253a09eb1436dfceab273d4cfa1088b335adc25d14404dd840bb87825b \
+            s3:500:c720c65b51e7c41ea8097b8f710517d7577a6a5cb7b6b3f4ac5e4aa01c334828 \
+            s3:1000:b4e1f83f4f9c6b2482dddbde9b4cfcac4a20df8a0ae2f9b28a831cb0d300a483 \
+            s3:2000:2c8154a2ba5dd7594c4120d69b736f035a3e30d001578717a8203a2d2fbb086e; do
+            gs=''${g%%:*} rest=''${g#*:}
+            gn=''${rest%%:*} gd=''${rest#*:}
+            # <shape>: thunk ceiling, byte bound (Nix, Determinate, Lix).
+            case "$gs:$(nix-instantiate --version)" in
+              s1:*Lix*) tc=2954 bc=203000 ;;
+              s1:*Determinate*) tc=2930 bc=163000 ;;
+              s1:*) tc=2930 bc=166000 ;;
+              s2:*Lix*) tc=5195 bc=355000 ;;
+              s2:*Determinate*) tc=5171 bc=290000 ;;
+              s2:*) tc=5171 bc=296000 ;;
+              s3:*Lix*) tc=3035 bc=206000 ;;
+              s3:*Determinate*) tc=3035 bc=172000 ;;
+              s3:*) tc=3035 bc=175000 ;;
+            esac
+            at "g1-$gs" "$gn" "\"$gd\""
+            [ "$gn" = 125 ] && prev=
+            if [ -n "$prev" ]; then
+              d=$((thunks - pt)) db=$((bytes - pb)) dn=$((gn - prev))
+              echo "g1-per-node: $gs $((d / dn)) thunks, $((db / dn)) bytes per host over n = $prev..$gn"
+              [ "$d" -gt 0 ] && [ "$db" -gt 0 ] || die "g1-$gs" "could not measure: no cost per host over n = $prev..$gn"
+              [ "$d" -le $((tc * dn)) ] || die "g1-$gs" "a host costs more than $tc thunks: $d over n = $prev..$gn"
+              [ "$prev" = 125 ] && b0=$((db / dn))
+              if [ "$gn" = 2000 ]; then
+                [ "$db" -le $((bc * dn)) ] || die "g1-$gs" "a host costs more than $bc bytes: $db over n = 1000..2000"
+                [ $((db * 100)) -le $((b0 * dn * 108)) ] \
+                  || die "g1-$gs" "a host's bytes grow with the fleet: $((db / dn)) over n = 1000..2000 against $b0 over 125..500, more than 8%"
+              fi
+            fi
+            prev=$gn pt=$thunks pb=$bytes
+          done
+
+          # g1-no-escape: the projection's own record, every value forced and serialised, so no bound
+          # resolution (a function) escapes `projectNodes` into it. The value is its digest.
+          at g1-escape 4 '"d172f7db8b58f89da506acaad36fad162c414142aa4c9673273e39f65cf4ae5c"'
+
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "66" ] || die runner "expected 66 evaluations, ran $ran"
-          echo "tests-process: 14 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "79" ] || die runner "expected 79 evaluations, ran $ran"
+          echo "tests-process: 16 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
