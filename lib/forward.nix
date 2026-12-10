@@ -150,7 +150,6 @@ let
           elemAt a i < elemAt b i;
     in
     go 0;
-  sortBy = f: builtins.sort (x: y: lexLess (f x) (f y));
 
   pre = "gen-delivery: forward";
   at = c: n: "${c}.${n}";
@@ -290,11 +289,14 @@ let
           mode = "reachable";
           direction = "inbound";
         } lifted start;
-      # A raw route is a WELL-FORMED subtree route when it names itself, carries a valid `order`, and
-      # its `from` holds `subtree` (a projection node) and no `node`, over a carried containment. Any
-      # other raw route stays as written, so `checkRoute` refuses it by name in its bucket's body.
+      # A raw route into node n is a WELL-FORMED subtree route when it names itself, carries a valid
+      # `order`, and its `from` holds `subtree` (a projection node) and no `node`, over a carried
+      # containment in which the relation was handed a scope for both the root and n (a node without one
+      # has unknown entities, and reading it as binding none would make the route look open: P3's law,
+      # per node). Any other raw route stays as written, so `checkRoute` refuses it by name in its
+      # bucket's body.
       subtreeOk =
-        r:
+        n: r:
         isAttrs r
         && isAttrs (r.from or null)
         && r.from ? subtree
@@ -303,13 +305,15 @@ let
         && nodes ? ${r.from.subtree}
         && isAttrs containment
         && isAttrs innermost
+        && innermost ? ${r.from.subtree}
+        && innermost ? ${n}
         && isString (r.name or null)
         && isString (r.producer or null)
         && isList (r.order or null)
         && all (i: isInt i && i >= 0) r.order;
       # THE DERIVED CLASSIFICATION (`openRoutes`, §2.6) and THE GATHER (§2.3, §2.7) of one subtree route
       # into node n. OPEN iff neither the root nor the target binds an entity (read by identity, through
-      # `innermost`); an open route walks `across`, an enclosed one `within`, and each conjunct only
+      # `innermost`, whose entry `subtreeOk` requires at both); an open route walks `across`, an enclosed one `within`, and each conjunct only
       # narrows. The walk starts at the root's innermost entities, or at the top when it binds none; the
       # reached set is the union in first-reach order. A projection node is gathered iff it is the root,
       # or it binds an entity and EVERY one of its innermost entities is reached (intersection,
@@ -365,13 +369,17 @@ let
           { }
         else
           mapAttrs (
-            n: b: if isList b then map (r: if subtreeOk r then gatherOf n r else null) b else null
+            n: b: if isList b then map (r: if subtreeOk n r then gatherOf n r else null) b else null
           ) per
       ) (if isAttrs rawTable then rawTable else { });
       # THE EXPANSION: a well-formed subtree route stands in its bucket as one one-node route per gathered
-      # cell, in gather order, each `<name>@<node>` at `order ++ [ i ]`, so carriage, placement,
-      # stripping and every check read the one-node form unchanged. `select` applies per cell.
-      routes =
+      # cell, in gather order, each `<name>@<node>` at the subtree route's own `order`, so carriage,
+      # placement, stripping and every check read the one-node form unchanged. `select` applies per cell.
+      # The cell's gather position is NOT folded into `order`, whose lexicographic space is the declared
+      # one (a gather at [0] would tie a declared [0,1] and interleave a declared [0,0,5]): it rides beside
+      # the route as `gather = { route; node; at; }`, a sub-key the sort and the tie check read after
+      # `order` (`itemLess`). A route as written carries `gather = null`.
+      expansion =
         if !(isAttrs rawTable) then
           rawTable
         else
@@ -392,22 +400,51 @@ let
                       g = elemAt subtreeMemo.${c}.${n} i;
                     in
                     if g == null then
-                      [ r ]
+                      [
+                        {
+                          inherit r;
+                          gather = null;
+                        }
+                      ]
                     else
-                      imap0 (
-                        j: m:
-                        r
-                        // {
+                      imap0 (j: m: {
+                        r = r // {
                           name = "${r.name}@${m}";
-                          order = r.order ++ [ j ];
                           from = removeAttrs r.from [ "subtree" ] // {
                             node = m;
                           };
-                        }
-                      ) g.gathered
+                        };
+                        gather = {
+                          route = rName r;
+                          node = m;
+                          at = j;
+                        };
+                      }) g.gathered
                   ) (genList (i: i) (length b))
               ) per
           ) rawTable;
+      onExpansion =
+        f:
+        if !(isAttrs expansion) then
+          expansion
+        else
+          mapAttrs (
+            _: per: if !(isAttrs per) then per else mapAttrs (_: b: if isList b then map f b else b) per
+          ) expansion;
+      routes = onExpansion (e: e.r);
+      gatherMemo = onExpansion (e: e.gather);
+      # The gather sub-key of the i-th route of a bucket (null for a route as written).
+      gatherAt =
+        c: n: i:
+        let
+          g = (gatherMemo.${c} or { }).${n} or null;
+        in
+        if isList g then elemAt g i else null;
+      subKey = x: if x.gather == null then -1 else x.gather.at;
+      # The assembled order of two checked states: declaration `order`, then the gather position.
+      itemLess = a: b: lexLess a.r.order b.r.order || (a.r.order == b.r.order && subKey a < subKey b);
+      # Two states of one `order` are one subtree route's cells (never a tie), else a structural tie.
+      sameGather = a: b: a.gather != null && b.gather != null && a.gather.route == b.gather.route;
       subtreeRoutes = concatMap (
         c: concatMap (n: filter (g: g != null) (subtreeMemo.${c}.${n} or [ ])) (attrNames subtreeMemo.${c})
       ) (attrNames subtreeMemo);
@@ -454,7 +491,17 @@ let
         else
           r;
       itemMemo = mapAttrs (
-        c: per: mapAttrs (n: _: map (r: item c n (checkRoute c n (keyChecked c n r))) (rawBucketOf c n)) per
+        c: per:
+        mapAttrs (
+          n: _:
+          imap0 (
+            i: r:
+            item c n (checkRoute c n (keyChecked c n r))
+            // {
+              gather = gatherAt c n i;
+            }
+          ) (rawBucketOf c n)
+        ) per
       ) routes;
       itemsOf = c: n: (itemMemo.${c} or { }).${n} or [ ];
       # The checked states of a bucket by state key: a key decodes by lookup, never by a bucket scan.
@@ -484,7 +531,7 @@ let
           if xs == [ ] || builtins.tail xs == [ ] then
             xs
           else
-            builtins.seq (foldl' (a: x: builtins.seq x.r a) true xs) (sortBy (x: x.r.order) xs)
+            builtins.seq (foldl' (a: x: builtins.seq x.r a) true xs) (builtins.sort itemLess xs)
         ) per
       ) routes;
       sortedOf = c: n: (sortedMemo.${c} or { }).${n} or [ ];
@@ -521,17 +568,21 @@ let
         else if !(isList (r.order or null)) || !(all (i: isInt i && i >= 0) r.order) then
           bad "${rName r} must carry `order`, its declaration order, as a list of non-negative ints (the resolver supplies it)"
         else if !(isAttrs (r.from or null)) || !(isString (r.from.class or null)) then
-          bad "${rName r} must carry `from = { class; node; select; }`"
+          bad "${rName r} must carry `from = { class; node; select; }` or `from = { class; subtree; select; }`"
         else if r.from ? node && r.from ? subtree then
           bad "${rName r} carries both `from.node` and `from.subtree`; a route reads one node or gathers one subtree, never both"
         else if r.from ? subtree && !(isString r.from.subtree && nodes ? ${r.from.subtree}) then
           bad "${rName r} gathers the subtree rooted at ${
             if isString r.from.subtree then "node ${r.from.subtree}" else "a ${typeOf r.from.subtree}"
           }, which is not a node the projection carries"
+        else if r.from ? subtree && isAttrs innermost && !(innermost ? ${r.from.subtree}) then
+          bad "${rName r} gathers the subtree rooted at node ${r.from.subtree}, which the instance relation was handed no scope for: its entities are unknown, so the route can be classified neither open nor enclosed"
+        else if r.from ? subtree && isAttrs innermost && !(innermost ? ${n}) then
+          bad "${rName r} gathers into node ${n}, which the instance relation was handed no scope for: its entities are unknown, so the route can be classified neither open nor enclosed"
         else if r.from ? subtree then
           bad "${rName r} gathers the subtree rooted at node ${r.from.subtree}, and the projection carries no containment: `project` was handed no instance relation (`instances`), so no entity graph places one node below another"
         else if !(isString (r.from.node or null)) then
-          bad "${rName r} must carry `from = { class; node; select; }`"
+          bad "${rName r} must carry `from = { class; node; select; }` or `from = { class; subtree; select; }`"
         else if !(nodes ? ${r.from.node}) then
           bad "${rName r} selects from node ${r.from.node}, which the projection does not carry"
         else if !(selShapeOk sel) then
@@ -865,29 +916,45 @@ let
       assembled =
         c: n:
         let
-          rs = map (x: x.r) (itemsOf c n);
           byR = groupBy (
-            r:
+            x:
             toJSON [
-              r.producer
-              r.name
+              x.r.producer
+              x.r.name
             ]
-          ) rs;
+          ) (itemsOf c n);
           dups = filter (k: length byR.${k} > 1) (attrNames byR);
-          sorted = map (x: x.r) (sortedOf c n);
+          xs = sortedOf c n;
+          sorted = map (x: x.r) xs;
           ties =
-            if length sorted < 2 then
+            if length xs < 2 then
               [ ]
             else
-              filter (i: (elemAt sorted i).order == (elemAt sorted (i + 1)).order) (
-                genList (i: i) (length sorted - 1)
-              );
+              filter (
+                i:
+                let
+                  a = elemAt xs i;
+                  b = elemAt xs (i + 1);
+                in
+                a.r.order == b.r.order && !(sameGather a b)
+              ) (genList (i: i) (length xs - 1));
+          # P3: an identifier a subtree route derives (`<name>@<node>`) says so in a duplicate refusal.
+          derivedOf = d: filter (x: x.gather != null) d;
+          derivedNote =
+            d:
+            concatStringsSep "" (
+              map (
+                x:
+                "; ${rName x.r} is the identifier subtree route ${x.gather.route} derives for its cell at node ${x.gather.node}"
+              ) (derivedOf d)
+            );
         in
         if dups != [ ] then
           let
             d = byR.${head dups};
+            ds = map (x: x.r) d;
           in
-          throw "${pre}: target ${at c n}: duplicate route ${rName (head d)} (${toString (length d)} declarations: ${sitesOf d})"
+          throw "${pre}: target ${at c n}: duplicate route ${rName (head ds)} (${toString (length d)} declarations: ${sitesOf ds}${derivedNote d})"
         else if ties != [ ] then
           let
             i = head ties;
@@ -1203,8 +1270,8 @@ let
         c: per:
         mapAttrs (
           n: _:
-          mapAttrs (_: g: if builtins.tail g == [ ] then null else head (sortBy (r: r.order) g)) (
-            groupBy twinSig (map (x: x.r) (itemsOf c n))
+          mapAttrs (_: g: if builtins.tail g == [ ] then null else (head (builtins.sort itemLess g)).r) (
+            groupBy (x: twinSig x.r) (itemsOf c n)
           )
         ) per
       ) routes;

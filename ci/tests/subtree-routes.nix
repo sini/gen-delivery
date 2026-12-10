@@ -20,6 +20,23 @@ let
       ;
   };
   g1 = fx.run "loom" "loom";
+  # The open gather at loom (declared order [0]) beside a one-node route from nTuft (marked, never
+  # gathered) at `order`, realized at loom. The list merge realizes the bucket last-first, so the route
+  # declared after the whole gather reads first, and the gather follows in its order reversed.
+  afterGather = [
+    "nTuft"
+    "nFibre"
+    "nThread"
+    "nBolt"
+    "bobbin"
+    "loom"
+  ];
+  beside =
+    order:
+    fx.realizeRoutes "loom" [
+      (fx.gather (fx.subtreeFrom "loom"))
+      (fx.one order "nTuft")
+    ];
 in
 {
   flake.tests.subtree-routes = {
@@ -131,6 +148,31 @@ in
           "loom/gather|selvage:within:containment+marked"
         ];
       };
+    };
+    # The expansion's gather position is a sub-key read after `order`, never part of it: the whole gather
+    # stands at its declared [0]. The control: a route at [1] lands after the whole gather.
+    test-subtree-a-gather-before-a-later-declared-route = {
+      expr = beside [ 1 ];
+      expected = afterGather;
+    };
+    # [0] and [0,1] are distinct declared orders: no tie. RED (the position folded into `order` as
+    # `order ++ [ j ]`): the gather's second cell ties [0,1] and refuses under an order nobody declared.
+    test-subtree-a-gather-ties-no-route-it-does-not-share-an-order-with = {
+      expr = beside [
+        0
+        1
+      ];
+      expected = afterGather;
+    };
+    # [0] < [0,0,5], so the whole gather precedes the route. RED (`order ++ [ j ]`): the route is spliced
+    # into the gather, after its first cell.
+    test-subtree-a-gather-is-never-spliced-by-a-later-declared-route = {
+      expr = beside [
+        0
+        0
+        5
+      ];
+      expected = afterGather;
     };
     # G8, intersection: nMix's innermost thread is reached and selvage is withheld, so nMix is not
     # gathered (ADR-0026: a union would carry it across the mark that withheld selvage). RED (union over
