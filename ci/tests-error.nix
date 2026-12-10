@@ -114,7 +114,7 @@ let
     "^"
     + lib.escapeRegex "gen-aspects: aspect `${loc}`: a context closure reached a gen-aspects-typed position. ";
 
-  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; }, each an attrset";
+  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
   memberUnknown = "gen-delivery: project: node 'server' names aspect 'ghost' as a member, and no aspect has that key";
   memberNotIdentifier =
     "gen-delivery: project: node 'server' lists a member that is not an aspect identifier (a set); "

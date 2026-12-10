@@ -4,10 +4,26 @@
   genDelivery,
   lib,
   prelude,
+  aspects,
+  genMerge,
   ...
 }:
 let
   exactly = msg: "^" + lib.escapeRegex msg + "$";
+  # Subtree routes (den-hoag-esbvg): their refusals, over the shared subtree fixture.
+  sfx = import ./subtree-fixture.nix {
+    inherit
+      genDelivery
+      aspects
+      genMerge
+      lib
+      ;
+  };
+  subtreeRealized =
+    args:
+    builtins.deepSeq
+      (genDelivery.realize { } sfx.terminals (sfx.forwardOf args).projected).bale.${args.target}
+      null;
   fx = import ./forward-fixture.nix { inherit genDelivery lib; };
   inherit (fx)
     route
@@ -320,6 +336,59 @@ let
 in
 {
   flake.testsError = {
+    # ── subtree routes (den-hoag-esbvg): G5, G5′ and G6 ──
+    # G5 (P3): a subtree route over a projection `project` built without `instances`, whose default
+    # carries `containment = null`, refuses by name. RED (an empty `{ }` default): the route is classified
+    # open over an empty forest and delivers.
+    test-subtree-g5-no-containment-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "nThread";
+        from = sfx.subtreeFrom "loom";
+        p = sfx.bare;
+      };
+      expectedError.msg = exactly "${pre}: route into bale.nThread: loom/gather gathers the subtree rooted at node loom, and the projection carries no containment: `project` was handed no instance relation (`instances`), so no entity graph places one node below another";
+    };
+    # G5′: the source form's refusals. RED (gen-delivery main): the both-keys shape reads silently as
+    # its `node`.
+    test-subtree-g5p-node-and-subtree-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "loom";
+        from = sfx.subtreeFrom "loom" // {
+          node = "loom";
+        };
+      };
+      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather carries both `from.node` and `from.subtree`; a route reads one node or gathers one subtree, never both";
+    };
+    test-subtree-g5p-neither-node-nor-subtree-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "loom";
+        from = removeAttrs (sfx.subtreeFrom "loom") [ "subtree" ];
+      };
+      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather must carry `from = { class; node; select; }`";
+    };
+    test-subtree-g5p-a-root-that-is-no-node-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "loom";
+        from = sfx.subtreeFrom "thread";
+      };
+      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather gathers the subtree rooted at node thread, which is not a node the projection carries";
+    };
+    test-subtree-g5p-a-target-that-is-no-node-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "thread";
+        from = sfx.subtreeFrom "loom";
+      };
+      expectedError.msg = exactly "${pre}: routes.bale addresses node thread, which the projection does not carry — the forwarded content would be dropped";
+    };
+    # G6, one hand-off: `forward` takes no containment of its own; the entity graph is the projection's.
+    # RED (v0's construction, a `containment` option on `forward`): admitted.
+    test-subtree-g6-forward-takes-no-containment = {
+      expr = genDelivery.forward {
+        routes = { };
+        containment = { };
+      } sfx.terminals sfx.projected;
+      expectedError.msg = exactly "gen-delivery.forward: 'containment' is not an option of this door; the options are closed (accepted: 'routes', 'unresolved') (in prelude.checkOptions)";
+    };
     # ── refusals at the target, each body-placed (G7') ──
     test-forward-cycle-names-its-routes-at-the-affected-target = {
       expr = cyc.realized.c.pewter;

@@ -1,7 +1,7 @@
 # gen-delivery — `forward`, THE FIRST FORWARDING SLICE (M1 imports-at-path, occurrence relays, the
 # explicit whole-cell adapter): `project → forward → realize`.
 #
-# `forward { routes ? {}; unresolved ? []; } terminals projected → { projected; diagnostics; check; }`
+# `forward { routes ? {}; unresolved ? []; } terminals projected → { projected; diagnostics; check; openRoutes; }`
 #
 # A DATA-ONLY transformation of the projection. It returns the transformed projection, which one
 # unchanged `realize` consumes, and beside it two values no target can reach: `diagnostics` (data)
@@ -26,6 +26,9 @@
 #                   an argument here. A TIE between two routes into one target refuses by name
 #                   (ADR-0029: "a structural tie … is refused by name"). The bucket's list order,
 #                   arrival order and traversal order are never read.
+#   from            `{ class; node; select; }` reads one cell; `{ class; subtree; select; }` gathers
+#                   the cells of class `class` at every node a subtree route reaches (SUBTREE ROUTES,
+#                   below): exactly one of `node` and `subtree`, each other shape refused by name.
 #   select          "cell" (W1: the source cell's declared PLUS received occurrences, the explicit
 #                   whole-cell adapter), "declared" (W2: declared only, distinct and named), or
 #                   { occurrence = { node; class; id; }; } (one occurrence by its source identity L;
@@ -86,6 +89,7 @@
   prelude,
   graph,
   identity,
+  scope,
 }:
 let
   inherit (builtins)
@@ -181,9 +185,232 @@ let
   forwardCore =
     o: terminals: projected:
     let
-      routes = o.routes or { };
       unresolved = o.unresolved or [ ];
       nodes = projected.nodes;
+
+      # ── SUBTREE ROUTES (den-hoag-esbvg, arm C2): a gather crosses entity boundaries by what the
+      # route IS, never by a class or node name ──
+      # The entity graph is the projection's, carried from gen-aspects' relation (one hand-off):
+      # `containment` (one-step) and `innermost.<node>` (a node's innermost entities, by identity).
+      # `null` when `project` was handed no `instances`, and a subtree route over it refuses by name.
+      rawTable = o.routes or { };
+      containment = projected.containment or null;
+      innermost = projected.innermost or null;
+      innerOf = n: innermost.${n} or [ ];
+      # THE LIFTED WALK: one gen-scope evaluation per call, shared by every subtree route. Its nodes
+      # are an ambient top and the containment's members; a member's parent edge points at its
+      # containment parent, a root's at the top. Two letters read that edge, `within` and `across`,
+      # walked `<letter>*` inbound, so the crossed entity's OWN marks decide (ADR-0026). The marks are
+      # derived from `containment` alone (§2.2): every member carries `containment` (admits all but
+      # `within`), a `marked` one also `marked` (admits neither letter). No author writes a mark, a
+      # letter or a crossing, and nothing here reads a class or node name.
+      topId = "top";
+      vid = x: "e/${x}";
+      entityOf = listToAttrs (
+        map (x: {
+          name = vid x;
+          value = x;
+        }) (attrNames containment)
+      );
+      liftIds = [ topId ] ++ map vid (attrNames containment);
+      liftParent =
+        id:
+        if id == topId then
+          null
+        else
+          let
+            p = containment.${entityOf.${id}}.parent;
+          in
+          if p == null then topId else vid p;
+      boundaryMark = {
+        name = "containment";
+        admits = l: l != "within";
+      };
+      isolationMark = {
+        name = "marked";
+        admits = l: l != "within" && l != "across";
+      };
+      liftMarks =
+        id:
+        if entityOf ? ${id} then
+          [ boundaryMark ] ++ (if containment.${entityOf.${id}}.marked then [ isolationMark ] else [ ])
+        else
+          [ ];
+      liftUp =
+        _: id:
+        let
+          p = liftParent id;
+        in
+        if p == null then [ ] else [ p ];
+      lifted =
+        scope.eval
+          {
+            parseParent = liftParent;
+          }
+          {
+            children = _: _: { };
+            imports = _: _: [ ];
+            marks = _: liftMarks;
+            edges-within = liftUp;
+            edges-across = liftUp;
+          }
+          {
+            nodes = listToAttrs (
+              map (id: {
+                name = id;
+                value = {
+                  inherit id;
+                  parent = liftParent id;
+                };
+              }) liftIds
+            );
+            nodeOrder = liftIds;
+          };
+      walkWf =
+        mapAttrs
+          (
+            l: _:
+            scope.wellFormed {
+              alphabet = [
+                "within"
+                "across"
+              ];
+              expression = "${l}*";
+            }
+          )
+          {
+            within = null;
+            across = null;
+          };
+      walkFrom =
+        letter: start:
+        scope.resolve {
+          wf = walkWf.${letter};
+          dataFilter = v: v.id;
+          mode = "reachable";
+          direction = "inbound";
+        } lifted start;
+      # A raw route is a WELL-FORMED subtree route when it names itself, carries a valid `order`, and
+      # its `from` holds `subtree` (a projection node) and no `node`, over a carried containment. Any
+      # other raw route stays as written, so `checkRoute` refuses it by name in its bucket's body.
+      subtreeOk =
+        r:
+        isAttrs r
+        && isAttrs (r.from or null)
+        && r.from ? subtree
+        && !(r.from ? node)
+        && isString r.from.subtree
+        && nodes ? ${r.from.subtree}
+        && isAttrs containment
+        && isAttrs innermost
+        && isString (r.name or null)
+        && isString (r.producer or null)
+        && isList (r.order or null)
+        && all (i: isInt i && i >= 0) r.order;
+      # THE DERIVED CLASSIFICATION (`openRoutes`, §2.6) and THE GATHER (§2.3, §2.7) of one subtree route
+      # into node n. OPEN iff neither the root nor the target binds an entity (read by identity, through
+      # `innermost`); an open route walks `across`, an enclosed one `within`, and each conjunct only
+      # narrows. The walk starts at the root's innermost entities, or at the top when it binds none; the
+      # reached set is the union in first-reach order. A projection node is gathered iff it is the root,
+      # or it binds an entity and EVERY one of its innermost entities is reached (intersection,
+      # ADR-0026: a union would carry content across the mark that withheld one of them). Order: the
+      # root, then by the first-reach index of the node's last-reached innermost entity, ties by node
+      # name (a default, reversible). `withheld` names each walk's blocked edge by entity, letter and
+      # mark, as data: a withheld node is no refusal.
+      gatherOf =
+        n: r:
+        let
+          root = r.from.subtree;
+          open = innerOf root == [ ] && innerOf n == [ ];
+          letter = if open then "across" else "within";
+          starts = if innerOf root == [ ] then [ topId ] else map vid (innerOf root);
+          walks = map (walkFrom letter) starts;
+          reached = uniqueOrdered (concatMap (w: map (a: a.node) w.answers) walks);
+          at = listToAttrs (
+            imap0 (i: id: {
+              name = id;
+              value = i;
+            }) reached
+          );
+          ok = m: m == root || (innerOf m != [ ] && all (x: at ? ${vid x}) (innerOf m));
+          key =
+            m:
+            if m == root then
+              -1
+            else
+              foldl' (a: x: if at.${vid x} > a then at.${vid x} else a) (-1) (innerOf m);
+          markName = m: if isString m then m else m.name;
+          withheldOf =
+            w:
+            concatMap (
+              id:
+              map (h: {
+                node = entityOf.${id} or id;
+                inherit (h) label;
+                marks = map markName h.marks;
+              }) (w.withheld id)
+            ) liftIds;
+        in
+        {
+          inherit r open letter;
+          gathered = builtins.sort (a: b: key a < key b || (key a == key b && a < b)) (
+            filter ok (attrNames nodes)
+          );
+          withheld = map builtins.fromJSON (uniqueOrdered (map toJSON (concatMap withheldOf walks)));
+        };
+      # Per raw bucket, aligned with it: each well-formed subtree route's gather, else null.
+      subtreeMemo = mapAttrs (
+        c: per:
+        if !(isAttrs per) then
+          { }
+        else
+          mapAttrs (
+            n: b: if isList b then map (r: if subtreeOk r then gatherOf n r else null) b else null
+          ) per
+      ) (if isAttrs rawTable then rawTable else { });
+      # THE EXPANSION: a well-formed subtree route stands in its bucket as one one-node route per gathered
+      # cell, in gather order, each `<name>@<node>` at `order ++ [ i ]`, so carriage, placement,
+      # stripping and every check read the one-node form unchanged. `select` applies per cell.
+      routes =
+        if !(isAttrs rawTable) then
+          rawTable
+        else
+          mapAttrs (
+            c: per:
+            if !(isAttrs per) then
+              per
+            else
+              mapAttrs (
+                n: b:
+                if !(isList b) then
+                  b
+                else
+                  concatMap (
+                    i:
+                    let
+                      r = elemAt b i;
+                      g = elemAt subtreeMemo.${c}.${n} i;
+                    in
+                    if g == null then
+                      [ r ]
+                    else
+                      imap0 (
+                        j: m:
+                        r
+                        // {
+                          name = "${r.name}@${m}";
+                          order = r.order ++ [ j ];
+                          from = removeAttrs r.from [ "subtree" ] // {
+                            node = m;
+                          };
+                        }
+                      ) g.gathered
+                  ) (genList (i: i) (length b))
+              ) per
+          ) rawTable;
+      subtreeRoutes = concatMap (
+        c: concatMap (n: filter (g: g != null) (subtreeMemo.${c}.${n} or [ ])) (attrNames subtreeMemo.${c})
+      ) (attrNames subtreeMemo);
 
       # ── THE ROOT DOORS: names only (the `extraModules` R0 / R2 rule, restated for routes) ──
       _routesCheck =
@@ -293,11 +520,17 @@ let
           bad "a route names itself by `producer` and `name`, both strings"
         else if !(isList (r.order or null)) || !(all (i: isInt i && i >= 0) r.order) then
           bad "${rName r} must carry `order`, its declaration order, as a list of non-negative ints (the resolver supplies it)"
-        else if
-          !(isAttrs (r.from or null))
-          || !(isString (r.from.class or null))
-          || !(isString (r.from.node or null))
-        then
+        else if !(isAttrs (r.from or null)) || !(isString (r.from.class or null)) then
+          bad "${rName r} must carry `from = { class; node; select; }`"
+        else if r.from ? node && r.from ? subtree then
+          bad "${rName r} carries both `from.node` and `from.subtree`; a route reads one node or gathers one subtree, never both"
+        else if r.from ? subtree && !(isString r.from.subtree && nodes ? ${r.from.subtree}) then
+          bad "${rName r} gathers the subtree rooted at ${
+            if isString r.from.subtree then "node ${r.from.subtree}" else "a ${typeOf r.from.subtree}"
+          }, which is not a node the projection carries"
+        else if r.from ? subtree then
+          bad "${rName r} gathers the subtree rooted at node ${r.from.subtree}, and the projection carries no containment: `project` was handed no instance relation (`instances`), so no entity graph places one node below another"
+        else if !(isString (r.from.node or null)) then
           bad "${rName r} must carry `from = { class; node; select; }`"
         else if !(nodes ? ${r.from.node}) then
           bad "${rName r} selects from node ${r.from.node}, which the projection does not carry"
@@ -1685,7 +1918,13 @@ let
           cellOf =
             c:
             let
-              hasBucket = itemsOf c n != [ ];
+              # Read off the RAW bucket: a subtree route expands to at least its root's cell, so emptiness
+              # is the raw list's, and reading it forces no route (a subtree route's gather included).
+              hasBucket =
+                let
+                  b = (rawTable.${c} or { }).${n} or [ ];
+                in
+                if isList b then b != [ ] else rawBucketOf c n != [ ];
               base =
                 if own ? ${c} then
                   {
@@ -1860,6 +2099,15 @@ let
           inherit (u) required;
           reason = u.reason or null;
         }) (filter (u: u.status == "E") unresolvedChecked);
+        # ADR-0026's boundary diagnostic: each subtree route's withheld edges, the containment entity,
+        # the letter and the blocking marks' names. Data, never a refusal.
+        withheld = concatMap (
+          g:
+          map (w: {
+            route = rName g.r;
+            inherit (w) node label marks;
+          }) g.withheld
+        ) subtreeRoutes;
       };
       failing =
         map (
@@ -1891,6 +2139,9 @@ let
         }
         // (if projected ? occurrenceIds then { occurrenceIds = occurrenceIds'; } else { });
       inherit diagnostics check;
+      # THE DERIVED CLASSIFICATION, materialised (ADR-0012 clause 2): the well-formed subtree routes
+      # that are OPEN (walk `across`), by route identity; every other subtree route is enclosed.
+      openRoutes = map (g: rName g.r) (filter (g: g.open) subtreeRoutes);
     };
 in
 {
