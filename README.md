@@ -97,7 +97,7 @@ the same members, the same sources and the same `containment` (the entity graph'
 containment, with each entity's argument bindings) that `project`'s nodes stand for. `project`
 detects a member a scope omitted and an id the relation's tree never walked, both by the undecided
 door, and an instance `reaches.<node>` lists that the node's include sites never reach, by the
-projection-parity door below. It cannot detect a wrong source or containment record (it never sees either), nor a relation over
+projection-parity door below. It cannot detect a wrong source or containment record (it never sees a source, and it carries `containment` and `innermost` to `forward` unchecked against the nodes), nor a relation over
 another tree that walks the same id: one that decides it FALSE delivers nothing, and one that lists
 an instance delivers that tree's content, both at rc 0. Every `project` call carrying `instances`
 forces the whole relation at its root, a `bindings` read included.
@@ -261,6 +261,24 @@ it is addressed; it does not check that the caller adapted what it addressed.
 read every address before the realization they guard can be observed, so a self-derived one diverges
 with an uncatchable infinite recursion. Derive the addresses from the projection, and the projection
 from the values.
+
+### subtree routes
+
+A `forward` route reads one node's cell with `from = { class; node; select; }`, or gathers a subtree
+with `from = { class; subtree = <node>; select; }`: the cells of class `class` at every node the
+entity-boundary rule reaches from that root, `select` applied per cell. Exactly one of `node` and
+`subtree` is present, and each malformed shape is refused by name.
+
+The rule is derived from the entity graph the projection carries (`containment` and `innermost`, from
+gen-aspects' relation), never from a class or node name. Every containment entity is a boundary, and a
+`marked` one is also isolated. A route is OPEN when neither its root nor its target binds an entity
+(by identity): it crosses boundaries but never an isolated entity. Any other subtree route is
+ENCLOSED and crosses none, so content inside one entity never reaches a receiver inside another
+unless a route says so. A node is gathered when it is the root, or when every one of its innermost
+entities is reached. The gathered cells follow the root, in reach order with ties by node name.
+`forward`'s `openRoutes` lists the open routes, and `diagnostics.withheld` names every entity a
+gather stopped at, its letter and the marks that stopped it: data, never a refusal. A subtree route
+over a projection built without `instances` is refused by name.
 
 ## The names
 

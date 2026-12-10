@@ -232,7 +232,7 @@ let
   vertexNotRecordRefusal =
     iid:
     "gen-delivery: project: the instance relation's vertex '${iid}' is not an attrset carrying an attrset `entry`";
-  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; }, each an attrset";
+  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
   declinedNotListRefusal =
     scope: v:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${builtins.typeOf v}";
@@ -340,8 +340,9 @@ let
   # bindings) that `project`'s nodes stand for. `project`
   # detects a member the scope omitted and an id the relation's tree never walked (both arm 2), and an
   # edge `reaches.<node>` lists for an aspect the node's include sites never reach (the parity door). It
-  # cannot detect (i) a wrong source or containment record, since it never sees either: a FALSE there is
-  # genuine for what was handed; (ii) a relation over another tree that walks the same id and decides
+  # cannot detect (i) a wrong source or containment record: it never sees a source, and it carries
+  # `containment` and `innermost` to `forward` unchecked against the nodes (den-hoag-esbvg §2.6's caller
+  # obligation), so a FALSE there is genuine for what was handed; (ii) a relation over another tree that walks the same id and decides
   # it FALSE; (iii) for a TRUE reach, a relation over another tree, which delivers that tree's content.
   # An instance id names its declaration and formals, never class content. Under a declared
   # coordinate set, (i) and (ii) deliver nothing at rc 0.
@@ -1250,28 +1251,35 @@ let
       # reads a reached parametric node through. An absent field is the empty relation, so a caller
       # passing none meets the no-instance door at every parametric reach. Forced at the root, beside
       # the map: the record is the producer's whole output, so a partial one is refused rather than
-      # read as empty. COST: the four fields are forced to WHNF, and gen-aspects forces every pass on
+      # read as empty. COST: the seven fields are forced to WHNF, and gen-aspects forces every pass on
       # any field read, so every `project` call carrying `instances` pays the whole relation, a
-      # `bindings` read included.
+      # `bindings` read included. The empty relation's `containment` and `innermost` are `null`, never
+      # `{ }`: an empty forest would read every subtree route as open (den-hoag-esbvg P3), and `forward`
+      # refuses a subtree route over `null` by name.
       instances =
         let
-          v =
-            o.instances or {
-              vertices = { };
-              instantiates = { };
+          v = o.instances;
+        in
+        if !(o ? instances) then
+          {
+            vertices = { };
+            instantiates = { };
+            reaches = { };
+            nestedAt = { };
+            declined = {
               reaches = { };
               nestedAt = { };
-              declined = {
-                reaches = { };
-                nestedAt = { };
-              };
             };
-        in
-        if
+            containment = null;
+            innermost = null;
+          }
+        else if
           builtins.isAttrs v
           &&
             builtins.attrNames v == [
+              "containment"
               "declined"
+              "innermost"
               "instantiates"
               "nestedAt"
               "reaches"
@@ -1302,6 +1310,10 @@ let
           # node's `aspects` membership. This is what the terminal builds from. Beside it, each
           # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
           inherit (projectNodes declaration deliveryClasses instances nodes values) nodes occurrenceIds;
+          # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
+          # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
+          # `instances`.
+          inherit (instances) containment innermost;
         }
       )
     );
@@ -1530,7 +1542,17 @@ let
       builtins.seq _extraModulesCheck (builtins.seq _contentCheck realized)
     );
   # `forward` — the first forwarding slice, `project → forward → realize` (lib/forward.nix).
-  inherit (import ./forward.nix { inherit prelude graph identity; }) forward;
+  inherit
+    (import ./forward.nix {
+      inherit
+        prelude
+        graph
+        identity
+        scope
+        ;
+    })
+    forward
+    ;
 in
 {
   inherit project forward realize;
