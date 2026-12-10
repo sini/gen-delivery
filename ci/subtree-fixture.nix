@@ -8,7 +8,8 @@
 #   loom none · nBolt bolt · nThread bolt, thread · nFibre bolt, thread, fibre · bobbin bobbin ·
 #   nTuft selvage, tuft · nMix bolt, thread, selvage (innermost thread and selvage)
 # Each node holds one `swatch` item, its own name; a subtree route gathers `swatch` cells into the
-# target's `bale` cell, whose terminal realizes the items as a list.
+# target's `bale` cell, whose terminal realizes the items as a list. `strayProjected` adds node nStray,
+# whose sources bind bolt but whose scope the relation was never handed (its entities are unknown).
 {
   genDelivery,
   aspects,
@@ -57,11 +58,16 @@ let
       edge = ent "selvage";
     };
   };
+  strays.nStray.warp = ent "bolt";
   cnf.keySemantics.swatch.category = "class";
   values =
     (genMerge.evalModuleTree { } [
       ((aspects.mkAspectSchema cnf).mkAspectModule { })
-      { aspects = lib.mapAttrs' (n: _: lib.nameValuePair "s-${n}" { swatch.items = [ n ]; }) sources; }
+      {
+        aspects = lib.mapAttrs' (n: _: lib.nameValuePair "s-${n}" { swatch.items = [ n ]; }) (
+          sources // strays
+        );
+      }
     ]).config;
   relation = aspects.instancesFor cnf values.aspects { inherit suppliers containment; } (
     builtins.mapAttrs (n: src: {
@@ -69,14 +75,16 @@ let
       sources = src;
     }) sources
   );
-  projectWith =
-    o:
+  projectOver =
+    nodes: o:
     genDelivery.project ({ selectNodes = vs: vs.nodes; } // o) cnf (
-      values // { nodes = builtins.mapAttrs (n: _: { aspects = [ "s-${n}" ]; }) sources; }
+      values // { nodes = builtins.mapAttrs (n: _: { aspects = [ "s-${n}" ]; }) nodes; }
     );
+  projectWith = projectOver sources;
   projected = projectWith { instances = relation; };
   # `project` handed no relation: its default carries `containment = null` (P3)
   bare = projectWith { };
+  strayProjected = projectOver (sources // strays) { instances = relation; };
   terminals = {
     swatch = _: null;
     bale =
@@ -101,6 +109,19 @@ let
     inherit from;
     recipe.importsAt = [ ];
   };
+  # A one-node route `p2/one` from `node` at declaration order `order`.
+  one = order: node: {
+    name = "one";
+    producer = "p2";
+    site = "subtree-fixture";
+    inherit order;
+    from = {
+      class = "swatch";
+      inherit node;
+      select = "declared";
+    };
+    recipe.importsAt = [ ];
+  };
   subtreeFrom = root: {
     class = "swatch";
     subtree = root;
@@ -113,6 +134,12 @@ let
       p ? projected,
     }:
     genDelivery.forward { routes.bale.${target} = [ (gather from) ]; } terminals p;
+  # A bucket's routes, read through `realize` at `target`.
+  realizeRoutes =
+    target: rs:
+    (genDelivery.realize { } terminals
+      (genDelivery.forward { routes.bale.${target} = rs; } terminals projected).projected
+    ).bale.${target};
   # One subtree route root → target, read through `realize`: the realized items, the open routes and the
   # withheld edges as `<entity>:<letter>:<marks>`.
   run =
@@ -137,7 +164,11 @@ in
     relation
     projected
     bare
+    strayProjected
     terminals
+    gather
+    one
+    realizeRoutes
     forwardOf
     subtreeFrom
     run

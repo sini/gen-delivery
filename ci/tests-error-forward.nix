@@ -348,8 +348,8 @@ in
       };
       expectedError.msg = exactly "${pre}: route into bale.nThread: loom/gather gathers the subtree rooted at node loom, and the projection carries no containment: `project` was handed no instance relation (`instances`), so no entity graph places one node below another";
     };
-    # G5′: the source form's refusals. RED (gen-delivery main): the both-keys shape reads silently as
-    # its `node`.
+    # G5′: the source form's refusals. RED for the both-keys cell (gen-delivery main): the shape reads
+    # silently as its `node`.
     test-subtree-g5p-node-and-subtree-refuses-by-name = {
       expr = subtreeRealized {
         target = "loom";
@@ -359,12 +359,15 @@ in
       };
       expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather carries both `from.node` and `from.subtree`; a route reads one node or gathers one subtree, never both";
     };
+    # Neither key: a regression guard on a refusal main already makes, so main is no RED; its RED is the
+    # mutant without the `node`-is-a-string branch (an uncaught `attribute 'node' missing`). The text
+    # names both accepted shapes.
     test-subtree-g5p-neither-node-nor-subtree-refuses-by-name = {
       expr = subtreeRealized {
         target = "loom";
         from = removeAttrs (sfx.subtreeFrom "loom") [ "subtree" ];
       };
-      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather must carry `from = { class; node; select; }`";
+      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather must carry `from = { class; node; select; }` or `from = { class; subtree; select; }`";
     };
     test-subtree-g5p-a-root-that-is-no-node-refuses-by-name = {
       expr = subtreeRealized {
@@ -379,6 +382,44 @@ in
         from = sfx.subtreeFrom "loom";
       };
       expectedError.msg = exactly "${pre}: routes.bale addresses node thread, which the projection does not carry — the forwarded content would be dropped";
+    };
+    # A node the relation was handed no scope for has unknown entities, root or target: the route refuses
+    # by name (P3's law, per node). RED (reading the missing entry as `[ ]`, binding none): the route is
+    # classified open and delivers from inside other entities.
+    test-subtree-a-target-handed-no-scope-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "nStray";
+        from = sfx.subtreeFrom "loom";
+        p = sfx.strayProjected;
+      };
+      expectedError.msg = exactly "${pre}: route into bale.nStray: loom/gather gathers into node nStray, which the instance relation was handed no scope for: its entities are unknown, so the route can be classified neither open nor enclosed";
+    };
+    test-subtree-a-root-handed-no-scope-refuses-by-name = {
+      expr = subtreeRealized {
+        target = "loom";
+        from = sfx.subtreeFrom "nStray";
+        p = sfx.strayProjected;
+      };
+      expectedError.msg = exactly "${pre}: route into bale.loom: loom/gather gathers the subtree rooted at node nStray, which the instance relation was handed no scope for: its entities are unknown, so the route can be classified neither open nor enclosed";
+    };
+    # An authored route spelled as an expansion's identifier is a duplicate, and the refusal says which
+    # subtree route derived the identifier.
+    test-subtree-a-derived-identifier-collision-names-its-subtree-route = {
+      expr =
+        let
+          v = sfx.realizeRoutes "loom" [
+            (sfx.gather (sfx.subtreeFrom "loom"))
+            (
+              sfx.one [ 1 ] "nTuft"
+              // {
+                name = "gather@loom";
+                producer = "loom";
+              }
+            )
+          ];
+        in
+        builtins.deepSeq v v;
+      expectedError.msg = exactly "${pre}: target bale.loom: duplicate route loom/gather@loom (2 declarations: subtree-fixture, subtree-fixture; loom/gather@loom is the identifier subtree route loom/gather derives for its cell at node loom)";
     };
     # G6, one hand-off: `forward` takes no containment of its own; the entity graph is the projection's.
     # RED (v0's construction, a `containment` option on `forward`): admitted.
@@ -715,7 +756,7 @@ in
     };
     test-forward-unplaceable-route-refuses-by-its-own-text-where-its-content-is-left = {
       expr = dropped.realized.c.t0;
-      expectedError.msg = exactly "${pre}: route into c.t1: p1/g1 must carry `from = { class; node; select; }`";
+      expectedError.msg = exactly "${pre}: route into c.t1: p1/g1 must carry `from = { class; node; select; }` or `from = { class; subtree; select; }`";
     };
     # On a relay chain, the placement refusal a read raises is the first refusing entry of a
     # post-order from the target, sources in declared order: the deepest carrying hop, as the recursive read

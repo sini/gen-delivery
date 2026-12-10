@@ -275,10 +275,14 @@ gen-aspects' relation), never from a class or node name. Every containment entit
 (by identity): it crosses boundaries but never an isolated entity. Any other subtree route is
 ENCLOSED and crosses none, so content inside one entity never reaches a receiver inside another
 unless a route says so. A node is gathered when it is the root, or when every one of its innermost
-entities is reached. The gathered cells follow the root, in reach order with ties by node name.
-`forward`'s `openRoutes` lists the open routes, and `diagnostics.withheld` names every entity a
+entities is reached. The gathered cells follow the root, in reach order with ties by node name, and
+the whole gather stands at the route's own declared `order`: each cell's position is read after it,
+so a gather ties no other declared order and no other route is placed inside it. Each cell is
+named `<name>@<node>` in refusals and in `chunk.route`. `forward`'s `openRoutes` lists the open routes, and `diagnostics.withheld` names every entity a
 gather stopped at, its letter and the marks that stopped it: data, never a refusal. A subtree route
-over a projection built without `instances` is refused by name.
+over a projection built without `instances` is refused by name, and so is one whose root or target
+is a node the relation was handed no scope for: that node's entities are unknown, so the route can
+be classified neither open nor enclosed.
 
 ## The names
 
