@@ -68,9 +68,6 @@ let
 
   refuses = e: !(builtins.tryEval (builtins.deepSeq e e)).success;
 
-  # A parametric aspect is a first-order guard: a context closure is refused upstream by gen-aspects,
-  # so the shape that still reaches delivery's own refusals is a guard.
-  hostFn = aspects.guard (aspects.pred.has "host") { nixos.marks = [ "host" ]; };
   diamond = {
     aspects.base.nixos.marks = [ "base" ];
     aspects.ssh.includes = [ "base" ];
@@ -470,17 +467,10 @@ in
       ];
     };
 
-    # ── G9e / G9g: sealed content, and a dangling reference inside inline content, refuse ──
-    test-sealed-inline-content-refuses-when-reached = {
-      expr = {
-        reached = refuses (marks (onA [ hostFn ]));
-        unreached = marks (onC [ hostFn ]);
-      };
-      expected = {
-        reached = true;
-        unreached = [ "c" ];
-      };
-    };
+    # ── G9g: a dangling reference inside inline content refuses ──
+    # (G9e: a guard placed at an include is an anonymous parametric node, delivered through its
+    # instances, `tests/placed-guard.nix`; the sealed refusal a guard carrier still meets is pinned by
+    # its text in `tests-error.nix`.)
     test-dangling-inside-inline-content-refuses-when-reached = {
       expr = {
         reached = refuses (marks (onA [ danglingInline ]));

@@ -105,6 +105,72 @@ let
       nixos.marks = [ host.name ];
     };
   hostGuard = aspects.guard (aspects.pred.has "host") { nixos.marks = [ "host" ]; };
+  # A guard placed at an include position is an anonymous parametric node (den-hoag-42j86), so the
+  # shape that still reaches delivery's own sealed-include refusal at a static position is a guard
+  # CARRIER placed by value: `place` writes `s`'s value (an attrset part beside a guard part) where
+  # the cell puts it.
+  # A tree of `a` over two hosts, `box` supplying `host` and `bare` none, with gen-aspects' relation
+  # handed to `project`; the cell forces `node`'s nixos content and expects `msg`.
+  placedRun =
+    {
+      open ? false,
+    }:
+    mods: node: msg:
+    let
+      cnf = {
+        keySemantics.nixos.category = "class";
+      }
+      // lib.optionalAttrs (!open) { nodeKinds.host = true; };
+      src = n: "entity:${builtins.hashString "sha256" n}";
+      values =
+        (genMerge.evalModuleTree { } (
+          [
+            ((aspects.mkAspectSchema cnf).mkAspectModule { })
+            {
+              options.hosts = genMerge.mkOption {
+                type = genMerge.types.attrsOf genMerge.types.raw;
+                default = { };
+              };
+            }
+            {
+              hosts.box.aspects = [ "a" ];
+              hosts.bare.aspects = [ "a" ];
+            }
+          ]
+          ++ mods
+        )).config;
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers.${src "box"}.host = "hbox";
+            containment = { };
+          }
+          {
+            box = {
+              sources.host = src "box";
+              members = [ "a" ];
+            };
+            bare = {
+              sources = { };
+              members = [ "a" ];
+            };
+          };
+    in
+    {
+      expr =
+        builtins.deepSeq
+          (genDelivery.project {
+            selectNodes = v: v.hosts;
+            inherit instances;
+          } cnf values).nodes.${node}.classes.nixos
+          null;
+      expectedError.msg = exactly msg;
+    };
+  carrierAt = place: [
+    ({ config, ... }: { aspects.a.includes = place config.aspects.s; })
+    { aspects.s.nixos.marks = [ "attr" ]; }
+    { aspects.s = hostGuard; }
+  ];
   # gen-aspects' bare-closure refusal at `loc`, the text a user meets for a context closure. It is the
   # one pattern in this file anchored at the START only: the text is gen-aspects', so these cells pin its
   # identifying sentence and the position they exist to check, and the guidance after it is gen-aspects'
@@ -442,10 +508,42 @@ in
       expr = closureClasses [ "a" ] [ { aspects.a.includes = [ hostFn ]; } ];
       expectedError.msg = upstreamClosureRefusal "a.includes.[definition 1-entry 1]";
     };
-    # The shape that reaches delivery's own sealed-include refusal: a guard at the include position.
+    # The shape that reaches delivery's own sealed-include refusal: a guard carrier at the include position.
     test-sealed-guard-include-names-the-position = {
-      expr = closureClasses [ "a" ] [ { aspects.a.includes = [ hostGuard ]; } ];
+      expr = closureClasses [ "a" ] (carrierAt (s: [ s ]));
       expectedError.msg = exactly (sealedInclude "0");
+    };
+    # A guard placed at the position is its anonymous node, reached with no instance handed: the
+    # no-instance door names the node by its declaration key. RED (before 42j86): the sealed refusal.
+    test-placed-guard-names-its-anonymous-node = {
+      expr = closureClasses [ "a" ] [ { aspects.a.includes = [ hostGuard ]; } ];
+      expectedError.msg = exactly (
+        noInstance "server" "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0]" null
+      );
+    };
+    # Inside inline content, the anonymous node's key is the path from the aspect it was written in.
+    test-nested-placed-guard-names-its-anonymous-node = {
+      expr =
+        closureClasses
+          [ "a" ]
+          [
+            {
+              aspects.a.includes = [
+                {
+                  nixos.marks = [ "i" ];
+                  includes = [
+                    { nixos.marks = [ "j" ]; }
+                    hostGuard
+                  ];
+                }
+              ];
+            }
+          ];
+      expectedError.msg = exactly (
+        noInstance "server"
+          "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0,\"imports\",0,\"includes\",1]"
+          null
+      );
     };
     # At depth, the position names each enclosing include element by its declaration address (the
     # declaring module's anchor and the path to the element, where its tree is evaluated), then the
@@ -472,22 +570,17 @@ in
     # Inside inline content, the refusal names the anonymous node and then the aspect it was written
     # in, and the position is still the path from that aspect.
     test-nested-sealed-guard-include-names-the-position-path = {
-      expr =
-        closureClasses
-          [ "a" ]
-          [
-            {
-              aspects.a.includes = [
-                {
-                  nixos.marks = [ "i" ];
-                  includes = [
-                    { nixos.marks = [ "j" ]; }
-                    hostGuard
-                  ];
-                }
-              ];
-            }
-          ];
+      expr = closureClasses [ "a" ] (
+        carrierAt (s: [
+          {
+            nixos.marks = [ "i" ];
+            includes = [
+              { nixos.marks = [ "j" ]; }
+              s
+            ];
+          }
+        ])
+      );
       expectedError.msg = exactly (
         sealedInlineInclude "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0]" "0.1"
       );
@@ -495,24 +588,19 @@ in
     # Two anonymous levels down, the host is still the aspect the content was written in, and the
     # path runs from it: the inner declaration's record is the one its host's content reaches.
     test-doubly-nested-sealed-guard-include-names-the-host = {
-      expr =
-        closureClasses
-          [ "a" ]
-          [
-            {
-              aspects.a.includes = [
-                {
-                  nixos.marks = [ "i" ];
-                  includes = [
-                    {
-                      nixos.marks = [ "j" ];
-                      includes = [ hostGuard ];
-                    }
-                  ];
-                }
-              ];
-            }
-          ];
+      expr = closureClasses [ "a" ] (
+        carrierAt (s: [
+          {
+            nixos.marks = [ "i" ];
+            includes = [
+              {
+                nixos.marks = [ "j" ];
+                includes = [ s ];
+              }
+            ];
+          }
+        ])
+      );
       expectedError.msg = exactly (
         sealedInlineInclude "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0,\"imports\",0,\"includes\",0]" "0.0.0"
       );
@@ -521,25 +609,20 @@ in
     # which nests under no host (its key carries none): the refusal names the class, whose §2 key spells
     # the `name`'s position and file (a store path, matched by shape), and the position inside it.
     test-sealed-guard-in-a-named-element-inside-inline-content-names-its-class = {
-      expr =
-        closureClasses
-          [ "a" ]
-          [
-            {
-              aspects.a.includes = [
-                {
-                  nixos.marks = [ "i" ];
-                  includes = [
-                    {
-                      name = "t";
-                      nixos.marks = [ "t" ];
-                      includes = [ hostGuard ];
-                    }
-                  ];
-                }
-              ];
-            }
-          ];
+      expr = closureClasses [ "a" ] (
+        carrierAt (s: [
+          {
+            nixos.marks = [ "i" ];
+            includes = [
+              {
+                name = "t";
+                nixos.marks = [ "t" ];
+                includes = [ s ];
+              }
+            ];
+          }
+        ])
+      );
       expectedError.msg =
         "^"
         + lib.escapeRegex "gen-delivery: project: aspect '@/includes/t@"
@@ -932,5 +1015,26 @@ in
         ] 1
       );
     };
+
+    # ── A GUARD PLACED AT AN INCLUDE, reached with an instance relation (den-hoag-42j86) ──
+    # Under the OPEN world `bare` (no host) neither lists nor declines the anonymous node, so the
+    # undecided door names it, as it names a named guard (CONTROL `…-named-guard-…`). A reached body
+    # that throws is forced where the condition holds and refuses there, never dropped.
+    test-placed-guard-undecided-names-the-anonymous-node = placedRun { open = true; } [
+      { aspects.a.includes = [ hostGuard ]; }
+    ] "bare" (undecided "bare" "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0]" null);
+    test-placed-guard-undecided-control-names-the-named-guard = placedRun { open = true; } [
+      {
+        aspects.a.includes = [ "n" ];
+        aspects.n = hostGuard;
+      }
+    ] "bare" (undecided "bare" "n" null);
+    test-placed-guard-forced-body-refuses-where-delivered = placedRun { } [
+      {
+        aspects.a.includes = [
+          (aspects.guard (aspects.pred.has "host") { nixos.marks = throw "BODY-FORCED"; })
+        ];
+      }
+    ] "box" "BODY-FORCED";
   };
 }
