@@ -116,9 +116,10 @@ resolution calculus, gen-scope's `resolve` in mode `reachable`, and both read th
 the materialised projection gen-aspects publishes.
 
 - **Membership.** `(members | reaches) (includes | nested)*` over one graph lifted per call from
-  `graphFacts` and the instance relation, in which an instance is lifted once per node that reaches
-  it (an occurrence `[ node iid ]`), so the lift is linear and its `nested` edges are the node's. Its
-  answers, read as a set, are the node's projection: their order never reaches the output.
+  `projectionFacts` (the graph record, read without the dead-nested lint) and the instance
+  relation, in which an instance is lifted once per node that reaches it (an occurrence
+  `[ node iid ]`), so the lift is linear and its `nested` edges are the node's. Its answers, read
+  as a set, are the node's projection: their order never reaches the output.
 - **Order.** `members includes*` over one scope per node whose vertices are that projection, plus
   the inline positions that are no node. Its edges are the node's members in declared order, then
   each vertex's include sites in site order, and its answers in first-reach order are the node's
