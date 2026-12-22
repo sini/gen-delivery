@@ -8,6 +8,8 @@ each class's collected content to its target-owned terminal.
 genDelivery = inputs.gen-delivery.lib {
   algebra = inputs.gen-algebra.lib;
   aspects = inputs.gen-aspects.lib;
+  graph = inputs.gen-graph.lib;
+  identity = inputs.gen-identity.lib;
   prelude = inputs.gen-prelude.lib;
   scope = inputs.gen-scope.lib;
 };
@@ -51,6 +53,7 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `project { selectNodes ?, deliveryClasses ? {}, instances ? {} } cnf values`                         | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
 | `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected` | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
+| `forward { routes ? {}, unresolved ? [] } terminals projected`                                       | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
 | `defaultLayerOrder`                                                                                  | the contribution-order declaration, readable                                                              |
 
 ### the include closure
@@ -261,6 +264,63 @@ it is addressed; it does not check that the caller adapted what it addressed.
 read every address before the realization they guard can be observed, so a self-derived one diverges
 with an uncatchable infinite recursion. Derive the addresses from the projection, and the projection
 from the values.
+
+### forwarding
+
+`forward` sits between `project` and `realize`: `project → forward → realize`. It is a data-only transformation of
+the projection. It returns the projection with routed content placed, which one unchanged `realize`
+consumes, and beside it values no target reaches:
+
+| field         |                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `projected`   | the projection, with each target's received content appended to its class list           |
+| `diagnostics` | data: `cycles`, `affected`, `refusing`, `unresolved`, `unrouted`, `excluded`, `withheld` |
+| `check`       | `true`, or a refusal naming every failing route when evaluated                           |
+| `openRoutes`  | the subtree routes classified open, by route identity                                    |
+
+`routes` is destination-addressed and class-major, as `extraModules` is:
+`{ <toClass>.<toNode> = [ route ]; }`. A route is the closed record
+`{ name; producer; site; order; from; recipe; required ? true; }`:
+
+- `name` and `producer` are strings, and the pair is the route's identity, so two producers'
+  same-named routes into one target are two routes;
+- `site` says where the route was declared, and is rendered in refusals only;
+- `order` is the declaration order, a list of non-negative ints compared lexicographically; two
+  routes into one target with equal `order` refuse by name;
+- `from = { class; node; select; }` reads one cell, and `from = { class; subtree; select; }`
+  gathers a subtree (below); `select` is `"cell"` (declared plus received), `"declared"`, or
+  `{ occurrence = { node; class; id; }; }`;
+- `recipe` is `{ importsAt = [ segment ]; }`.
+
+`unresolved` lists the routes a resolver could not place, each
+`{ name; producer; site; required ? true; status; reason; }`, with `status` `"N"` (no target),
+`"E"` (excluded) or `"R"` (refused).
+
+**A placement is structural.** `importsAt` is a finite list of segments, concatenated. A segment is
+a string, or a record reading one name from a binding set, optionally walking `path` into it to a
+string:
+
+| segment                        | reads                                                       |
+| ------------------------------ | ----------------------------------------------------------- |
+| `"<name>"`                     | is the segment                                              |
+| `{ captured = n; path ? []; }` | the bindings of the node the delivered occurrence came from |
+| `{ scope = n; path ? []; }`    | the source node's bindings                                  |
+| `{ dest = n; path ? []; }`     | the target, `{ name; class; }`                              |
+| `{ ref = n; path ? []; }`      | `captured` or `scope`, whichever binds `n`; both is refused |
+
+A function, conditional or default segment is refused by name:
+
+```
+gen-delivery: forward: route example/motd: placement segment is a function; a placement is structural (no function, conditional or default segment in this slice)
+```
+
+Content arrives at a target as modules at the resolved path, `<path> = _: { imports = [ … ]; }`, so
+the receiving class reads a module there: declare a submodule at that path, or place at `[ ]`,
+the target's own level.
+
+Every refusal raised while placing content is raised inside the target's own module: the target
+refuses when read, and the rest of the realization stays usable. `check` gathers the failing routes
+in one value, so a caller can force it once instead of reading every target.
 
 ### subtree routes
 

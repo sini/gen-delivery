@@ -2,16 +2,16 @@
 
 > **Library class: reference-grade.** Deletion requires a domain argument — wrong abstraction, subsumption by another construct, or theory-unsoundness; a usage count is inadmissible as a deletion ground (P7, 2026-08-17).
 
-The delivery-class realization surface. Five declared, unapplied root inputs (gen-algebra, gen-aspects,
-gen-graph, gen-prelude, gen-scope); substrate injected; nixpkgs-lib-free.
+The delivery-class realization surface. Six declared, unapplied root inputs (gen-algebra, gen-aspects,
+gen-graph, gen-identity, gen-prelude, gen-scope); substrate injected; nixpkgs-lib-free.
 `lib/default.nix` holds the projection and the fold as **one construct** — the realization
 predicate lives in the first half and the fold that trusts it lives in the second — and
 `lib/forward.nix` the data-only transformation between them, `project → forward → realize`.
 
 ## published surface
 
-`{ algebra, aspects, prelude, scope, graph }` in; `{ project, forward, realize, defaultLayerOrder }` out. Root `default.nix`'s
-`wire ? { deps, fetch, lock }: import ./lib deps` formal is what hands this `{ algebra, aspects, prelude, scope, graph }`
+`{ algebra, aspects, prelude, scope, graph, identity }` in; `{ project, forward, realize, defaultLayerOrder }` out. Root `default.nix`'s
+`wire ? { deps, fetch, lock }: import ./lib deps` formal is what hands this `{ algebra, aspects, prelude, scope, graph, identity }`
 attrset to the library as `deps`, and it is also the shim's only outward channel — a formal is an
 INPUT channel and cannot carry a value out, so the lock-parameterised `follows` resolver rides out on
 the same record. Overriding `wire` is how a cell reads the shim's own formal-to-path map AND its own
