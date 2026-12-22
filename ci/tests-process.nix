@@ -379,9 +379,23 @@
           [ "$r1024" -lt $((4 * r256)) ] \
             || die forward-relay-memory "the peak resident set grows faster than the relay: $r256 -> $r1024 kB over d = 256 -> 1024"
 
+          evalCell project-with-dead 0 --option abort-on-warn true
+          [ "$rc" -eq 0 ] && [ "$val" = 1 ] || die project-with-dead "expected a single reached module, got $rc $val"
+          if grep -Fq 'gen-aspects: nested aspect(s)' "$TMPDIR/err"; then
+            die project-with-dead "projection ran the lint"
+          fi
+          evalCell inspect-dead 0 --option abort-on-warn true
+          grep -Fq 'gen-aspects: nested aspect(s) `other/deep`' "$TMPDIR/err" || die inspect-dead "missing explicit dead-nested warning"
+          if [ "$rc" -eq 0 ]; then
+            # Evaluators without builtins.warn use the trace fallback.
+            grep -Fq 'trace: evaluation warning:' "$TMPDIR/err" || die inspect-dead "warning did not abort"
+            [ "$val" = '[ "other/deep" ]' ] || die inspect-dead "wrong dead node"
+          else
+            grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
+          fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "66" ] || die runner "expected 66 evaluations, ran $ran"
-          echo "tests-process: 14 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "68" ] || die runner "expected 68 evaluations, ran $ran"
+          echo "tests-process: 16 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

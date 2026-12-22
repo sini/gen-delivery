@@ -94,7 +94,24 @@ let
       inherit members;
     };
 
+  # Same registry for projection and explicit validation. Only other/deep is dead.
+  lintCnf.keySemantics.src.category = "class";
+  lintValues =
+    (genMerge.evalModuleTree { } [
+      { options.aspects = (aspects.mkAspectSchema lintCnf).mkAspectOption { }; }
+      {
+        config.aspects.good.src = { };
+        config.aspects.other.deep.description = "placeholder";
+      }
+    ]).config
+    // {
+      hosts.h.aspects = [ "good" ];
+    };
   cells = {
+    project-with-dead =
+      builtins.length
+        (genDelivery.project { selectNodes = v: v.hosts; } lintCnf lintValues).nodes.h.classes.src;
+    inspect-dead = (aspects.graphFacts lintCnf lintValues.aspects).deadNested;
     # One host's artifact, every host a member of `a`.
     one = (at 1).one;
     # Every host's declared members, the floor a content-decided key set reads; its value is the
