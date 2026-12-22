@@ -92,10 +92,13 @@ members, in declared order:
   scope does not supply under the open world, which the evaluator refuses rather than calls FALSE
   (declare the coordinate set to make that absence FALSE). `declined` decides only that choice, and
   is never folded, counted or ordered;
-- an include element that is **neither a reference nor inline aspect content** is refused by name:
-  a guard written at an include position, or a named guard included by value, has no declaration,
-  so the relation can hold no instance of it; any other value there (a list, a number) is no aspect. A
-  `{ host, ... }:` include is refused upstream by gen-aspects.
+- a guard written at an include position is an **anonymous parametric declaration**, keyed at that
+  position: gen-aspects publishes it as a node with an edge from its host, and it is delivered
+  through its instances like a named guard. A named guard included by value is an edge to that
+  guard. An include element that is **neither a reference nor inline aspect content** is refused by
+  name: a guard carrier (a split aspect's value) included by value, or a guard left in an instance
+  body, has no declaration the relation can hold an instance of; any other value there (a list, a
+  number) is no aspect. A `{ host, ... }:` include is refused upstream by gen-aspects.
 
 **The caller's obligation.** `instances` must be minted over the same `values.aspects` and `cnf`,
 the same members, the same sources and the same `containment` (the entity graph's one-step
