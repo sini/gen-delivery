@@ -275,7 +275,7 @@ consumes, and beside it values no target reaches:
 | ------------- | ---------------------------------------------------------------------------------------- |
 | `projected`   | the projection, with each target's received content appended to its class list           |
 | `diagnostics` | data: `cycles`, `affected`, `refusing`, `unresolved`, `unrouted`, `excluded`, `withheld` |
-| `check`       | `true`, or a refusal naming every failing route when evaluated                           |
+| `check`       | `true`, or a refusal naming every failing route, and every target to read for its reason |
 | `openRoutes`  | the subtree routes classified open, by route identity                                    |
 
 `routes` is destination-addressed and class-major, as `extraModules` is:
@@ -319,8 +319,9 @@ the receiving class reads a module there: declare a submodule at that path, or p
 the target's own level.
 
 Every refusal raised while placing content is raised inside the target's own module: the target
-refuses when read, and the rest of the realization stays usable. `check` gathers the failing routes
-in one value, so a caller can force it once instead of reading every target.
+refuses when read, and the rest of the realization stays usable. `check` gathers the failing routes,
+and every target to read for its reason, in one value, so a caller can force it once instead of
+reading every target.
 
 ### subtree routes
 
