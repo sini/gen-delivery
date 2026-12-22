@@ -25,6 +25,8 @@ realized = genDelivery.realize { } {
 # => { nixos = { <node> = <artifact>; }; }
 ```
 
+Projection leaves the registry-wide dead-nested lint to explicit inspection. Force `aspects.graphFacts cnf values.aspects` to request its warnings, including failure under `abort-on-warn`. Projection still reads class definitions on reached nodes.
+
 ## Why it exists
 
 A **delivery class** is content declared on an aspect, collected per node, and handed to a terminal
@@ -56,7 +58,7 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 ### the include closure
 
 A node receives the content of its members **and of everything they include**. `project` follows
-gen-aspects' published include sites (`graphFacts`' `includeSitesOf`) breadth-first from the node's
+gen-aspects' published include sites (`projectionFacts`' `includeSitesOf`) breadth-first from the node's
 members, in declared order:
 
 - a **reference** to an aspect delivers that aspect, once per node however many paths reach it; an
@@ -153,7 +155,7 @@ instance id, so the order is invariant under presentation by construction. A ter
 reverses module order, so a list option realizes the siblings in that order **reversed**, as it does
 a node's members.
 
-A member is an aspect **identifier** (its key), resolved through `graphFacts`' `nodeIdOf`; a member
+A member is an aspect **identifier** (its key), resolved through `projectionFacts`' `nodeIdOf`; a member
 naming no aspect, or written as a declaration value, is refused by name. Every refusal fires only
 for a node that reaches the bad include. The order is breadth-first by default, and that default is
 reversible.

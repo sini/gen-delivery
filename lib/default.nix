@@ -361,7 +361,7 @@ let
     let
       # One facts record per `project` call: each node's sites are a thunk in it, resolved at most
       # once however many nodes reach that node.
-      facts = aspects.graphFacts cnf (values.aspects or { });
+      facts = aspects.projectionFacts cnf (values.aspects or { });
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       classesOf = deliveryClassesOf cnf;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
