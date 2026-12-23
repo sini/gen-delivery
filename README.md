@@ -53,7 +53,7 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 
 |                                                                                                      |                                                                                                           |
 | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `project { selectNodes ?, deliveryClasses ? {}, instances ? {} } cnf values`                         | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
+| `project { selectNodes ?, deliveryClasses ? {}, instances ? {}, order ? "shortlex" } cnf values`     | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
 | `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected` | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
 | `forward { routes ? {}, unresolved ? [] } terminals projected`                                       | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
 | `defaultLayerOrder`                                                                                  | the contribution-order declaration, readable                                                              |
@@ -166,6 +166,30 @@ A member is an aspect **identifier** (its key), resolved through `projectionFact
 naming no aspect, or written as a declaration value, is refused by name. Every refusal fires only
 for a node that reaches the bad include. The order is breadth-first by default, and that default is
 reversible.
+
+**The delivery relation and its two orders.** `project` publishes, beside `occurrenceIds`, the graph
+each node's order walks, `occurrenceGraph.<node>`:
+
+```nix
+{
+  roots = [ itemKey ];
+  items.<itemKey> = { successors = [ itemKey ]; eid = elementId or null; oid = contributingOccurrenceId; entry = content; };
+}
+```
+
+Its items are every item the node reaches: named aspects, instances, inline content (an applied
+body's `<instance>/includes/<i>` included) and positions that are no node. Roots are the members'
+reaches in authored order, and successors follow authored include position, the relation's instance
+order within a site, with repetitions kept. `eid` and `oid` are the `elementIds` and
+`occurrenceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
+from the record and never resolves an id itself. An item key is opaque. The record is lazy: reading
+roots and successors forces no entry and no other node.
+
+`order` selects the element order over that one relation: `"shortlex"` (the default) by declared
+position, `"preorder"` by first occurrence, depth first, visiting a node before its includes and
+each item once across the roots (gen-graph's `expandPreorder`). Any other value is refused by name.
+Both orders read the same successors, so every refusal fires under either. With roots `[ A B ]`,
+`A → C → D` and `B → D`, the default delivers `A B C D` and `"preorder"` delivers `A C D B`.
 
 ### the delivery-class map
 

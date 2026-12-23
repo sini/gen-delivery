@@ -169,7 +169,13 @@ let
   # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
   # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
   # puts one more plain hop between them.
-  twoUserRun =
+  twoUserRun = twoUserRunWith { };
+  # `opts` extends `project`'s options; `read` takes the projection (default: the realized marks).
+  twoUserRunWith =
+    {
+      opts ? { },
+      read ? null,
+    }:
     members:
     let
       cnf = {
@@ -239,15 +245,21 @@ let
               sources.host = src "a";
             };
           };
-      p = genDelivery.project {
-        selectNodes = v: v.hosts;
-        inherit instances;
-      } cnf values;
+      p = genDelivery.project (
+        {
+          selectNodes = v: v.hosts;
+          inherit instances;
+        }
+        // opts
+      ) cnf values;
     in
-    (genMerge.evalModuleTree { } (
-      [ { freeformType = genMerge.types.lazyAttrsOf genMerge.types.anything; } ]
-      ++ (p.nodes.n.classes.nixos or [ ])
-    )).config.marks or [ ];
+    if read != null then
+      read p
+    else
+      (genMerge.evalModuleTree { } (
+        [ { freeformType = genMerge.types.lazyAttrsOf genMerge.types.anything; } ]
+        ++ (p.nodes.n.classes.nixos or [ ])
+      )).config.marks or [ ];
   carrierAt = place: [
     ({ config, ... }: { aspects.a.includes = place config.aspects.s; })
     { aspects.s.nixos.marks = [ "attr" ]; }
@@ -1135,6 +1147,51 @@ in
       expectedError.msg = exactly (
         builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
       );
+    };
+    # The same refusal on the two other readers of the one relation (den-hoag-zln6g): the requested
+    # order, and the published record's successors. Neither reopens the refused edge.
+    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
+      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
+      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced2" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
+    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
+      expr = builtins.deepSeq (twoUserRunWith {
+        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
+      } [ "memPlaced" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
+      expr = builtins.deepSeq (twoUserRunWith {
+        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
+      } [ "memPlaced2" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
+    # `order` is one of two disciplines, refused by name otherwise, at the projection's root.
+    test-an-unknown-order-is-refused-by-name = {
+      expr = builtins.deepSeq (twoUserRunWith {
+        opts.order = "postorder";
+        read = p: p.aspects;
+      } [ "Pplaced" ]) null;
+      expectedError.msg = exactly "gen-delivery: project: order must be \"shortlex\" or \"preorder\", got \"postorder\"";
+    };
+    test-a-non-string-order-is-refused-by-name = {
+      expr = builtins.deepSeq (twoUserRunWith {
+        opts.order = 1;
+        read = p: p.aspects;
+      } [ "Pplaced" ]) null;
+      expectedError.msg = exactly "gen-delivery: project: order must be \"shortlex\" or \"preorder\", got int";
     };
   };
 }

@@ -379,6 +379,45 @@
           [ "$r1024" -lt $((4 * r256)) ] \
             || die forward-relay-memory "the peak resident set grows faster than the relay: $r256 -> $r1024 kB over d = 256 -> 1024"
 
+          # THE ORDER BOUNDS (den-hoag-zln6g §3a), stated before measurement and applied to thunks and
+          # bytes separately, per shape and size, never averaged. Node `h` reads a chain or a shared
+          # diamond of n = 1, 4, 16, 64; node `p` is a poisoned second receiver every arm must leave
+          # unread (any read of it refuses, so exit 0 is the poison's check).
+          #   default = explicit shortlex: one discipline, the same counts exactly, and no DFS.
+          #   requested <= shortlex at the projection spine and class length.
+          #   requested <= shortlex + one DFS for the forced aligned lists, the allowance being one
+          #   forced gen-graph `expandPreorder` over the already-forced roots and successor lists
+          #   (`dfs` minus `lists`); a missing or non-positive allowance is a failure.
+          #   requested runs exactly one `expandPreorder` and no order query: fewer resolves than shortlex.
+          dfsOf() { dfs=$(grep -c "trace: $label-dfs\$" "$TMPDIR/err" || true); }
+          for shape in chain diamond; do
+            for k in 1 4 16 64; do
+              if [ "$shape" = chain ]; then v=$((k + 1)); else v=$((k + 2)); fi
+              for read in spine forced; do
+                at "order-$shape-$read-default" "$k" "$v"; dt=$thunks db=$bytes; dfsOf; dd=$dfs
+                at "order-$shape-$read-shortlex" "$k" "$v"; st=$thunks sb=$bytes sr=$resolves; dfsOf; sd=$dfs
+                at "order-$shape-$read-preorder" "$k" "$v"; pt=$thunks pb=$bytes pr=$resolves; dfsOf; pd=$dfs
+                [ "$dt" = "$st" ] || die "order-$shape-$read" "n=$k: the default is not shortlex: $dt against $st thunks"
+                [ "$dd" = 0 ] && [ "$sd" = 0 ] || die "order-$shape-$read" "n=$k: the declared order ran a DFS ($dd / $sd)"
+                if [ "$read" = spine ]; then
+                  [ "$pt" -le "$st" ] && [ "$pb" -le "$sb" ] \
+                    || die "order-$shape-spine" "n=$k: requested costs more than shortlex: $pt / $st thunks, $pb / $sb bytes"
+                  echo "order-$shape-spine: n=$k requested $pt / $pb, shortlex $st / $sb (thunks / bytes)"
+                else
+                  [ "$pd" = 1 ] || die "order-$shape-forced" "n=$k: requested ran $pd DFS walks, not one"
+                  [ "$pr" -lt "$sr" ] || die "order-$shape-forced" "n=$k: requested ran an order query: $pr resolves against shortlex's $sr"
+                  at "order-$shape-lists" "$k" "$v"; lt=$thunks lb=$bytes
+                  at "order-$shape-dfs" "$k" "$v"; at_=$((thunks - lt)) ab=$((bytes - lb))
+                  [ "$at_" -gt 0 ] && [ "$ab" -gt 0 ] \
+                    || die "order-$shape-forced" "n=$k: could not measure: no positive DFS allowance ($at_ thunks, $ab bytes)"
+                  [ "$pt" -le $((st + at_)) ] && [ "$pb" -le $((sb + ab)) ] \
+                    || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pt / $st + $at_ thunks, $pb / $sb + $ab bytes"
+                  echo "order-$shape-forced: n=$k requested $pt / $pb, shortlex $st / $sb, allowance $at_ / $ab (thunks / bytes)"
+                fi
+              done
+            done
+          done
+
           evalCell project-with-dead 0 --option abort-on-warn true
           [ "$rc" -eq 0 ] && [ "$val" = 1 ] || die project-with-dead "expected a single reached module, got $rc $val"
           if grep -Fq 'gen-aspects: nested aspect(s)' "$TMPDIR/err"; then
@@ -394,8 +433,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "68" ] || die runner "expected 68 evaluations, ran $ran"
-          echo "tests-process: 16 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "132" ] || die runner "expected 132 evaluations, ran $ran"
+          echo "tests-process: 32 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

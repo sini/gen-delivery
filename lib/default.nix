@@ -357,7 +357,7 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    cnf: deliveryClasses: instances: nodes: values:
+    cnf: deliveryClasses: instances: order: nodes: values:
     let
       # One facts record per `project` call: each node's sites are a thunk in it, resolved at most
       # once however many nodes reach that node.
@@ -927,6 +927,42 @@ let
             } g rootK).answers
           )
         );
+      # THE RELATION the requested order and the published record read: the node's O table, its start
+      # keys and its successors, each `succ`'s admitted edge checked by `keyIn`, memoised per key
+      # (`succOf`) so the order and the record share one evaluation. `ordered` reads the same `succ`
+      # and the same door per vertex, without the memo, so the declared order pays nothing for it.
+      relationOf =
+        nodeName: inst: table:
+        let
+          keyIn =
+            item:
+            let
+              k = ik item;
+            in
+            if table ? ${k} then
+              k
+            else
+              throw (projectionParityRefusal nodeName (if item.id != null then item.id else k) false);
+        in
+        {
+          inherit table;
+          startKeys = map keyIn (
+            builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (inst.aspects or [ ])
+          );
+          succOf = builtins.mapAttrs (_: item: map keyIn (succ nodeName item)) table;
+        };
+      # The requested order (`order = "preorder"`): first-occurrence depth-first order over the same
+      # relation, one visited set across the roots, visit before descent (gen-graph `expandPreorder`).
+      preordered =
+        rel:
+        builtins.deepSeq rel.startKeys (
+          map (k: rel.table.${k})
+            (graph.expandPreorder { } {
+              roots = rel.startKeys;
+              key = k: k;
+              edges = k: rel.succOf.${k};
+            }).nodes
+        );
       # The entry an item delivers: a node's value or an instance's entry, or the element at the
       # site's position inside its anchor's `includes`, descending through each level's `includes`.
       contentOf =
@@ -1049,9 +1085,13 @@ let
           # positions).
           # The node's static facts, or null on the per-node strata (`sharedOf`, read in place).
           inQuery = if sharedOf.${nodeName} == null then reachedByOf.${nodeName} else sharedOf.${nodeName}.S;
-          elements = ordered nodeName inst (
-            if sharedOf.${nodeName} == null then tableFor inQuery else sharedOf.${nodeName}.table
-          );
+          elements =
+            if order == "preorder" then
+              preordered relsOf.${nodeName}
+            else
+              ordered nodeName inst (
+                if sharedOf.${nodeName} == null then tableFor inQuery else sharedOf.${nodeName}.table
+              );
           inOrder = builtins.listToAttrs (
             map (i: {
               name = i.id;
@@ -1153,6 +1193,16 @@ let
       # Per node, shared by its entry and by `occurrenceIds`.
       sharedOf = builtins.mapAttrs sharedReach nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
+      # Per node, the one relation its order and its `occurrenceGraph` read, over its O table.
+      relsOf = builtins.mapAttrs (
+        nodeName: inst:
+        relationOf nodeName inst (
+          if sharedOf.${nodeName} == null then
+            tableFor reachedByOf.${nodeName}
+          else
+            sharedOf.${nodeName}.table
+        )
+      ) nodes;
     in
     {
       nodes = builtins.mapAttrs (nodeName: inst: {
@@ -1171,6 +1221,29 @@ let
       # so an anonymous declaration's or an applied body's `<iid>/includes/<i>` is never one. Held at
       # the projection's top level, so a node entry allocates nothing for it.
       occurrenceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.occurrenceIds) nodes;
+      # `{ <node> = { roots = [ itemKey ]; items.<itemKey> = { successors; eid; oid; entry; }; }; }`:
+      # the node's delivery relation, the graph both orders walk. Its domain is the node's O table:
+      # every reachable item, contentless and target-less positions and applied-body content
+      # included, the synthetic order root excluded. Roots are the member reaches in authored order,
+      # each in the relation's instance order; successors are `succ`'s, in authored include
+      # position, repetitions kept. An item key is opaque: a traversal key, never an id. Lazy per
+      # node, item and field: reading roots or successors forces no entry.
+      occurrenceGraph = builtins.mapAttrs (
+        nodeName: _:
+        let
+          rel = relsOf.${nodeName};
+        in
+        {
+          roots = rel.startKeys;
+          items = builtins.mapAttrs (k: item: {
+            successors = rel.succOf.${k};
+            # `orderOf`'s `reached` attribution, item for item.
+            eid = item.cid or item.id;
+            oid = item.host or item.id;
+            entry = contentOf item;
+          }) rel.table;
+        }
+      ) nodes;
     };
 
   # `project` — the flat aspect registry plus the per-node build projection. Both keys were
@@ -1192,6 +1265,7 @@ let
           "selectNodes"
           "deliveryClasses"
           "instances"
+          "order"
         ];
       }
       (
@@ -1327,24 +1401,43 @@ let
         else
           throw instancesShapeRefusal;
       registry = if values ? aspects then aspects.flatten values.aspects else { };
+      # The element order, one of two disciplines over one relation: `"shortlex"` (the default)
+      # orders by declared position, `"preorder"` by first occurrence, depth first. Forced at the root:
+      # it reads no input, so its refusal fires on every input.
+      order =
+        let
+          v = o.order or "shortlex";
+        in
+        if v == "shortlex" || v == "preorder" then
+          v
+        else
+          throw "gen-delivery: project: order must be \"shortlex\" or \"preorder\", got ${
+            if builtins.isString v then "\"${v}\"" else builtins.typeOf v
+          }";
     in
     builtins.seq declaration (
       builtins.seq _deliveryClassesCheck (
-        builtins.seq instances {
-          # The FLAT aspect registry (keyed by aspect path): each entry carries its per-class
-          # deferredModule fields. The deferredModules are inspectable but unforced, so class bodies
-          # cross into a target's evaluation unevaluated. Absent an `aspects` surface, this is empty.
-          aspects = registry;
+        builtins.seq order (
+          builtins.seq instances {
+            # The FLAT aspect registry (keyed by aspect path): each entry carries its per-class
+            # deferredModule fields. The deferredModules are inspectable but unforced, so class bodies
+            # cross into a target's evaluation unevaluated. Absent an `aspects` surface, this is empty.
+            aspects = registry;
 
-          # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
-          # node's `aspects` membership. This is what the terminal builds from. Beside it, each
-          # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-          inherit (projectNodes declaration deliveryClasses instances nodes values) nodes occurrenceIds;
-          # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
-          # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
-          # `instances`.
-          inherit (instances) containment innermost;
-        }
+            # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
+            # node's `aspects` membership. This is what the terminal builds from. Beside it, each
+            # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
+            inherit (projectNodes declaration deliveryClasses instances order nodes values)
+              nodes
+              occurrenceIds
+              occurrenceGraph
+              ;
+            # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
+            # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
+            # `instances`.
+            inherit (instances) containment innermost;
+          }
+        )
       )
     );
 

@@ -64,15 +64,18 @@ let
     merge = genMerge;
     schema = genSchema;
   };
-  # THE SPY: the same calculus, its `resolve` tracing `label` once per call.
+  # THE SPY: the same calculus, its `resolve` tracing `label` once per call, and gen-graph's
+  # `expandPreorder` tracing `<label>-dfs` once per call.
   genDelivery = import libSrc {
     inherit
       aspects
       algebra
       prelude
-      graph
       identity
       ;
+    graph = graph // {
+      expandPreorder = o: r: builtins.trace "${label}-dfs" (graph.expandPreorder o r);
+    };
     scope = scope // {
       resolve =
         o: s: from:
@@ -107,7 +110,7 @@ let
     // {
       hosts.h.aspects = [ "good" ];
     };
-  cells = {
+  cells0 = {
     project-with-dead =
       builtins.length
         (genDelivery.project { selectNodes = v: v.hosts; } lintCnf lintValues).nodes.h.classes.src;
@@ -592,5 +595,128 @@ let
     deep = v: builtins.deepSeq v d;
   };
   hostsIn = m: builtins.deepSeq m (builtins.length (builtins.attrNames m));
+  # THE ORDER COST CELLS (den-hoag-zln6g §3a): node `h` reads a chain `r -> c0 -> ... -> c<n-1>` or a
+  # shared diamond (`r` includes `x0 .. x<n-1>`, each including `s`), every aspect contributing class
+  # `T`; node `p`, a poisoned second receiver, names a member that does not exist, so any read of it
+  # refuses. Each value is the count of items `h` reaches.
+  orderCells =
+    let
+      k = builtins.fromJSON n;
+      cnf.keySemantics.T.category = "class";
+      ix = builtins.genList (i: i) k;
+      c = i: "c${toString i}";
+      x = i: "x${toString i}";
+      shapes = {
+        chain = {
+          r = {
+            T.marks = [ "r" ];
+            includes = [ (c 0) ];
+          };
+        }
+        // builtins.listToAttrs (
+          map (i: {
+            name = c i;
+            value = {
+              T.marks = [ (c i) ];
+              includes = if i + 1 < k then [ (c (i + 1)) ] else [ ];
+            };
+          }) ix
+        );
+        diamond = {
+          r = {
+            T.marks = [ "r" ];
+            includes = map x ix;
+          };
+          s.T.marks = [ "s" ];
+        }
+        // builtins.listToAttrs (
+          map (i: {
+            name = x i;
+            value = {
+              T.marks = [ (x i) ];
+              includes = [ "s" ];
+            };
+          }) ix
+        );
+      };
+      valuesOf =
+        shape:
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            options.hosts = genMerge.mkOption {
+              type = genMerge.types.attrsOf genMerge.types.raw;
+              default = { };
+            };
+          }
+          {
+            aspects = shapes.${shape};
+            hosts.h.aspects = [ "r" ];
+            hosts.p.aspects = [ "nope" ];
+          }
+        ]).config;
+      projectAt =
+        shape: opts: genDelivery.project ({ selectNodes = v: v.hosts; } // opts) cnf (valuesOf shape);
+      disciplines = {
+        default = { };
+        shortlex.order = "shortlex";
+        preorder.order = "preorder";
+      };
+      reads = {
+        # The projection spine and the class list's length (the realization predicate's read).
+        spine =
+          p: builtins.deepSeq (builtins.attrNames p.nodes.h.classes) (builtins.length p.nodes.h.classes.T);
+        # The forced aligned lists: every payload and element id, in order.
+        forced =
+          p:
+          builtins.deepSeq [
+            p.nodes.h.classes.T
+            p.nodes.h.elementIds.T
+          ] (builtins.length p.nodes.h.elementIds.T);
+      };
+      listsOf =
+        g:
+        builtins.deepSeq [
+          g.roots
+          (builtins.mapAttrs (_: it: it.successors) g.items)
+        ] g;
+    in
+    builtins.listToAttrs (
+      builtins.concatMap (
+        shape:
+        builtins.concatMap (
+          read:
+          map (d: {
+            name = "order-${shape}-${read}-${d}";
+            value = reads.${read} (projectAt shape disciplines.${d});
+          }) (builtins.attrNames disciplines)
+        ) (builtins.attrNames reads)
+        ++ [
+          # The relation's lists alone, forced, and the same lists walked once by gen-graph's
+          # (unspied) `expandPreorder`: the allowance is the difference.
+          {
+            name = "order-${shape}-lists";
+            value = builtins.length (
+              builtins.attrNames (listsOf (projectAt shape { }).occurrenceGraph.h).items
+            );
+          }
+          {
+            name = "order-${shape}-dfs";
+            value =
+              let
+                g = listsOf (projectAt shape { }).occurrenceGraph.h;
+                w =
+                  (graph.expandPreorder { } {
+                    inherit (g) roots;
+                    key = k: k;
+                    edges = k: g.items.${k}.successors;
+                  }).nodes;
+              in
+              builtins.deepSeq w (builtins.length w);
+          }
+        ]
+      ) (builtins.attrNames shapes)
+    );
+  cells = cells0 // orderCells;
 in
 builtins.deepSeq cells.${arm} cells.${arm}
