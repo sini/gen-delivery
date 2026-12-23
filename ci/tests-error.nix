@@ -1047,6 +1047,7 @@ in
           "selectNodes"
           "deliveryClasses"
           "instances"
+          "order"
         ] "notAnOption"
       );
     };
@@ -1060,6 +1061,7 @@ in
           "selectNodes"
           "deliveryClasses"
           "instances"
+          "order"
         ] "cnf"
       );
     };
@@ -1070,6 +1072,7 @@ in
           "selectNodes"
           "deliveryClasses"
           "instances"
+          "order"
         ] 1
       );
     };
