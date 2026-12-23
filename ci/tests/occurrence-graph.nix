@@ -370,6 +370,7 @@ let
     in
     {
       inherit sequence;
+      graph = g;
       # The payload and occurrence lists align with the element list, item for item.
       aligned =
         map marksOfModule r.p.nodes.n.classes.nixos == sequence
@@ -429,7 +430,12 @@ let
     ];
   };
   # Every record field the toy publishes, under one discipline, translated back through `names`.
-  wholeToy = args: builtins.removeAttrs (toy args) [ "walked" ];
+  wholeToy =
+    args:
+    builtins.removeAttrs (toy args) [
+      "walked"
+      "graph"
+    ];
   # Two equal inline literals under one host: equal payload, distinct items.
   twins =
     opts:
@@ -491,10 +497,7 @@ in
         inline.p.occurrenceGraph.n
         pruned.p.occurrenceGraph.n
         (realized { q = [ "x" ]; }).p.occurrenceGraph.n
-        (toy { }).graph or (run {
-          n = [ "h" ];
-          mods = [ { aspects.h = marked "h"; } ];
-        }).p.occurrenceGraph.n
+        (toy { }).graph
       ];
       expected = [
         true
