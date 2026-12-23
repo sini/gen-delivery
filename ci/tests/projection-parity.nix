@@ -86,9 +86,12 @@ in
     # output is unchanged except `nhu`'s `hm` id, now minted over its own host's user u3. Re-pinned
     # for anonymous nodes (`bb649ac7…` before): the applied body's literal is named, its two
     # `elementIds` entries `null` → `<iid>/includes/0`; with the ids removed both read `4862ef61…`.
+    # Re-pinned for the guard carrier's declared-law fold (`03477108…` before): the only change is
+    # `na`'s realized marks in both worlds, `[ha web q e guard attr p]` → `[ha guard attr web q e p]`,
+    # the order `include-closure.test-instances-vary-by-entity` pins.
     test-projection-equals-the-walk-only-projection = {
       expr = builtins.hashString "sha256" (builtins.toJSON (outputOf (fxWith scope)));
-      expected = "034771082a5f349ebde27268273f21230391147c59776ab3de12206a1157a350";
+      expected = "3858764463dfd733dd07aceedff44bbbea1fa20db8fa9a82c6fe5bf0725aff61";
     };
   };
 }
