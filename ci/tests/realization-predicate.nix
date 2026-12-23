@@ -63,8 +63,9 @@ let
     };
   };
 
-  # `project` flattens `values.aspects` through gen-aspects; the registry above is already flat, and
-  # `flatten` over a flat tree is the identity on it, so the fixture reaches the predicate unchanged.
+  # `project` reads `values.aspects` through gen-aspects' facts; the registry above is already flat, and
+  # the facts' registry over a flat tree is the identity on it, so the fixture reaches the predicate
+  # unchanged.
   projected = genDelivery.project { selectNodes = v: v.hosts; } cnf values;
 
   tripwire = { name, ... }: throw "gen-delivery test: terminal invoked for `${name}`";

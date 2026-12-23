@@ -24,8 +24,10 @@ resolver without a fetch, a restated path or a transcribed fold.
 | `realize`           | `{ bindings ? {}, refinements ? {}, layerOrder ? defaultLayerOrder, extraModules ? {} } -> terminals -> projected -> { <class>.<node> = artifact; }`; `extraModules` is class-major, `{ <class>.<node> = [ module ]; }`                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `defaultLayerOrder` | `[ "projection" "global" "refinement" ]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-`project.aspects` is the flat registry (`aspects.flatten values.aspects`, empty when there is no
-`aspects` surface). `project.nodes` is the per-node build projection,
+`project.aspects` is the flat registry, gen-aspects' cnf-aware view
+(`(aspects.projectionFacts cnf values.aspects).registry`, the facts record `project.nodes` reads, empty when
+there is no `aspects` surface): a declared value is never read as an aspect or forced, and no walk but
+gen-aspects' own builds it. `project.nodes` is the per-node build projection,
 `{ <node> = { bindings = { node = <instance>; }; classes = { <delivery class> = [ deferredModule ]; }; }; }`,
 keyed by delivery class (the authored class unless `deliveryClasses` readdresses it at that node).
 Beside `nodes`, `project.occurrenceIds` is `{ <node> = { <delivery class> = [ <instance id> ]; }; }`, positional with
