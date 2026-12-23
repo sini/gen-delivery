@@ -211,6 +211,9 @@ let
             aspects.P2 = mk "P2" // {
               includes = [ "Pplaced" ];
             };
+            aspects.D = mk "D" // {
+              includes = [ "Pplaced" ];
+            };
             aspects.memPlaced = aspects.guard only1 (mk "memPlaced" // { includes = [ "Pplaced" ]; });
             aspects.memPlaced2 = aspects.guard only1 (mk "memPlaced2" // { includes = [ "P2" ]; });
             hosts.n.aspects = members;

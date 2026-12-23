@@ -128,6 +128,9 @@ let
             aspects.P2 = mk "P2" // {
               includes = [ "Pplaced" ];
             };
+            aspects.D = mk "D" // {
+              includes = [ "Pplaced" ];
+            };
             aspects.memPlaced = aspects.guard only1 (mk "memPlaced" // { includes = [ "Pplaced" ]; });
             aspects.memPlaced2 = aspects.guard only1 (mk "memPlaced2" // { includes = [ "P2" ]; });
             hosts.n.aspects = members;
@@ -173,7 +176,8 @@ in
 {
   flake.tests.placed-guard = {
     # The real case at a two-member host: a placed `{ host, user }` guard reached through the node's OWN
-    # static closure is delivered once per user, alone or beside a bound path to the same aspect
+    # static closure is delivered once per user, alone or beside a bound path to the same aspect, in
+    # either member order
     # (den-hoag-42j86 subset). The bound-only path refuses (tests-error.nix).
     test-a-placed-guard-on-the-node-closure-is-delivered-per-user = {
       expr = {
@@ -181,6 +185,19 @@ in
         mixed = twoUserRun [
           "Pplaced"
           "memPlaced"
+        ];
+        # the member SET decides, never its order (gate C2)
+        mixedRev = twoUserRun [
+          "memPlaced"
+          "Pplaced"
+        ];
+        diamond = twoUserRun [
+          "D"
+          "memPlaced"
+        ];
+        diamondRev = twoUserRun [
+          "memPlaced"
+          "D"
         ];
       };
       expected = {
@@ -191,6 +208,26 @@ in
         ];
         mixed = [
           "Pplaced"
+          "Qplaced"
+          "Qplaced"
+          "memPlaced"
+        ];
+        mixedRev = [
+          "Pplaced"
+          "Qplaced"
+          "Qplaced"
+          "memPlaced"
+        ];
+        diamond = [
+          "Pplaced"
+          "D"
+          "Qplaced"
+          "Qplaced"
+          "memPlaced"
+        ];
+        diamondRev = [
+          "Pplaced"
+          "D"
           "Qplaced"
           "Qplaced"
           "memPlaced"
