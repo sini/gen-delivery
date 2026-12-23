@@ -2,8 +2,10 @@
 # `includes`, and of every piece of inline content written at an include position.
 #
 # Each cell reads REALIZED marks: every aspect below carries `nixos.marks = [ "<its name>" ]`, the
-# terminal folds the node's module list, and the list merge reverses module order, so a value reads
-# last-delivered first. A cell that asserted only the class NAMES would pass on a closure that
+# terminal folds the node's module list. The realized order is the module system's, not the
+# delivered list reversed: definitions a class value carries through `imports` (a static aspect's
+# `nullOr deferredModule` value, and a guard carrier's, which folds to the same form) are ordered apart
+# from inline instance bodies. A cell that asserted only the class NAMES would pass on a closure that
 # delivered one aspect of several.
 #
 # Every refusal is paired with an UNREACHED control over the same tree: the bad include sits on an
@@ -513,11 +515,11 @@ in
       expected = {
         na = [
           "ha"
+          "guard"
+          "attr"
           "web"
           "q"
           "e"
-          "guard"
-          "attr"
           "p"
         ];
         nb = [

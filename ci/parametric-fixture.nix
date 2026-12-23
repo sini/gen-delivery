@@ -3,8 +3,9 @@
 # `tests/include-closure.nix` and the door cells in `tests-error.nix`. It lives outside ./tests
 # because every file there is a test module.
 #
-# Every aspect carries `nixos.marks = [ "<its name>" ]`; the list merge reverses module order, so a
-# value reads last-delivered first. Guards of one condition carry distinct `description`s, though a
+# Every aspect carries `nixos.marks = [ "<its name>" ]`. The realized order is the module system's,
+# not the delivered list reversed: definitions a class value carries through `imports` (a static
+# aspect's, and a guard carrier's) are ordered apart from inline instance bodies. Guards of one condition carry distinct `description`s, though a
 # placed guard is identified by its declared path and not by its term: `collide`
 # below holds two equal terms at two paths.
 {
