@@ -357,11 +357,8 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    cnf: deliveryClasses: instances: order: nodes: values:
+    cnf: facts: deliveryClasses: instances: order: nodes: values:
     let
-      # One facts record per `project` call: each node's sites are a thunk in it, resolved at most
-      # once however many nodes reach that node.
-      facts = aspects.projectionFacts cnf (values.aspects or { });
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       classesOf = deliveryClassesOf cnf;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
@@ -1400,7 +1397,13 @@ let
           v
         else
           throw instancesShapeRefusal;
-      registry = if values ? aspects then aspects.flatten values.aspects else { };
+      # One facts record per `project` call, shared by the flat registry and the node projection: each
+      # node's sites are a thunk in it, resolved at most once however many nodes reach that node.
+      facts = aspects.projectionFacts declaration (values.aspects or { });
+      # The flat registry is gen-aspects' published cnf-aware view (`facts.registry`), over the walk the
+      # node set comes from, never a second walk: a declared value carrying `name` is not read as an
+      # aspect, and a throwing declared value is not forced.
+      registry = if values ? aspects then facts.registry else { };
       # The element order, one of two disciplines over one relation: `"shortlex"` (the default)
       # orders by declared position, `"preorder"` by first occurrence, depth first. Forced at the root:
       # it reads no input, so its refusal fires on every input.
@@ -1427,7 +1430,7 @@ let
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
             # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            inherit (projectNodes declaration deliveryClasses instances order nodes values)
+            inherit (projectNodes declaration facts deliveryClasses instances order nodes values)
               nodes
               occurrenceIds
               occurrenceGraph
