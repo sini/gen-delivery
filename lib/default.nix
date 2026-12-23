@@ -504,7 +504,9 @@ let
         builtins.concatLists (
           prelude.imap0 (
             i: site:
-            if site.kind == "local" then
+            if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
+              siteRefusal item i (site // { kind = "sealed"; })
+            else if site.kind == "local" then
               reach nodeName item.inst site.target
             else if site.kind == "content" then
               [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
@@ -512,6 +514,34 @@ let
               siteRefusal item i site
           ) (itemSites item)
         );
+      # A placed guard is delivered at node scope only where the node's OWN static closure reaches it
+      # (its members, through static nodes and inline content). Reached only from inside an instance
+      # body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site refuses as
+      # sealed, as before 42j86, and gen-aspects mints it on no vertex's account.
+      ownStatic = builtins.mapAttrs (
+        nodeName: _:
+        builtins.listToAttrs (
+          map
+            (x: {
+              name = x.key;
+              value = true;
+            })
+            (
+              builtins.genericClosure {
+                startSet = map (k: { key = memberId nodeName k; }) (nodes.${nodeName}.aspects or [ ]);
+                operator =
+                  x:
+                  if aspects.isGuardLeaf facts.nodeData.${x.key} then
+                    [ ]
+                  else
+                    map (k: { key = k; }) (localTargets facts.includeSitesOf.${x.key});
+              }
+            )
+        )
+      ) nodes;
+      unboundPlaced =
+        nodeName: inst: id:
+        inst == null && (facts.placedGuards or { }) ? ${id} && !(ownStatic.${nodeName} ? ${id});
       # The two site kinds that deliver nothing and refuse, read by `succ` and by the shared reach
       # facts below, so both readers refuse one site by one message.
       siteRefusal =

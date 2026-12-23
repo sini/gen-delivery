@@ -166,6 +166,85 @@ let
           null;
       expectedError.msg = exactly msg;
     };
+  # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
+  # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
+  # puts one more plain hop between them.
+  twoUserRun =
+    members:
+    let
+      cnf = {
+        keySemantics.nixos.category = "class";
+        nodeKinds = {
+          host = true;
+          user = true;
+        };
+      };
+      hu = aspects.pred.all [
+        (aspects.pred.has "host")
+        (aspects.pred.has "user")
+      ];
+      only1 = aspects.pred.all [
+        (aspects.pred.has "user")
+        (aspects.pred.eq [ "user" ] "v-u1")
+      ];
+      mk = n: { nixos.marks = [ n ]; };
+      src = n: "entity:${builtins.hashString "sha256" n}";
+      rec0 = parent: key: x: {
+        inherit parent key;
+        identity = src x;
+        marked = false;
+        bindings = { };
+      };
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            options.hosts = genMerge.mkOption {
+              type = genMerge.types.attrsOf genMerge.types.raw;
+              default = { };
+            };
+          }
+          {
+            aspects.Pplaced = mk "Pplaced" // {
+              includes = [ (aspects.guard hu (mk "Qplaced")) ];
+            };
+            aspects.P2 = mk "P2" // {
+              includes = [ "Pplaced" ];
+            };
+            aspects.memPlaced = aspects.guard only1 (mk "memPlaced" // { includes = [ "Pplaced" ]; });
+            aspects.memPlaced2 = aspects.guard only1 (mk "memPlaced2" // { includes = [ "P2" ]; });
+            hosts.n.aspects = members;
+          }
+        ]).config;
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers = {
+              ${src "a"}.host = "v-a";
+              ${src "u1"}.user = "v-u1";
+              ${src "u2"}.user = "v-u2";
+            };
+            containment = {
+              a = rec0 null "host" "a";
+              u1 = rec0 "a" "user" "u1";
+              u2 = rec0 "a" "user" "u2";
+            };
+          }
+          {
+            n = {
+              inherit members;
+              sources.host = src "a";
+            };
+          };
+      p = genDelivery.project {
+        selectNodes = v: v.hosts;
+        inherit instances;
+      } cnf values;
+    in
+    (genMerge.evalModuleTree { } (
+      [ { freeformType = genMerge.types.lazyAttrsOf genMerge.types.anything; } ]
+      ++ (p.nodes.n.classes.nixos or [ ])
+    )).config.marks or [ ];
   carrierAt = place: [
     ({ config, ... }: { aspects.a.includes = place config.aspects.s; })
     { aspects.s.nixos.marks = [ "attr" ]; }
@@ -1036,5 +1115,23 @@ in
         ];
       }
     ] "box" "BODY-FORCED";
+
+    # ── A PLACED GUARD UNDER A BOUND OCCURRENCE keeps the sealed refusal (den-hoag-42j86 subset) ──
+    # Reached only from inside `memPlaced`'s instance (bound to `u1`) through the plain `Pplaced`, at one
+    # or two plain hops, the placed guard's binding is undecided (den-hoag-vy2fy), so its site refuses
+    # by name as it did before 42j86, never delivering to both users. RED (the full 42j86): rc 0 with
+    # `Qplaced` delivered twice.
+    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed = {
+      expr = builtins.deepSeq (twoUserRun [ "memPlaced" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed = {
+      expr = builtins.deepSeq (twoUserRun [ "memPlaced2" ]) null;
+      expectedError.msg = exactly (
+        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
+      );
+    };
   };
 }

@@ -83,6 +83,85 @@ let
       vertices = builtins.length (builtins.attrNames instances.vertices);
     };
   delivered = r: { inherit (r) box bare; };
+  # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
+  # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
+  # puts one more plain hop between them.
+  twoUserRun =
+    members:
+    let
+      cnf = {
+        keySemantics.nixos.category = "class";
+        nodeKinds = {
+          host = true;
+          user = true;
+        };
+      };
+      hu = aspects.pred.all [
+        (aspects.pred.has "host")
+        (aspects.pred.has "user")
+      ];
+      only1 = aspects.pred.all [
+        (aspects.pred.has "user")
+        (aspects.pred.eq [ "user" ] "v-u1")
+      ];
+      mk = n: { nixos.marks = [ n ]; };
+      src = n: "entity:${builtins.hashString "sha256" n}";
+      rec0 = parent: key: x: {
+        inherit parent key;
+        identity = src x;
+        marked = false;
+        bindings = { };
+      };
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            options.hosts = genMerge.mkOption {
+              type = genMerge.types.attrsOf genMerge.types.raw;
+              default = { };
+            };
+          }
+          {
+            aspects.Pplaced = mk "Pplaced" // {
+              includes = [ (aspects.guard hu (mk "Qplaced")) ];
+            };
+            aspects.P2 = mk "P2" // {
+              includes = [ "Pplaced" ];
+            };
+            aspects.memPlaced = aspects.guard only1 (mk "memPlaced" // { includes = [ "Pplaced" ]; });
+            aspects.memPlaced2 = aspects.guard only1 (mk "memPlaced2" // { includes = [ "P2" ]; });
+            hosts.n.aspects = members;
+          }
+        ]).config;
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers = {
+              ${src "a"}.host = "v-a";
+              ${src "u1"}.user = "v-u1";
+              ${src "u2"}.user = "v-u2";
+            };
+            containment = {
+              a = rec0 null "host" "a";
+              u1 = rec0 "a" "user" "u1";
+              u2 = rec0 "a" "user" "u2";
+            };
+          }
+          {
+            n = {
+              inherit members;
+              sources.host = src "a";
+            };
+          };
+      p = genDelivery.project {
+        selectNodes = v: v.hosts;
+        inherit instances;
+      } cnf values;
+    in
+    (genMerge.evalModuleTree { } (
+      [ { freeformType = genMerge.types.lazyAttrsOf genMerge.types.anything; } ]
+      ++ (p.nodes.n.classes.nixos or [ ])
+    )).config.marks or [ ];
   onA = [
     {
       aspects.a = marked "a" // {
@@ -93,6 +172,31 @@ let
 in
 {
   flake.tests.placed-guard = {
+    # The real case at a two-member host: a placed `{ host, user }` guard reached through the node's OWN
+    # static closure is delivered once per user, alone or beside a bound path to the same aspect
+    # (den-hoag-42j86 subset). The bound-only path refuses (tests-error.nix).
+    test-a-placed-guard-on-the-node-closure-is-delivered-per-user = {
+      expr = {
+        unbound = twoUserRun [ "Pplaced" ];
+        mixed = twoUserRun [
+          "Pplaced"
+          "memPlaced"
+        ];
+      };
+      expected = {
+        unbound = [
+          "Pplaced"
+          "Qplaced"
+          "Qplaced"
+        ];
+        mixed = [
+          "Pplaced"
+          "Qplaced"
+          "Qplaced"
+          "memPlaced"
+        ];
+      };
+    };
     # A1 (and G9e, re-subjected from the sealed refusal): the placed guard is delivered at `box`,
     # declined at `bare`. CONTROL: a node that does not reach `a` receives only its own member.
     test-a-placed-guard-is-delivered-per-instance = {

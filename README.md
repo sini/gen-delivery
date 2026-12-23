@@ -94,7 +94,7 @@ members, in declared order:
   is never folded, counted or ordered;
 - a guard written at an include position is an **anonymous parametric declaration**, keyed at that
   position: gen-aspects publishes it as a node with an edge from its host, and it is delivered
-  through its instances like a named guard. A named guard included by value is an edge to that
+  through its instances like a named guard. It is delivered where the node's own static closure reaches it; reached only from inside an instance body, through a plain aspect, its site keeps the sealed refusal, since its binding under that occurrence is not yet decided. A named guard included by value is an edge to that
   guard. An include element that is **neither a reference nor inline aspect content** is refused by
   name: a guard carrier (a split aspect's value) included by value, or a guard left in an instance
   body, has no declaration the relation can hold an instance of; any other value there (a list, a
