@@ -1326,7 +1326,39 @@ let
           v
         else
           throw instancesShapeRefusal;
-      registry = if values ? aspects then aspects.flatten values.aspects else { };
+      # Give flatten the tree shape without forcing declared content. Preserve structural
+      # fields for typed alias detection and return each original entry, including its payload.
+      registry =
+        let
+          tree = values.aspects or { };
+          category = aspects.keyCategory declaration;
+          shape =
+            v:
+            if !builtins.isAttrs v || aspects.isGuardLeaf v then
+              v
+            else
+              builtins.mapAttrs (
+                k: child:
+                let
+                  kind = category k;
+                in
+                if kind == null then
+                  shape child
+                else if kind == "structural" then
+                  child
+                else
+                  null
+              ) v;
+          entries = aspects.flatten (builtins.mapAttrs (_: shape) tree);
+          # parsePath normalizes empty segments in reference strings. Raw registry keys
+          # retain them, so decode each nonempty segment with the same path codec.
+          original =
+            key: _:
+            builtins.foldl' (
+              a: part: if part == "" then a."" else a.${builtins.head (aspects.parsePath part)}
+            ) tree (builtins.filter builtins.isString (builtins.split "/" key));
+        in
+        builtins.mapAttrs original entries;
     in
     builtins.seq declaration (
       builtins.seq _deliveryClassesCheck (
