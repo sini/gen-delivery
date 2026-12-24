@@ -934,7 +934,7 @@ let
       # A receiver's table, and `alias`: where a copy is delivered as another item than its key names.
       # The receiver's own copies of one named value are compared with each other, never through
       # another node's: a copy is delivered under a key of its own unless it is the same as one
-      # already delivered (one id, and for a static class gen-aspects' `sameSighting`, since a class is
+      # already delivered (one id, and for a static class gen-aspects' `sameCopy`, since a class is
       # a closure over the whole tree's sightings). What a dropped copy holds is dropped with it.
       tableFor =
         S:
@@ -1087,7 +1087,7 @@ let
           w.pos
         ];
       sameCopy =
-        a: b: a.id == b.id && (!(a ? sighting) || aspects.sameSighting (sightingOf a) (sightingOf b));
+        a: b: a.id == b.id && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
       sightingOf =
         item:
         let

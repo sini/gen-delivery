@@ -73,7 +73,7 @@ members, in declared order:
   where it was declared, an applied body's unnamed content under its instance
   (`<instance>/includes/<i>`), and named content by its class, one node however many static takers
   and instances hold it. A node reaching it twice receives it once, unless its own copies differ (by
-  gen-aspects' `sameSighting`): then it receives each differing copy, under one id. The named value
+  gen-aspects' `sameCopy`): then it receives each differing copy, under one id. The named value
   delivered is the one this node reaches, as it was written there; another node's copy never replaces
   it at that position, and what it holds is read from that copy. Copies in guard bodies are read in
   the order of the declaring guard's id, include positions compared as numbers: among one
