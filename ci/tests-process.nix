@@ -62,8 +62,72 @@
             echo "tests-process: FAILED at cell $1: $2" >&2
             exit 1
           }
+          # THE BYTE INSTRUMENT (den-hoag-trbso). A cell's bytes are B = envs + list + sets + values +
+          # symbols, each the `bytes` of its own object in the statistics file: the five-field attributed
+          # bytes the hub's perf-bench gates. B counts what the evaluation allocated, so it is exact,
+          # repeatable and linear at one element. gc.totalBytes is the allocator's figure, which moves in
+          # blocks (+0 B for up to 896 B of real allocation; 262144 B blocks on Determinate) and read a
+          # superset of work as 7712 B less on Determinate: it is printed as context, never compared.
+          # B is per evaluator family: Lix counts no Value cells, and Determinate charges 32 B per symbol
+          # where Nix and Lix charge its characters. So every byte pin below is written per family.
+          case "$(nix-instantiate --version)" in
+            *Lix*) fam=lix ;;
+            *Determinate*) fam=determinate ;;
+            *) fam=nix ;;
+          esac
+          # statField <cell> <file> <field>: leaves `fieldBytes`, the single `bytes` of the single object
+          # named <field>. None, or more than one, is COULD NOT MEASURE, never a zero.
+          statField() {
+            local flat objs n
+            flat=$(tr -d ' \n' < "$2")
+            objs=$(printf '%s\n' "$flat" | grep -o "\"$3\":{[^{}]*}" || true)
+            n=$(printf '%s' "$objs" | grep -c '^' || true)
+            [ "$n" = 1 ] || die "$1" "could not measure: $n objects \"$3\" in the statistics, not one"
+            fieldBytes=$(printf '%s\n' "$objs" | grep -o '"bytes":[0-9][0-9]*' || true)
+            n=$(printf '%s' "$fieldBytes" | grep -c '^' || true)
+            [ "$n" = 1 ] || die "$1" "could not measure: $n \"bytes\" in the statistics' \"$3\", not one"
+            fieldBytes=''${fieldBytes#*:}
+          }
+          # statBytes <cell> <file> <family>: leaves `bytes` = B. Lix reports values.bytes = 0, and every
+          # Lix pin was calibrated so; a Lix file that counts values, or another family's that does not,
+          # is COULD NOT MEASURE. Leaves `totalBytes`, the allocator's figure, read unguarded ("absent").
+          statBytes() {
+            local f vb
+            bytes=0
+            for f in envs list sets values symbols; do
+              statField "$1" "$2" "$f"
+              bytes=$((bytes + fieldBytes))
+              [ "$f" != values ] || vb=$fieldBytes
+            done
+            if [ "$3" = lix ]; then
+              [ "$vb" = 0 ] \
+                || die "$1" "could not measure: Lix began counting values ($vb B); every Lix byte bound was calibrated without them"
+            else
+              [ "$vb" != 0 ] \
+                || die "$1" "could not measure: $3 reports values.bytes = 0, so its Value accounting is absent"
+            fi
+            totalBytes=$(sed -n 's/.*"totalBytes": *\([0-9][0-9]*\).*/\1/p' "$2")
+            totalBytes=''${totalBytes:-absent}
+          }
+          # pinned <cell> <what> <reading> <Nix> <Lix> <Determinate>: an exact, two-sided byte pin, one per
+          # family. A reading above its family's pin is a regression; one below it is a fall, and the pin
+          # moves down to it, so no pin keeps slack an improvement left behind.
+          pinned() {
+            local want
+            case "$fam" in
+              lix) want=$5 ;;
+              determinate) want=$6 ;;
+              *) want=$4 ;;
+            esac
+            if [ "$3" -gt "$want" ]; then
+              die "$1" "$2 rose to $3 B on $fam, pinned at $want B: a regression"
+            fi
+            if [ "$3" -lt "$want" ]; then
+              die "$1" "$2 fell to $3 B on $fam, pinned at $want B: re-pin it to $3 B"
+            fi
+          }
           # at <arm> <n> <expected value>: runs one cell in its own process with the evaluator's
-          # statistics on, and leaves `thunks` and `resolves` set. Statistics that were not written
+          # statistics on, and leaves `thunks`, `resolves`, `bytes` (B) and `totalBytes` set. Statistics that were not written
           # die as COULD NOT MEASURE, never read as a count.
           # evalCell <arm> <n> [<option> <value>]...: the plane's ONE evaluation site. One cell in its own process,
           # serial, with the evaluator's statistics on and its peak resident set (kB) read by GNU time; leaves
@@ -107,10 +171,115 @@
             [ -s "$TMPDIR/stats" ] || die "$1" "n=$2: could not measure, no statistics written"
             thunks=$(sed -n 's/.*"nrThunks": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
             [ -n "$thunks" ] || die "$1" "n=$2: could not measure, no nrThunks in the statistics"
-            bytes=$(sed -n 's/.*"totalBytes": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
-            [ -n "$bytes" ] || die "$1" "n=$2: could not measure, no gc.totalBytes in the statistics"
+            statBytes "$1" "$TMPDIR/stats" "$fam"
             resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
           }
+
+          # THE INSTRUMENT'S CELLS (den-hoag-trbso §3a.2, §3a.4), before any arm reads a byte.
+          # bytes-reader-refuses: the reader over canned statistics, no evaluation. Each field's object
+          # removed, one object twice, a Lix file counting values and a Nix file counting none each refuse
+          # by name; the intact file under each family reads its sum, so the refusals are not the reader
+          # failing on everything.
+          canned() {
+            local f b
+            echo "{"
+            for f in envs list sets symbols values; do
+              [ "$f" != "$1" ] || continue
+              case "$f" in
+                envs) b=1000 ;;
+                list) b=200 ;;
+                sets) b=30 ;;
+                symbols) b=4 ;;
+                values) b=$3 ;;
+              esac
+              printf '  "%s": {\n    "bytes": %s,\n    "number": 7\n  },\n' "$f" "$b"
+              [ "$f" != "$2" ] || printf '  "%s": {\n    "bytes": %s,\n    "number": 7\n  },\n' "$f" "$b"
+            done
+            printf '  "gc": {\n    "totalBytes": 99\n  }\n}\n'
+          }
+          # refusesStats <case> <family> <text>: the reader dies over $TMPDIR/canned, naming <text>.
+          refusesStats() {
+            if (statBytes bytes-reader-refuses "$TMPDIR/canned" "$2") 2> "$TMPDIR/refusal"; then
+              die bytes-reader-refuses "$1: the reader read the file, it did not refuse"
+            fi
+            grep -qF -- "$3" "$TMPDIR/refusal" \
+              || die bytes-reader-refuses "$1: the refusal does not name '$3': $(cat "$TMPDIR/refusal")"
+          }
+          canned - - 50000 > "$TMPDIR/canned"
+          statBytes bytes-reader-refuses "$TMPDIR/canned" nix
+          [ "$bytes" = 51234 ] || die bytes-reader-refuses "the intact file reads $bytes B under Nix, not 51234"
+          canned - - 0 > "$TMPDIR/canned"
+          statBytes bytes-reader-refuses "$TMPDIR/canned" lix
+          [ "$bytes" = 1234 ] || die bytes-reader-refuses "the intact file reads $bytes B under Lix, not 1234"
+          for f in envs list sets values symbols; do
+            canned "$f" - 50000 > "$TMPDIR/canned"
+            refusesStats "without $f" nix "could not measure: 0 objects \"$f\""
+          done
+          canned - list 50000 > "$TMPDIR/canned"
+          refusesStats "list twice" nix "could not measure: 2 objects \"list\""
+          canned - - 1 > "$TMPDIR/canned"
+          refusesStats "Lix counting values" lix "Lix began counting values (1 B)"
+          canned - - 0 > "$TMPDIR/canned"
+          refusesStats "Nix counting no values" nix "nix reports values.bytes = 0"
+          echo "bytes-reader-refuses: 8 refusals by name, the intact file read under Nix and Lix"
+
+          # bytes-element: one planted element registers, exactly the family's element constant (one
+          # Value cell and one list slot: 56 B on Nix and Determinate, 24 B on Lix, which counts no Value
+          # cells). gc.totalBytes reads +0 B here on all three.
+          at instrumentPlant 0 0; p0=$bytes p0t=$totalBytes
+          at instrumentPlant 0 0; p0b=$bytes
+          at instrumentPlant 1 1; pel=$((bytes - p0)) p1t=$totalBytes
+          echo "bytes-element: $pel B for one planted element over B(0) = $p0 B (totalBytes $p0t -> $p1t)"
+          [ "$pel" -gt 0 ] || die bytes-element "could not measure: one planted element reads $pel B"
+          case "$fam" in
+            lix) ec=24 ;;
+            *) ec=56 ;;
+          esac
+          [ "$pel" = "$ec" ] || die bytes-element "one planted element reads $pel B on $fam, not its $ec B"
+          # bytes-null: the same cell in two processes reads the same B exactly, so no reading below
+          # carries a time, a PID or an address. Its discrimination is bytes-element firing in this run.
+          [ "$p0b" = "$p0" ] || die bytes-null "one cell read $p0 B and $p0b B in two processes"
+          echo "bytes-null: B(0) = $p0 B in two processes"
+          # bytes-linear: B(n) - B(0) = n times the element, at n = 64 and 128. Monotone alone would pass
+          # gc.totalBytes on this fixture (+512 -> +5440 on Nix); exactly linear does not.
+          at instrumentPlant 64 64; p64=$((bytes - p0)) p64t=$totalBytes
+          at instrumentPlant 128 128; p128=$((bytes - p0)) p128t=$totalBytes
+          echo "bytes-linear: $p64 / $p128 B at n = 64 / 128 (totalBytes $p64t / $p128t)"
+          [ "$p64" = $((64 * pel)) ] && [ "$p128" = $((128 * pel)) ] \
+            || die bytes-linear "B is not linear in the planted list: $p64 / $p128 B at n = 64 / 128, element $pel B"
+          # bytes-pin: the plant at n = 64 under the exact, two-sided pin every byte arm below uses; one
+          # element over it must die as a rise, one under it as a fall.
+          ipn=3584 ipl=1536 ipd=3584
+          pinned bytes-pin "the plant at n = 64" "$p64" "$ipn" "$ipl" "$ipd"
+          at instrumentPlant 63 63; p63=$((bytes - p0))
+          at instrumentPlant 65 65; p65=$((bytes - p0))
+          [ "$p63" = $((p64 - pel)) ] && [ "$p65" = $((p64 + pel)) ] \
+            || die bytes-pin "n = 63 / 65 read $p63 / $p65 B, not one element under and over $p64 B"
+          if (pinned bytes-pin "the plant at n = 65" "$p65" "$ipn" "$ipl" "$ipd") 2> "$TMPDIR/refusal"; then
+            die bytes-pin "a reading one element over the pin passed ($p65 B)"
+          fi
+          grep -qF "rose to $p65 B" "$TMPDIR/refusal" || die bytes-pin "n = 65 did not die as a rise: $(cat "$TMPDIR/refusal")"
+          if (pinned bytes-pin "the plant at n = 63" "$p63" "$ipn" "$ipl" "$ipd") 2> "$TMPDIR/refusal"; then
+            die bytes-pin "a reading one element under the pin passed ($p63 B)"
+          fi
+          grep -qF "fell to $p63 B" "$TMPDIR/refusal" || die bytes-pin "n = 63 did not die as a fall: $(cat "$TMPDIR/refusal")"
+          echo "bytes-pin: $p64 B at n = 64 holds its pin; n = 65 ($p65 B) dies as a rise, n = 63 ($p63 B) as a fall"
+          # bytes-symbol: one fresh name registers, through symbols.bytes, which B sums and the four-field
+          # sum does not: 2 B for its two characters on Nix and Lix, a flat 32 B on Determinate. A name the
+          # process had already interned would read 0 there, so freshness is checked first, by name.
+          at instrumentSymbols 0 0; y0=$bytes
+          statField bytes-symbol "$TMPDIR/stats" symbols; ys0=$fieldBytes
+          at instrumentSymbols 1 1; ys=$((bytes - y0))
+          statField bytes-symbol "$TMPDIR/stats" symbols; dsym=$((fieldBytes - ys0))
+          echo "bytes-symbol: $ys B for one fresh name, $dsym B of it symbols.bytes"
+          case "$fam" in
+            lix) yc=90 sc=2 ;;
+            determinate) yc=200 sc=32 ;;
+            *) yc=170 sc=2 ;;
+          esac
+          [ "$dsym" = "$sc" ] \
+            || die bytes-symbol "fixture name not fresh: symbols.bytes moved $dsym B, not $sc B on $fam; the name the fixture interns is already interned in this process"
+          [ "$ys" = "$yc" ] || die bytes-symbol "one fresh name reads $ys B on $fam, not its $yc B"
 
           # One host's artifact resolves the same number of times at every fleet
           # size. Forcing every node's order reads 2 per node.
@@ -237,28 +406,22 @@
           # Every route check runs once per route, in its bucket's memo,
           # so `forward` costs the same per route however wide the bucket. Checked per read it read
           # quadratic (16844 thunks per route over 16..64). Thunks are bounded per route by one flat
-          # ceiling on both segments, 1..16 and 16..64 (the `fleet-per-host` form); bytes over 16..64 only
-          # (Determinate allocates in blocks too coarse for 1..16), each bound measured on all three
+          # ceiling on both segments, 1..16 and 16..64 (the `fleet-per-host` form), measured on all three
           # evaluators. The k = 64 endpoint sits on a one-time step at k = 63 -> 64 (about +8700 thunks,
-          # present before the memo too): it is part of 16..64's figure, not a slope to chase. Determinate's
-          # byte bound leaves two 262144 B blocks over its figure, since its per-route bytes move by a
-          # block between neighbouring k.
-          at width 1 1; wt1=$thunks wb1=$bytes
-          at width 16 16; wt16=$thunks wb16=$bytes
-          at width 64 64; wt64=$thunks wb64=$bytes
-          ta=$(((wt16 - wt1) / 15)) tb=$(((wt64 - wt16) / 48)) bb=$(((wb64 - wb16) / 48))
-          echo "forward-width: $ta / $tb thunks per route over k = 1..16 / 16..64, $bb bytes over 16..64 ($wt1 / $wt16 / $wt64 thunks)"
-          [ "$ta" -gt 0 ] && [ "$bb" -gt 0 ] || die forward-width "could not measure: no cost per route ($wt1 / $wt16 thunks, $wb16 / $wb64 bytes)"
+          # present before the memo too): it is part of 16..64's figure, not a slope to chase. Bytes are
+          # pinned on both segments, exactly and per family: the difference of the two readings, never a
+          # floored quotient, which would pass any change up to the divisor.
+          at width 1 1; wt1=$thunks wb1=$bytes wx1=$totalBytes
+          at width 16 16; wt16=$thunks wb16=$bytes wx16=$totalBytes
+          at width 64 64; wt64=$thunks wb64=$bytes wx64=$totalBytes
+          ta=$(((wt16 - wt1) / 15)) tb=$(((wt64 - wt16) / 48)) wba=$((wb16 - wb1)) wbb=$((wb64 - wb16))
+          echo "forward-width: $ta / $tb thunks per route over k = 1..16 / 16..64, $wba / $wbb B over 1..16 / 16..64 ($((wba / 15)) / $((wbb / 48)) per route; $wt1 / $wt16 / $wt64 thunks; totalBytes $wx1 / $wx16 / $wx64)"
+          [ "$ta" -gt 0 ] && [ "$wba" -gt 0 ] && [ "$wbb" -gt 0 ] \
+            || die forward-width "could not measure: no cost per route ($wt1 / $wt16 thunks, $wb1 / $wb16 / $wb64 B)"
           [ "$ta" -le 1400 ] && [ "$tb" -le 1400 ] \
             || die forward-width "a route costs more thunks as the bucket widens than bounded: $ta / $tb over k = 1..16 / 16..64"
-          # Bytes per route differ by evaluator family as much as the defect does, so each has its own.
-          case "$(nix-instantiate --version)" in
-            *Lix*) bmax=109500 ;;
-            *Determinate*) bmax=85000 ;;
-            *) bmax=101000 ;;
-          esac
-          [ "$bb" -le "$bmax" ] \
-            || die forward-width "a route costs more bytes as the bucket widens than bounded: $bb over k = 16..64, bound $bmax"
+          pinned forward-width "B over k = 1..16" "$wba" 635465 331161 638256
+          pinned forward-width "B over k = 16..64" "$wbb" 2426272 1274192 2434864
 
           # A W1 hop carries its source's received set by reference, so a target's read costs
           # the same per hop however deep the relay (first slice section 2.10, "linear in relay depth").
@@ -268,111 +431,84 @@
           # or regroup, so it is quadratic by the semantics (its module count only where the resolved values
           # differ). Merge points and closures where two routes select from one cell keep the claim: their
           # cost above linear is an owed defect, not a carve-out. This chain is outside that class.
-          # Thunks are bounded per hop by one flat ceiling on both segments; bytes over 32..64, per evaluator
-          # family, each bound measured on all three evaluators.
+          # Thunks are bounded per hop by one flat ceiling on both segments; bytes over 32..64 are pinned per
+          # family.
           at depth 1 1; dt1=$thunks
           at depth 16 16; dt16=$thunks
-          at depth 32 32; dt32=$thunks db32=$bytes
-          at depth 64 64; dt64=$thunks db64=$bytes
-          da=$(((dt32 - dt16) / 16)) dc=$(((dt64 - dt32) / 32)) dbb=$(((db64 - db32) / 32))
-          echo "forward-depth: $da / $dc thunks per hop over d = 16..32 / 32..64, $dbb bytes over 32..64 ($dt1 / $dt16 / $dt32 / $dt64 thunks)"
-          [ "$da" -gt 0 ] && [ "$dbb" -gt 0 ] || die forward-depth "could not measure: no cost per hop ($dt16 / $dt32 thunks, $db32 / $db64 bytes)"
+          at depth 32 32; dt32=$thunks db32=$bytes dx32=$totalBytes
+          at depth 64 64; dt64=$thunks db64=$bytes dx64=$totalBytes
+          da=$(((dt32 - dt16) / 16)) dc=$(((dt64 - dt32) / 32)) dbd=$((db64 - db32))
+          echo "forward-depth: $da / $dc thunks per hop over d = 16..32 / 32..64, $dbd B over 32..64 ($((dbd / 32)) per hop; $dt1 / $dt16 / $dt32 / $dt64 thunks; totalBytes $dx32 / $dx64)"
+          [ "$da" -gt 0 ] && [ "$dbd" -gt 0 ] || die forward-depth "could not measure: no cost per hop ($dt16 / $dt32 thunks, $db32 / $db64 B)"
           [ "$da" -le 1300 ] && [ "$dc" -le 1300 ] \
             || die forward-depth "a hop costs more thunks as the relay deepens than bounded: $da / $dc over d = 16..32 / 32..64"
-          case "$(nix-instantiate --version)" in
-            *Lix*) dbmax=100000 ;;
-            *Determinate*) dbmax=80000 ;;
-            *) dbmax=95000 ;;
-          esac
-          [ "$dbb" -le "$dbmax" ] \
-            || die forward-depth "a hop costs more bytes as the relay deepens than bounded: $dbb over d = 32..64, bound $dbmax"
+          pinned forward-depth "B over d = 32..64" "$dbd" 2109856 1166304 2115040
           # Growth: bytes per hop at d = 512..1024 stay within 8% of 32..64, so a carriage that copies its
           # source's items into each cell (thunk-flat, bytes growing with the items carried) reds here
-          # though it passes the bounds above: measured 1.152 / 1.152 on Nix / Lix against 1.005 / 1.005
-          # for the reference carriage. Not read on Determinate: its block allocator moves this ratio more
-          # than the defect does (1.114 reference, 1.097 copying).
-          at depth 512 512; db512=$bytes
-          at depth 1024 1024; db1024=$bytes
-          dbg=$(((db1024 - db512) / 512))
-          echo "forward-depth-growth: $dbg bytes per hop over d = 512..1024, $dbb over 32..64"
-          [ "$dbg" -gt 0 ] || die forward-depth "could not measure: no bytes per hop over d = 512..1024 ($db512 / $db1024)"
-          case "$(nix-instantiate --version)" in
-            *Determinate*) ;;
-            *)
-              [ $((dbg * 100)) -le $((dbb * 108)) ] \
-                || die forward-depth "a hop's bytes grow with the relay's depth: $dbg over d = 512..1024 against $dbb over 32..64, more than 8%"
-              ;;
-          esac
+          # though it passes the bounds above. Cross-multiplied, so nothing is floored: 512..1024 is 16
+          # times as many hops as 32..64.
+          at depth 512 512; db512=$bytes dx512=$totalBytes
+          at depth 1024 1024; db1024=$bytes dx1024=$totalBytes
+          dbg=$((db1024 - db512))
+          echo "forward-depth-growth: $dbg B over d = 512..1024 against $dbd over 32..64 ($((dbg / 512)) / $((dbd / 32)) per hop; totalBytes $dx512 / $dx1024)"
+          [ "$dbg" -gt 0 ] || die forward-depth "could not measure: no bytes over d = 512..1024 ($db512 / $db1024)"
+          pinned forward-depth "B over d = 512..1024" "$dbg" 33709251 18644163 33796096
+          [ $((dbg * 32 * 100)) -le $((dbd * 512 * 108)) ] \
+            || die forward-depth "a hop's bytes grow with the relay's depth: $dbg B over d = 512..1024 against $dbd B over 32..64, more than 8% per hop"
 
           # A merge point carries its sources by reference too, so a target's read costs the same
           # per level however deep the merges (first slice section 2.10 keeps the claim for merge points). Two
           # classes, each re-materialising the received set per route per level before: twins (two routes
           # selecting one cell alike, the tree test read them as shared) read 2941 / 4127 thunks per level over
           # 16..32 / 32..64 on Nix, and a merge through distinct relay cells 12570 / 21426. Thunks are bounded
-          # per level by one flat ceiling on both segments; bytes over 32..64, per evaluator family, each bound
-          # measured on all three evaluators.
+          # per level by one flat ceiling on both segments; bytes over 32..64 are pinned per family.
           at ladder 1 1; lt1=$thunks
           at ladder 16 16; lt16=$thunks
-          at ladder 32 32; lt32=$thunks lb32=$bytes
-          at ladder 64 64; lt64=$thunks lb64=$bytes
-          la=$(((lt32 - lt16) / 16)) lc=$(((lt64 - lt32) / 32)) lbb=$(((lb64 - lb32) / 32))
-          echo "forward-ladder: $la / $lc thunks per level over d = 16..32 / 32..64, $lbb bytes over 32..64 ($lt1 / $lt16 / $lt32 / $lt64 thunks)"
-          [ "$la" -gt 0 ] && [ "$lbb" -gt 0 ] || die forward-ladder "could not measure: no cost per level ($lt16 / $lt32 thunks, $lb32 / $lb64 bytes)"
+          at ladder 32 32; lt32=$thunks lb32=$bytes lx32=$totalBytes
+          at ladder 64 64; lt64=$thunks lb64=$bytes lx64=$totalBytes
+          la=$(((lt32 - lt16) / 16)) lc=$(((lt64 - lt32) / 32)) lbd=$((lb64 - lb32))
+          echo "forward-ladder: $la / $lc thunks per level over d = 16..32 / 32..64, $lbd B over 32..64 ($((lbd / 32)) per level; $lt1 / $lt16 / $lt32 / $lt64 thunks; totalBytes $lx32 / $lx64)"
+          [ "$la" -gt 0 ] && [ "$lbd" -gt 0 ] || die forward-ladder "could not measure: no cost per level ($lt16 / $lt32 thunks, $lb32 / $lb64 B)"
           [ "$la" -le 2000 ] && [ "$lc" -le 2000 ] \
             || die forward-ladder "a twin merge level costs more thunks as the ladder deepens than bounded: $la / $lc over d = 16..32 / 32..64"
-          case "$(nix-instantiate --version)" in
-            *Lix*) lbmax=140000 ;;
-            *Determinate*) lbmax=130000 ;;
-            *) lbmax=135000 ;;
-          esac
-          [ "$lbb" -le "$lbmax" ] \
-            || die forward-ladder "a twin merge level costs more bytes as the ladder deepens than bounded: $lbb over d = 32..64, bound $lbmax"
+          pinned forward-ladder "B over d = 32..64" "$lbd" 2924256 1593568 2933760
           # Growth, as forward-depth's: bytes per level at d = 512..1024 within 15% of 32..64. A carriage that
-          # copies the source's items into each twin (thunk-lighter than the reference) reads 1.270 / 1.266 on
-          # Nix / Lix against 1.072 / 1.073. Not read on Determinate (its block allocator; 0.918 reference).
-          at ladder 512 512; lb512=$bytes
-          at ladder 1024 1024; lb1024=$bytes
-          lbg=$(((lb1024 - lb512) / 512))
-          echo "forward-ladder-growth: $lbg bytes per level over d = 512..1024, $lbb over 32..64"
-          [ "$lbg" -gt 0 ] || die forward-ladder "could not measure: no bytes per level over d = 512..1024 ($lb512 / $lb1024)"
-          case "$(nix-instantiate --version)" in
-            *Determinate*) ;;
-            *)
-              [ $((lbg * 100)) -le $((lbb * 115)) ] \
-                || die forward-ladder "a twin merge level's bytes grow with the ladder's depth: $lbg over d = 512..1024 against $lbb over 32..64, more than 15%"
-              ;;
-          esac
+          # copies the source's items into each twin reds here.
+          at ladder 512 512; lb512=$bytes lx512=$totalBytes
+          at ladder 1024 1024; lb1024=$bytes lx1024=$totalBytes
+          lbg=$((lb1024 - lb512))
+          echo "forward-ladder-growth: $lbg B over d = 512..1024 against $lbd over 32..64 ($((lbg / 512)) / $((lbd / 32)) per level; totalBytes $lx512 / $lx1024)"
+          [ "$lbg" -gt 0 ] || die forward-ladder "could not measure: no bytes over d = 512..1024 ($lb512 / $lb1024)"
+          pinned forward-ladder "B over d = 512..1024" "$lbg" 50202405 27207461 50348832
+          [ $((lbg * 32 * 100)) -le $((lbd * 512 * 115)) ] \
+            || die forward-ladder "a twin merge level's bytes grow with the ladder's depth: $lbg B over d = 512..1024 against $lbd B over 32..64, more than 15% per level"
           at mergeDepth 1 1; mt1=$thunks
           at mergeDepth 16 16; mt16=$thunks
-          at mergeDepth 32 32; mt32=$thunks mb32=$bytes
-          at mergeDepth 64 64; mt64=$thunks mb64=$bytes
-          ma=$(((mt32 - mt16) / 16)) mc=$(((mt64 - mt32) / 32)) mbb=$(((mb64 - mb32) / 32))
-          echo "forward-merge-depth: $ma / $mc thunks per level over d = 16..32 / 32..64, $mbb bytes over 32..64 ($mt1 / $mt16 / $mt32 / $mt64 thunks)"
-          [ "$ma" -gt 0 ] && [ "$mbb" -gt 0 ] || die forward-merge-depth "could not measure: no cost per level ($mt16 / $mt32 thunks, $mb32 / $mb64 bytes)"
+          at mergeDepth 32 32; mt32=$thunks mb32=$bytes mx32=$totalBytes
+          at mergeDepth 64 64; mt64=$thunks mb64=$bytes mx64=$totalBytes
+          ma=$(((mt32 - mt16) / 16)) mc=$(((mt64 - mt32) / 32)) mbd=$((mb64 - mb32))
+          echo "forward-merge-depth: $ma / $mc thunks per level over d = 16..32 / 32..64, $mbd B over 32..64 ($((mbd / 32)) per level; $mt1 / $mt16 / $mt32 / $mt64 thunks; totalBytes $mx32 / $mx64)"
+          [ "$ma" -gt 0 ] && [ "$mbd" -gt 0 ] || die forward-merge-depth "could not measure: no cost per level ($mt16 / $mt32 thunks, $mb32 / $mb64 B)"
           [ "$ma" -le 5000 ] && [ "$mc" -le 5000 ] \
             || die forward-merge-depth "a distinct-cell merge level costs more thunks as the merges deepen than bounded: $ma / $mc over d = 16..32 / 32..64"
-          case "$(nix-instantiate --version)" in
-            *Lix*) mbmax=350000 ;;
-            *Determinate*) mbmax=260000 ;;
-            *) mbmax=340000 ;;
-          esac
-          [ "$mbb" -le "$mbmax" ] \
-            || die forward-merge-depth "a distinct-cell merge level costs more bytes as the merges deepen than bounded: $mbb over d = 32..64, bound $mbmax"
+          pinned forward-merge-depth "B over d = 32..64" "$mbd" 7392872 4078968 7416552
           # The same merge with every merge route carrying a path (`importsAt [ "sub" ]`), so the
           # target is neither tree-shaped nor flat-placed and its read takes the path-context walk. It is held to
-          # forward-merge-depth's own bounds. Read through `level (receivedFilled …)` it was quadratic: 12808 /
-          # 23536 thunks and 2618288 bytes per level over 16..32 / 32..64 on Nix.
+          # forward-merge-depth's thunk ceiling and, as a law, to no more bytes over 32..64 than forward-merge-depth
+          # reads in this run; its bytes have their own pin. Read through `level (receivedFilled …)` it was
+          # quadratic: 12808 / 23536 thunks and 2618288 bytes per level over 16..32 / 32..64 on Nix.
           at mergePath 1 1; pt1=$thunks
           at mergePath 16 16; pt16=$thunks
-          at mergePath 32 32; pt32=$thunks pb32=$bytes
-          at mergePath 64 64; pt64=$thunks pb64=$bytes
-          pa=$(((pt32 - pt16) / 16)) pc=$(((pt64 - pt32) / 32)) pbb=$(((pb64 - pb32) / 32))
-          echo "forward-merge-path: $pa / $pc thunks per level over d = 16..32 / 32..64, $pbb bytes over 32..64 ($pt1 / $pt16 / $pt32 / $pt64 thunks)"
-          [ "$pa" -gt 0 ] && [ "$pbb" -gt 0 ] || die forward-merge-path "could not measure: no cost per level ($pt16 / $pt32 thunks, $pb32 / $pb64 bytes)"
+          at mergePath 32 32; pt32=$thunks pb32=$bytes px32=$totalBytes
+          at mergePath 64 64; pt64=$thunks pb64=$bytes px64=$totalBytes
+          pa=$(((pt32 - pt16) / 16)) pc=$(((pt64 - pt32) / 32)) pbd=$((pb64 - pb32))
+          echo "forward-merge-path: $pa / $pc thunks per level over d = 16..32 / 32..64, $pbd B over 32..64 ($((pbd / 32)) per level; $pt1 / $pt16 / $pt32 / $pt64 thunks; totalBytes $px32 / $px64)"
+          [ "$pa" -gt 0 ] && [ "$pbd" -gt 0 ] || die forward-merge-path "could not measure: no cost per level ($pt16 / $pt32 thunks, $pb32 / $pb64 B)"
           [ "$pa" -le 5000 ] && [ "$pc" -le 5000 ] \
             || die forward-merge-path "a path-carrying merge level costs more thunks as the merges deepen than bounded: $pa / $pc over d = 16..32 / 32..64"
-          [ "$pbb" -le "$mbmax" ] \
-            || die forward-merge-path "a path-carrying merge level costs more bytes as the merges deepen than bounded: $pbb over d = 32..64, bound $mbmax"
+          pinned forward-merge-path "B over d = 32..64" "$pbd" 4979272 2644120 5015592
+          [ "$pbd" -le "$mbd" ] \
+            || die forward-merge-path "a path-carrying merge level costs more bytes than a distinct-cell one: $pbd against $mbd B over d = 32..64"
 
           # A relay read at depth ends in a value or a named refusal, never the evaluator's
           # `max-call-depth exceeded`. `forward` fills a target's carriage memos source first, in the order of
@@ -471,26 +607,20 @@
                 else
                   [ "$pd" = 1 ] || die "order-$shape-forced" "n=$k: requested ran $pd DFS walks, not one"
                   [ "$pr" -lt "$sr" ] || die "order-$shape-forced" "n=$k: requested ran an order query: $pr resolves against shortlex's $sr"
-                  at "order-$shape-lists" "$k" "$v"; lt=$thunks lb=$bytes
+                  at "order-$shape-lists" "$k" "$v"; lt=$thunks lb=$bytes lx=$totalBytes
                   at "order-$shape-dfs" "$k" "$v"; at_=$((thunks - lt)) ab=$((bytes - lb))
                   [ "$at_" -gt 0 ] \
                     || die "order-$shape-forced" "n=$k: could not measure: no positive DFS allowance ($at_ thunks, $ab bytes)"
                   [ "$pt" -le $((st + at_)) ] \
                     || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pt / $st + $at_ thunks"
-                  # The byte allowance is the difference of two processes' totals. Not read on Determinate:
-                  # its block allocator moves that difference by more than the allowance (on the hosted
-                  # runner the diamond's n = 1 read -7712 bytes, 451 thunks), as at forward-depth-growth and
-                  # forward-ladder-growth above. Thunks gate every evaluator.
-                  case "$(nix-instantiate --version)" in
-                    *Determinate*) ;;
-                    *)
-                      [ "$ab" -gt 0 ] \
-                        || die "order-$shape-forced" "n=$k: could not measure: no positive DFS byte allowance ($ab bytes)"
-                      [ "$pb" -le $((sb + ab)) ] \
-                        || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pb / $sb + $ab bytes"
-                      ;;
-                  esac
-                  echo "order-$shape-forced: n=$k requested $pt / $pb, shortlex $st / $sb, allowance $at_ / $ab (thunks / bytes)"
+                  # The byte allowance is the difference of two processes' B, read on every evaluator. The
+                  # dfs arm does a superset of the lists arm's work, so its B is larger by construction;
+                  # gc.totalBytes read it 7712 B smaller on Determinate (the diamond at n = 1, 451 thunks).
+                  [ "$ab" -gt 0 ] \
+                    || die "order-$shape-forced" "n=$k: could not measure: no positive DFS byte allowance ($ab bytes)"
+                  [ "$pb" -le $((sb + ab)) ] \
+                    || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pb / $sb + $ab bytes"
+                  echo "order-$shape-forced: n=$k requested $pt / $pb, shortlex $st / $sb, allowance $at_ / $ab (thunks / bytes; lists / dfs totalBytes $lx / $totalBytes)"
                 fi
               done
             done
@@ -511,8 +641,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "143" ] || die runner "expected 143 evaluations, ran $ran"
-          echo "tests-process: 36 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
+          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

@@ -112,6 +112,26 @@ let
       hosts.h.aspects = [ "good" ];
     };
   cells0 = {
+    # THE BYTE INSTRUMENT'S OWN FIXTURES (den-hoag-trbso §3a.2), library-free so the instrument's
+    # properties do not move with the library. `instrumentPlant`: n forced list elements, each one
+    # Value cell and one list slot. `instrumentSymbols`: n attributes, each interning one fresh
+    # name, the letter s then the element's index; no identifier in this file may be that name, or
+    # the cell's process has interned it before the fixture runs. Each value is n.
+    instrumentPlant =
+      let
+        k = builtins.fromJSON n;
+      in
+      builtins.deepSeq (builtins.genList (i: i) k) k;
+    instrumentSymbols =
+      let
+        k = builtins.fromJSON n;
+      in
+      builtins.deepSeq (builtins.listToAttrs (
+        builtins.genList (i: {
+          name = "s" + toString i;
+          value = i;
+        }) k
+      )) k;
     project-with-dead =
       builtins.length
         (genDelivery.project { selectNodes = v: v.hosts; } lintCnf lintValues).nodes.h.classes.src;
