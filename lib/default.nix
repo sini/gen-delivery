@@ -977,7 +977,7 @@ let
                     j: k:
                     if k == j then
                       null
-                    else if delivered (at k) && sameCopy (at k).i (at j).i then
+                    else if delivered (at k) && sameItem (at k).i (at j).i then
                       (at k).place
                     else
                       find j (k + 1);
@@ -1086,7 +1086,9 @@ let
           w.anchor
           w.pos
         ];
-      sameCopy =
+      # Two items of one receiver's table are the same copy: one id, and where a static class holds
+      # them, gen-aspects' `sameCopy` over their sightings.
+      sameItem =
         a: b: a.id == b.id && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
       sightingOf =
         item:
