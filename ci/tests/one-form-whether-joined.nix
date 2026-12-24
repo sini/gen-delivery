@@ -272,6 +272,37 @@ let
   };
   eightAnswers = map (h: (readAt eightHosts h eightAspects).ns) eight;
 
+  # AN UNRELATED INCLUDE WRITTEN FIRST: igloo alone writes `k` unrelated values, then two guards
+  # holding `w 1` and `w 1.0`. The guards' include positions are `k` and `k + 1`; compared as text,
+  # `10` sorts before `9`, so the copy read first would depend on how many unrelated includes
+  # precede them. Compared as numbers, the first written copy wins for every `k`.
+  tenthCounts = [
+    0
+    7
+    9
+    10
+    99
+  ];
+  tenthAspects = k: {
+    igloo = {
+      nixos.marks = [ "igloo" ];
+      includes = builtins.genList (i: { nixos.marks = [ "u${toString i}" ]; }) k ++ [
+        (guard isIgloo {
+          nixos.marks = [ "g1" ];
+          includes = [ (w 1) ];
+        })
+        (guard isIgloo {
+          nixos.marks = [ "g2" ];
+          includes = [ (w 1.0) ];
+        })
+      ];
+    };
+  };
+  tenthAt = k: alone (tenthAspects k);
+  # the order every `k` owes: the guards' marks and the one `w`, after the k unrelated values
+  tenthOrder = k: builtins.filter (m: builtins.match "u[0-9]+" m == null) (tenthAt k).marks;
+  tenthUnrelated = k: builtins.filter (m: builtins.match "u[0-9]+" m != null) (tenthAt k).marks;
+
   orderBase = read (order v [ ]);
   orderJoined = read (order v [ v ]);
   nestedBase = read (order vn [ ]);
@@ -422,6 +453,27 @@ in
 
   # Eight equal hosts get ONE answer: guard copies are read in the order of the guard's aspect id
   # (`gf` before `gi`, so the float), never of the host's instance ids.
+  # THE FIRST-WRITTEN COPY WINS, however many unrelated includes precede it. Main read guard copies
+  # in no written order, so a host can now receive the other of two copies Nix calls equal: only
+  # the spelling of a number or a string's store dependency can differ.
+  flake.tests.one-form-whether-joined.test-tenth-form-the-first-written-copy-wins = {
+    expr = map (k: (tenthAt k).ns) tenthCounts;
+    expected = map (_: [ "int:1" ]) tenthCounts;
+  };
+
+  # ...and the number and order of modules do not move: the same guard marks and one `w`, in the
+  # same order, for every count, with the unrelated values all delivered.
+  flake.tests.one-form-whether-joined.test-tenth-order-unrelated-includes-move-nothing = {
+    expr = {
+      order = map tenthOrder tenthCounts;
+      unrelated = map (k: builtins.length (tenthUnrelated k)) tenthCounts;
+    };
+    expected = {
+      order = map (_: tenthOrder 0) tenthCounts;
+      unrelated = tenthCounts;
+    };
+  };
+
   flake.tests.one-form-whether-joined.test-eight-equal-hosts-one-answer = {
     expr = {
       distinct = builtins.length (prelude.unique eightAnswers);

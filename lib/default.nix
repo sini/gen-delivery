@@ -898,6 +898,14 @@ let
                 (instances.instantiates.${v} or [ ])
                 v
               ];
+            # By declaration, its include positions compared as numbers: as text `10` sorts before `9`, so
+            # an unrelated include written earlier would change which copy is read first.
+            before =
+              a: b:
+              let
+                c = builtins.compareVersions (whereOf a) (whereOf b);
+              in
+              if c == 0 then whereOf a < whereOf b else c < 0;
           in
           builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
             # A value written both in a static declaration and in an applied body is read at the first.
@@ -908,7 +916,7 @@ let
                 map entry ([ (instItem v) ] ++ contentTree (instItem v // { inherit S; }))
               else
                 [ ]
-            ) (builtins.sort (a: b: builtins.lessThan (whereOf a) (whereOf b)) by.wrong)
+            ) (builtins.sort before by.wrong)
           )
         );
       rootK = builtins.toJSON [ ];
