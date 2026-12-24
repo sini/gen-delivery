@@ -183,17 +183,28 @@
           # (+74985 -> +151165 thunks, the reviewed Part A reading 2085924 / 5154806). No plane holds Part A,
           # and a same-library twin carries the pairwise class comparison, which is quadratic before Part C
           # (den-hoag-d7ygw): unnamed, the difference grows 5.9 times; one copy per host, 2.7. So the bound is
-          # on the total, set exactly where the addition would reach 2.2 times on this fixture:
-          # (5154806 + 2.2 * 74985) * 1000 / 2160909 = 2461. Thunk counts are deterministic and equal on all
-          # three evaluators (v4: 2455); Part C v3 reads 2743.
+          # on what the total grows by from 10 to 20 hosts, set exactly where the addition would reach 2.2 times
+          # on this fixture: 5154806 + 2.2 * 74985 - 2160909 = 3158864. The growth, not the ratio of the two
+          # totals: the total grows faster than the hosts do, so a saving that is flat, or the same per host,
+          # lowers both totals and still raises the ratio, and a ratio refuses a library that got cheaper.
+          # Thunk counts are deterministic, and equal on Nix and Determinate; Lix counts about 3.7% more here
+          # (2238921 -> 5501103), so it has its own bound. Part A was never measured on Lix, so that bound is not
+          # derived from an addition over it: it is the same limit taken as a ratio, 2461 / 1000, on Lix's own
+          # 10-host total, less that total: 2238921 * 2461 / 1000 - 2238921 = 3271063. The margins (13802, and
+          # 8881 on Lix) are to be tightened to the measured growth once gen-aspects' saving on the include-list
+          # types (linear in hosts here) is in the lock.
           at nestedCopies 10 260; z1=$thunks
           at nestedCopies 20 520; z2=$thunks
           [ "$z1" -gt 0 ] || die nested-copies "could not measure: no thunks at n = 10"
-          zg=$((z2 * 1000 / z1))
-          echo "nested-copies: the fleet's read grows $zg / 1000 times from 10 to 20 hosts ($z1 / $z2 thunks)"
-          zcap=2461
+          zg=$((z2 - z1))
+          echo "nested-copies: the fleet's read grows by $zg thunks from 10 to 20 hosts ($z1 / $z2 thunks)"
+          [ "$zg" -gt 0 ] || die nested-copies "could not measure: the read does not grow from 10 to 20 hosts ($z1 / $z2 thunks)"
+          case "$(nix-instantiate --version)" in
+            *Lix*) zcap=3271063 ;;
+            *) zcap=3158864 ;;
+          esac
           [ "$zg" -le "$zcap" ] \
-            || die nested-copies "the fleet's read grows more than $zcap / 1000 times from 10 to 20 hosts: $zg / 1000 ($z1 / $z2 thunks)"
+            || die nested-copies "the fleet's read grows by more than $zcap thunks from 10 to 20 hosts: $zg ($z1 / $z2 thunks)"
           export NIX_COUNT_CALLS=1
           at callsOneGuard 1000 1002
           unset NIX_COUNT_CALLS
