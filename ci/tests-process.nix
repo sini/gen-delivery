@@ -169,6 +169,23 @@
           sr=$(((nr16 - nr1) - (kr16 - kr1)))
           echo "three-member-slope-reached-named: $sr thunks above the membership floor over 15 hosts (recorded, unbounded)"
           [ "$sr" -gt 0 ] || die three-member-slope-reached-named "could not measure: no cost above the floor ($nr1 / $nr16, $kr1 / $kr16)"
+          # Part C's price for a host that reaches a named value is 18 thunks over the unnamed 42 (60 per host,
+          # measured on all three evaluators); bounded at 62 per host.
+          [ "$sr" -le $((15 * 62)) ] \
+            || die three-member-slope-reached-named "a host that reaches a named value costs more than 62 thunks per host above the floor: $sr over 15 hosts"
+          # n copies of one named value in one guard are ordered without a version comparison: the guard
+          # instances are sorted once, each key built once (den-hoag-3i3et Part C). The reviewed Part A
+          # sorted every applied item by `compareVersions`, 7937 calls at n = 1000. Read from the
+          # evaluator's primop counts (NIX_COUNT_CALLS); `sort` firing is the control that they were written.
+          export NIX_COUNT_CALLS=1
+          at callsOneGuard 1000 1002
+          unset NIX_COUNT_CALLS
+          sorts=$(grep -o '"sort": *[0-9][0-9]*' "$TMPDIR/stats" | grep -o '[0-9][0-9]*$' || true)
+          [ -n "$sorts" ] && [ "$sorts" -gt 0 ] \
+            || die calls-one-guard "could not measure: no primop counts in the statistics (no sort call read)"
+          cv=$(grep -o '"compareVersions": *[0-9][0-9]*' "$TMPDIR/stats" | grep -o '[0-9][0-9]*$' || true)
+          echo "calls-one-guard: ''${cv:-0} compareVersions calls at n = 1000 copies in one guard ($sorts sort calls, $thunks thunks)"
+          [ "''${cv:-0}" = 0 ] || die calls-one-guard "n copies in one guard ran compareVersions $cv times at n = 1000"
 
           # The whole fleet's read costs at most 511 thunks per host above its floor on
           # every segment of four sizes, so the bound holds flat in n (measured on all three evaluators).
@@ -466,8 +483,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "140" ] || die runner "expected 140 evaluations, ran $ran"
-          echo "tests-process: 34 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "141" ] || die runner "expected 141 evaluations, ran $ran"
+          echo "tests-process: 35 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

@@ -129,6 +129,54 @@ let
     members3Unrelated = hostsIn (atNamed 3 "unrelated").members;
     one3Reached = (atNamed 3 "reached").one;
     members3Reached = hostsIn (atNamed 3 "reached").members;
+    # n named values of one factory in ONE guard of one host (den-hoag-3i3et Part C): the guard's
+    # instance holds n copies of `n`, each its own class. Its value is the count of delivered modules.
+    callsOneGuard =
+      let
+        cnf.keySemantics.T.category = "class";
+        values =
+          (genMerge.evalModuleTree { } [
+            ((aspects.mkAspectSchema cnf).mkAspectModule { })
+            {
+              options.hosts = genMerge.mkOption {
+                type = genMerge.types.attrsOf genMerge.types.raw;
+                default = { };
+              };
+            }
+            {
+              aspects.igloo = {
+                T.marks = [ "igloo" ];
+                includes = [
+                  (aspects.guard (aspects.pred.has "host") {
+                    T.marks = [ "g" ];
+                    includes = builtins.genList (i: {
+                      name = "n";
+                      T.num = [ i ];
+                    }) (builtins.fromJSON n);
+                  })
+                ];
+              };
+              hosts.igloo.aspects = [ "igloo" ];
+            }
+          ]).config;
+        src = "entity:${builtins.hashString "sha256" "igloo"}";
+        p = genDelivery.project {
+          selectNodes = _: values.hosts;
+          instances =
+            aspects.instancesFor cnf values.aspects
+              {
+                suppliers.${src}.host.name = "igloo";
+                containment = { };
+              }
+              {
+                igloo = {
+                  members = [ "igloo" ];
+                  sources.host = src;
+                };
+              };
+        } cnf values;
+      in
+      builtins.deepSeq p.nodes.igloo.elementIds.T (builtins.length p.nodes.igloo.classes.T);
     # Every host's artifact read; its value is the host count.
     every = hostsIn (at 1).every;
     # `forward`'s bucket width, n routes from n producers into ONE target, its
