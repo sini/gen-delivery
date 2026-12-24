@@ -191,6 +191,11 @@ each node's order walks, `occurrenceGraph.<node>`:
 {
   roots = [ itemKey ];
   items.<itemKey> = { successors = [ itemKey ]; eid = elementIds entry; oid = contributingOccurrenceId; entry = content; };
+  undecided = {
+    roots = { aspects = [ aspectId ]; successors = [ itemKey ]; };
+    items.<itemKey> = { aspects = [ aspectId ]; successors = [ itemKey ]; opaque = bool; };
+    behind.<aspectId> = { aspects = [ aspectId ]; opaque = bool; };
+  };
 }
 ```
 
@@ -206,6 +211,25 @@ compared across nodes or evaluations, and no module `key`: two nodes' keys can b
 keep the list, or index by the item key inside one reading of the record, and wrap a delivered row
 without a key (gen-bind `wrapIdentity { isAnon = true; }`). The record is lazy: reading
 roots and successors forces no entry and no other node.
+
+**An aspect missing from `items` is not always absent.** A reached guard that the relation neither
+lists nor declined is undecided: the order refuses it by name, and so do the `roots` or the
+`successors` that would hold it, but `items` only lacks it. `undecided` names what `items` cannot
+show. `items.<itemKey>` is there for each item that includes such a guard, or an include the order
+refuses because it names no aspect of this tree (a guard left in a fired guard's body, a reference into
+another tree), which its `opaque` says. `roots` stands for the
+members: `aspects` are the undecided guards, `successors` the keys the decided includes lead to, so a
+walk that takes these in place of the record's own reaches every item and meets no undecided door.
+`behind` holds each undecided guard and all that stands behind one, with what each includes, inline
+content followed through its own includes; `opaque` says that it also holds an include that only a run,
+or another tree, could name. Asked whether a node has an aspect, a reader answers yes if an item stands
+for it, refuses if it is in `behind` or anything there, or any item's row, is `opaque`, and answers no
+otherwise. An item that is an instance stands for the aspect gen-aspects' `instantiates` gives for its
+`eid`, and a guard written inline has an id in `behind` that `project.aspects` does not hold. Excludes
+are the reader's: it drops an excluded aspect from both walks, `successors` and `behind`, and what only
+that aspect led to goes with it. Two limits, both refusals: a guard in `behind` is followed though its
+own condition may be false, and where a node drops a repeated named copy whose parts it must compare,
+one undecided reach still refuses its whole `items`.
 
 `order` selects the element order over that one relation: `"shortlex"` (the default) by declared
 position, `"preorder"` by first occurrence, depth first, visiting a node before its includes and

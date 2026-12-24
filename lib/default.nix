@@ -1550,12 +1550,101 @@ let
               throw (projectionParityRefusal nodeName (if item.id != null then item.id else k) false);
         in
         {
-          inherit table dropped;
+          inherit table dropped keyIn;
           startKeys = map keyIn (
             builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (inst.aspects or [ ])
           );
           succOf = builtins.mapAttrs (_: item: map keyIn (succ nodeName item)) table;
         };
+      # ── WHAT THE ITEM TABLE CANNOT SHOW: THE REACHES NOTHING DECIDED ──
+      # The order refuses such a reach by name (`succ`); the table only lacks it, and a reader of it would
+      # take "not decided" for "not there". `undecidedAt` holds where the relation lists no instance and did
+      # not decline: the undecided door, the no-instance door, and a placed guard whose binding is open,
+      # which the relation never walked. A malformed edge list reads as undecided.
+      undecidedAt =
+        nodeName: inst: id:
+        let
+          edges = if inst == null then instances.reaches.${nodeName} or null else nestedOf nodeName inst;
+          declined =
+            if inst == null then
+              instances.declined.reaches.${nodeName} or [ ]
+            else
+              instances.declined.nestedAt.${nodeName}.${inst} or [ ];
+        in
+        aspects.isGuardLeaf facts.nodeData.${id}
+        && listed { at = edges.${id} or null; } == [ ]
+        && !(edges != null && builtins.isList declined && builtins.elem id declined);
+      # A node's undecided reaches over the published items: at its members (`roots`), and at each item
+      # that holds one, the aspects it may lead to and the keys it does lead to. An item has a row too where
+      # it holds a site the order refuses because no aspect of this tree can be named there (`blind`), and
+      # the row says so (`opaque`). Either site is handed to `succ` as one that leads nowhere, so every
+      # other keeps its position and its doors.
+      undecidedOf =
+        nodeName: rel: table:
+        let
+          openAt = item: s: s.kind == "local" && undecidedAt nodeName item.inst s.target;
+          blind = s: s.kind != "local" && s.kind != "content";
+          held = item: s: blind s || openAt item s;
+          nowhere = {
+            kind = "local";
+            target = "";
+          };
+          members = map (memberId nodeName) (nodes.${nodeName}.aspects or [ ]);
+          isOpen = undecidedAt nodeName null;
+          roots = {
+            aspects = builtins.filter isOpen members;
+            successors = map rel.keyIn (
+              builtins.concatMap (id: if isOpen id then [ ] else reach nodeName null id) members
+            );
+          };
+          items = builtins.mapAttrs (_: item: {
+            aspects = map (s: s.target) (builtins.filter (openAt item) (itemSites item));
+            opaque = builtins.any blind (itemSites item);
+            successors = map rel.keyIn (
+              succ nodeName (
+                item
+                // {
+                  parts = (item.parts or { }) // {
+                    "" = [ ];
+                  };
+                  sites = map (s: if held item s then nowhere else s) (itemSites item);
+                }
+              )
+            );
+          }) (prelude.filterAttrs (_: item: builtins.any (held item) (itemSites item)) table);
+        in
+        {
+          inherit roots items;
+          behind = builtins.listToAttrs (
+            map
+              (x: {
+                name = x.key;
+                value = behindOf.${x.key};
+              })
+              (
+                builtins.genericClosure {
+                  startSet = map (key: { inherit key; }) (
+                    roots.aspects ++ builtins.concatMap (i: i.aspects) (builtins.attrValues items)
+                  );
+                  operator = x: map (key: { inherit key; }) behindOf.${x.key}.aspects;
+                }
+              )
+          );
+        };
+      # What a declaration includes, a guard's as if it fired: inline content opened (`localTargets`), and
+      # whether an include in it is one that only a run, or another tree, could name.
+      behindOf = builtins.mapAttrs (
+        id: _:
+        let
+          sites = facts.includeSitesOf.${id};
+          opaqueIn = builtins.any (s: if s.kind == "content" then opaqueIn s.sites else s.kind != "local");
+        in
+        {
+          aspects =
+            if inClass.${id} && !(aspects.isGuardLeaf facts.nodeData.${id}) then [ ] else localTargets sites;
+          opaque = opaqueIn sites;
+        }
+      ) facts.nodeData;
       # The requested order (`order = "preorder"`): first-occurrence depth-first order over the same
       # relation, one visited set across the roots, visit before descent (gen-graph `expandPreorder`).
       preordered =
@@ -1846,13 +1935,14 @@ let
       # so an anonymous declaration's or an applied body's `<iid>/includes/<i>` is never one. Held at
       # the projection's top level, so a node entry allocates nothing for it.
       occurrenceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.occurrenceIds) nodes;
-      # `{ <node> = { roots = [ itemKey ]; items.<itemKey> = { successors; eid; oid; entry; }; }; }`:
+      # `{ <node> = { roots = [ itemKey ]; items.<itemKey> = { successors; eid; oid; entry; }; undecided; }; }`:
       # the node's delivery relation, the graph both orders walk. Its domain is the node's O table:
       # every reachable item, contentless and target-less positions and applied-body content
       # included, the synthetic order root excluded. Roots are the member reaches in authored order,
       # each in the relation's instance order; successors are `succ`'s, in authored include
       # position, repetitions kept. An item key is opaque: a traversal key, never an id. Lazy per
-      # node, item and field: reading roots or successors forces no entry.
+      # node, item and field: reading roots or successors forces no entry. `undecided` names what the items
+      # cannot show (`undecidedOf`), beside them and never in them; no read of the others forces it.
       occurrenceGraph = builtins.mapAttrs (
         nodeName: _:
         let
@@ -1874,6 +1964,7 @@ let
             oid = item.host or item.id;
             entry = contentOf item;
           }) table;
+          undecided = undecidedOf nodeName rel table;
         }
       ) nodes;
     };
