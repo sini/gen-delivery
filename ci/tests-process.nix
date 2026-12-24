@@ -178,17 +178,22 @@
           # instances are sorted once, each key built once (den-hoag-3i3et Part C). The reviewed Part A
           # sorted every applied item by `compareVersions`, 7937 calls at n = 1000. Read from the
           # evaluator's primop counts (NIX_COUNT_CALLS); `sort` firing is the control that they were written.
-          # n hosts, each with its own nested named copies and a guard: the whole fleet's read grows at most
-          # 2.6 times from 10 to 20 hosts. The pairwise class comparison is quadratic before Part C too
-          # (den-hoag-d7ygw: the reviewed Part A reads 2.471), so the bound is on the total, set to refuse
-          # a per-comparison wrapper: Part C v3 read 2.743 here, v4 2.455 (Nix 2.35.6, one run each).
+          # n hosts, each with its own nested named copies and a guard (the spec's size3). The ruling bounds Part
+          # C's ADDITION over Part A at 2.2 times per doubling; measured from 10 to 20 hosts it is 2.016 times
+          # (+74985 -> +151165 thunks, the reviewed Part A reading 2085924 / 5154806). No plane holds Part A,
+          # and a same-library twin carries the pairwise class comparison, which is quadratic before Part C
+          # (den-hoag-d7ygw): unnamed, the difference grows 5.9 times; one copy per host, 2.7. So the bound is
+          # on the total, set exactly where the addition would reach 2.2 times on this fixture:
+          # (5154806 + 2.2 * 74985) * 1000 / 2160909 = 2461. Thunk counts are deterministic and equal on all
+          # three evaluators (v4: 2455); Part C v3 reads 2743.
           at nestedCopies 10 260; z1=$thunks
           at nestedCopies 20 520; z2=$thunks
           [ "$z1" -gt 0 ] || die nested-copies "could not measure: no thunks at n = 10"
           zg=$((z2 * 1000 / z1))
           echo "nested-copies: the fleet's read grows $zg / 1000 times from 10 to 20 hosts ($z1 / $z2 thunks)"
-          [ "$zg" -le 2600 ] \
-            || die nested-copies "the fleet's read grows more than 2.6 times from 10 to 20 hosts: $zg / 1000 ($z1 / $z2 thunks)"
+          zcap=2461
+          [ "$zg" -le "$zcap" ] \
+            || die nested-copies "the fleet's read grows more than $zcap / 1000 times from 10 to 20 hosts: $zg / 1000 ($z1 / $z2 thunks)"
           export NIX_COUNT_CALLS=1
           at callsOneGuard 1000 1002
           unset NIX_COUNT_CALLS
