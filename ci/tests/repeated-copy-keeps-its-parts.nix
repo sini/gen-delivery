@@ -135,6 +135,10 @@ let
       ids = builtins.length p.nodes.h.elementIds.T;
       # the lines as delivered, unsorted
       lines = builtins.concatMap marksIn p.nodes.h.classes.T;
+      # how many items each delivered `tape` leads to
+      tapeLeadsTo = map (i: builtins.length i.successors) (
+        builtins.filter (i: builtins.elem "tape" (marksIn (i.entry.T or { }))) items
+      );
       # how many plain ids stand on more than one item of the record
       repeated = builtins.length (
         builtins.filter (is: builtins.length is > 1) (
@@ -150,7 +154,12 @@ let
     ids = builtins.length marks;
     repeated = 0;
   };
-  unordered = r: removeAttrs r [ "lines" ];
+  unordered =
+    r:
+    removeAttrs r [
+      "lines"
+      "tapeLeadsTo"
+    ];
   orders = g: {
     shortlex = (delivered "shortlex" g).lines;
     preorder = (delivered "preorder" g).lines;
@@ -319,5 +328,34 @@ in
       ]
       ++ users;
     }) names;
+  };
+
+  # A lost ROUTE is no lost part. Each instance includes the copy and the part itself, so every user's
+  # part arrives without the copy, and the kept copy leads to its own user's part alone. RED where it
+  # leads to the parts of its repeats without asking whether they arrive another way: it leads to three.
+  flake.tests.repeated-copy-keeps-its-parts.test-a-part-that-arrives-another-way-adds-no-route = {
+    expr =
+      let
+        r = at (
+          guard (has "user") {
+            includes = [
+              (tape [ "part" ])
+              "part"
+            ];
+          }
+        );
+      in
+      {
+        inherit (r) node tapeLeadsTo;
+      };
+    expected = {
+      node = [
+        "ann"
+        "bob"
+        "eve"
+        "tape"
+      ];
+      tapeLeadsTo = [ 1 ];
+    };
   };
 }

@@ -166,6 +166,82 @@ let
           null;
       expectedError.msg = exactly msg;
     };
+  # A host `h` with the user `ann`, who has an `env`, under the OPEN world. Two guards hold an equal copy
+  # of `nv`, whose part `e` needs `env`: the guard named `able` runs where a user has one, so its
+  # instance decides `e`; the one named `unable` runs for a user alone, so its instance cannot. The cell
+  # expects the undecided door inside the instance of `unable`, whatever the two are called.
+  undecidedRepeat =
+    { able, unable }:
+    let
+      inherit (aspects) guard pred;
+      cnf.keySemantics.nixos.category = "class";
+      src = n: "entity:${builtins.hashString "sha256" n}";
+      copy = {
+        name = "nv";
+        nixos.marks = [ "nv" ];
+        includes = [ "e" ];
+      };
+      hosts.h.aspects = [ "g" ];
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            aspects = {
+              g.includes = [
+                able
+                unable
+              ];
+              e = guard (pred.has "env") { nixos.marks = [ "e" ]; };
+              ${able} = guard (pred.all [
+                (pred.has "user")
+                (pred.has "env")
+              ]) { includes = [ copy ]; };
+              ${unable} = guard (pred.has "user") { includes = [ copy ]; };
+            };
+          }
+        ]).config;
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers = {
+              ${src "h"}.host = "h";
+              ${src "ann"}.user = "ann";
+              ${src "env"}.env = "prod";
+            };
+            containment = {
+              h = {
+                parent = null;
+                key = "host";
+                identity = src "h";
+                marked = false;
+                bindings = { };
+              };
+              ann = {
+                parent = "h";
+                key = "user";
+                identity = src "ann";
+                marked = false;
+                bindings.env = src "env";
+              };
+            };
+          }
+          {
+            h = {
+              sources.host = src "h";
+              members = hosts.h.aspects;
+            };
+          };
+    in
+    {
+      expr =
+        builtins.deepSeq
+          (genDelivery.project {
+            selectNodes = _: hosts;
+            inherit instances;
+          } cnf values).nodes.h.classes.nixos
+          null;
+      expectedError.msg = exactly (undecided "h" "e" (builtins.head instances.reaches.h.${unable}));
+    };
   # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
   # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
   # puts one more plain hop between them.
@@ -1217,6 +1293,20 @@ in
         ];
       }
     ] "box" "BODY-FORCED";
+
+    # ── A REPEATED NAMED COPY whose part ONE instance cannot decide ──
+    # Refused under both namings of the two guards. RED where the answer follows which copy is kept, and so
+    # an instance id: one of the two namings is then served without a word.
+    test-a-repeated-copy-with-an-undecided-part-refuses-by-name = undecidedRepeat {
+      able = "aa";
+      unable = "zz";
+    };
+    test-a-repeated-copy-with-an-undecided-part-refuses-by-name-with-the-guards-renamed =
+      undecidedRepeat
+        {
+          able = "zz";
+          unable = "aa";
+        };
 
     # ── A PLACED GUARD UNDER A BOUND OCCURRENCE keeps the sealed refusal (den-hoag-42j86 subset) ──
     # Reached only from inside `memPlaced`'s instance (bound to `u1`) through the plain `Pplaced`, at one
