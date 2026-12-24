@@ -167,16 +167,28 @@
           at members3Reached 1 1; kr1=$thunks
           at members3Reached 16 16; kr16=$thunks
           sr=$(((nr16 - nr1) - (kr16 - kr1)))
-          echo "three-member-slope-reached-named: $sr thunks above the membership floor over 15 hosts (recorded, unbounded)"
+          echo "three-member-slope-reached-named: $sr thunks above the membership floor over 15 hosts"
           [ "$sr" -gt 0 ] || die three-member-slope-reached-named "could not measure: no cost above the floor ($nr1 / $nr16, $kr1 / $kr16)"
           # Part C's price for a host that reaches a named value is 18 thunks over the unnamed 42 (60 per host,
           # measured on all three evaluators); bounded at 62 per host.
-          [ "$sr" -le $((15 * 62)) ] \
-            || die three-member-slope-reached-named "a host that reaches a named value costs more than 62 thunks per host above the floor: $sr over 15 hosts"
+          rcap=62
+          [ "$sr" -le $((15 * rcap)) ] \
+            || die three-member-slope-reached-named "a host that reaches a named value costs more than $rcap thunks per host above the floor: $sr over 15 hosts"
           # n copies of one named value in one guard are ordered without a version comparison: the guard
           # instances are sorted once, each key built once (den-hoag-3i3et Part C). The reviewed Part A
           # sorted every applied item by `compareVersions`, 7937 calls at n = 1000. Read from the
           # evaluator's primop counts (NIX_COUNT_CALLS); `sort` firing is the control that they were written.
+          # n hosts, each with its own nested named copies and a guard: the whole fleet's read grows at most
+          # 2.6 times from 10 to 20 hosts. The pairwise class comparison is quadratic before Part C too
+          # (den-hoag-d7ygw: the reviewed Part A reads 2.471), so the bound is on the total, set to refuse
+          # a per-comparison wrapper: Part C v3 read 2.743 here, v4 2.455 (Nix 2.35.6, one run each).
+          at nestedCopies 10 260; z1=$thunks
+          at nestedCopies 20 520; z2=$thunks
+          [ "$z1" -gt 0 ] || die nested-copies "could not measure: no thunks at n = 10"
+          zg=$((z2 * 1000 / z1))
+          echo "nested-copies: the fleet's read grows $zg / 1000 times from 10 to 20 hosts ($z1 / $z2 thunks)"
+          [ "$zg" -le 2600 ] \
+            || die nested-copies "the fleet's read grows more than 2.6 times from 10 to 20 hosts: $zg / 1000 ($z1 / $z2 thunks)"
           export NIX_COUNT_CALLS=1
           at callsOneGuard 1000 1002
           unset NIX_COUNT_CALLS
@@ -483,8 +495,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "141" ] || die runner "expected 141 evaluations, ran $ran"
-          echo "tests-process: 35 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "143" ] || die runner "expected 143 evaluations, ran $ran"
+          echo "tests-process: 36 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

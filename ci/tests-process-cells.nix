@@ -129,6 +129,83 @@ let
     members3Unrelated = hostsIn (atNamed 3 "unrelated").members;
     one3Reached = (atNamed 3 "reached").one;
     members3Reached = hostsIn (atNamed 3 "reached").members;
+    # n hosts, each writing its own copy of one value that holds 5 named values of 5 named values each,
+    # twice, plus a guard of its own (den-hoag-3i3et Part C, the reviewer's size3). Its value is the sum
+    # of every host's delivered module count, each host's element ids forced.
+    nestedCopies =
+      let
+        cnf.keySemantics.T.category = "class";
+        hs = builtins.genList (i: "h${toString i}") (builtins.fromJSON n);
+        leaf = i: {
+          name = "leaf";
+          T.num = [ i ];
+        };
+        mid = i: {
+          name = "mid";
+          includes = builtins.genList (j: leaf (i * 5 + j)) 5;
+        };
+        top = _: {
+          name = "top";
+          includes = builtins.genList mid 5;
+        };
+        values =
+          (genMerge.evalModuleTree { } [
+            ((aspects.mkAspectSchema cnf).mkAspectModule { })
+            {
+              options.hosts = genMerge.mkOption {
+                type = genMerge.types.attrsOf genMerge.types.raw;
+                default = { };
+              };
+            }
+            {
+              aspects = builtins.listToAttrs (
+                map (h: {
+                  name = h;
+                  value.includes = [
+                    (top 1)
+                    (top 2)
+                    (aspects.guard (aspects.pred.has "host") { T.marks = [ "g" ]; })
+                  ];
+                }) hs
+              );
+              hosts = builtins.listToAttrs (
+                map (h: {
+                  name = h;
+                  value.aspects = [ h ];
+                }) hs
+              );
+            }
+          ]).config;
+        src = h: "entity:${builtins.hashString "sha256" h}";
+        p = genDelivery.project {
+          selectNodes = _: values.hosts;
+          instances =
+            aspects.instancesFor cnf values.aspects
+              {
+                suppliers = builtins.listToAttrs (
+                  map (h: {
+                    name = src h;
+                    value.host.name = h;
+                  }) hs
+                );
+                containment = { };
+              }
+              (
+                builtins.listToAttrs (
+                  map (h: {
+                    name = h;
+                    value = {
+                      members = [ h ];
+                      sources.host = src h;
+                    };
+                  }) hs
+                )
+              );
+        } cnf values;
+      in
+      builtins.foldl' (
+        a: h: a + builtins.deepSeq p.nodes.${h}.elementIds.T (builtins.length p.nodes.${h}.classes.T)
+      ) 0 hs;
     # n named values of one factory in ONE guard of one host (den-hoag-3i3et Part C): the guard's
     # instance holds n copies of `n`, each its own class. Its value is the count of delivered modules.
     callsOneGuard =
