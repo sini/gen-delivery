@@ -299,6 +299,61 @@ let
     };
   };
   tenthAt = k: alone (tenthAspects k);
+
+  # A MIXED reach: igloo writes one named value plainly and, spelled the other way, in its guard.
+  # Its table holds the static declaration and the instance vertex; the static copy is read first.
+  mixed = plain: guarded: {
+    igloo.includes = [
+      plain
+      (guard isIgloo { includes = [ guarded ]; })
+    ];
+  };
+
+  # A STATIC FLEET on the shared path: three hosts, each a member of `a`, `b` and `c`, `c` including
+  # `a`; `a` and `b` write one named value plainly, `b` also unnamed content. No guard anywhere, so
+  # every reach is a static one, built by the static table.
+  staticHosts = builtins.listToAttrs (
+    map
+      (h: {
+        name = h;
+        value.aspects = [
+          "a"
+          "b"
+          "c"
+        ];
+      })
+      [
+        "s0"
+        "s1"
+        "s2"
+      ]
+  );
+  staticAspects = {
+    a = {
+      nixos.marks = [ "a" ];
+      includes = [ v ];
+    };
+    b = {
+      nixos.marks = [ "b" ];
+      includes = [
+        v
+        { nixos.marks = [ "b-inner" ]; }
+      ];
+    };
+    c = {
+      nixos.marks = [ "c" ];
+      includes = [ "a" ];
+    };
+  };
+  staticRead =
+    h:
+    let
+      r = readAt staticHosts h staticAspects;
+    in
+    {
+      inherit (r) marks genMergeMarks;
+      ids = builtins.length r.ids;
+    };
   # the order every `k` owes: the guards' marks and the one `w`, after the k unrelated values
   tenthOrder = k: builtins.filter (m: builtins.match "u[0-9]+" m == null) (tenthAt k).marks;
   tenthUnrelated = k: builtins.filter (m: builtins.match "u[0-9]+" m != null) (tenthAt k).marks;
@@ -472,6 +527,54 @@ in
       order = map (_: tenthOrder 0) tenthCounts;
       unrelated = tenthCounts;
     };
+  };
+
+  # A mixed table (a static declaration and an instance vertex holding one named value) reads the
+  # static copy first, in either spelling.
+  flake.tests.one-form-whether-joined.test-a-mixed-reach-reads-the-static-copy-first = {
+    expr = [
+      (alone (mixed (w 1.0) (w 1))).ns
+      (alone (mixed (w 1) (w 1.0))).ns
+    ];
+    expected = [
+      [ "float:1.0" ]
+      [ "int:1" ]
+    ];
+  };
+
+  # A static fleet answers as main does: the static table keeps the static entries in their order,
+  # each host receiving `v` once. The expected value is main's (gen-delivery 4fccde5), and the
+  # reviewed Part A's before the static table.
+  flake.tests.one-form-whether-joined.test-a-static-fleet-answers-as-main = {
+    expr = map staticRead [
+      "s0"
+      "s1"
+      "s2"
+    ];
+    expected =
+      map
+        (_: {
+          marks = [
+            "b-inner"
+            "v"
+            "c"
+            "b"
+            "a"
+          ];
+          genMergeMarks = [
+            "b-inner"
+            "v"
+            "c"
+            "b"
+            "a"
+          ];
+          ids = 5;
+        })
+        [
+          "s0"
+          "s1"
+          "s2"
+        ];
   };
 
   flake.tests.one-form-whether-joined.test-eight-equal-hosts-one-answer = {

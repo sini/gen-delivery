@@ -887,14 +887,16 @@ let
               [ (nodeItem v) ] ++ staticTree.${v}
           )
       ) facts.nodeData;
-      # A static reach's table: every member of S is a facts vertex (`setOf` over `reachOf`), so it holds
-      # no instance to order after the static entries, and the split below is skipped. Built once per
-      # node whose reach is a union of members, so it costs nothing per item it does not deliver.
+      # A static reach's table. Its only callers are `staticFacts`, whose S is `setOf` over `reachOf`:
+      # answers of the static graph, whose vertices are `facts.nodeData`'s names. So S holds no instance
+      # vertex, there is nothing to order after the static entries, and `tableFor`'s split is skipped.
+      # It is built once per node whose reach is a union of members. The guard is `tableFor`'s own,
+      # read off the keys of `facts.nodeData`; it forces no value.
       staticTableFor =
         S:
         builtins.listToAttrs (
           builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
-            builtins.concatMap (v: entriesAt.${v}) (builtins.attrNames S)
+            builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) (builtins.attrNames S)
           )
         );
       tableFor =
