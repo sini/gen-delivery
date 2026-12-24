@@ -574,7 +574,8 @@ let
             if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
               siteRefusal item i (site // { kind = "sealed"; })
             else if site.kind == "local" then
-              reach nodeName item.inst site.target
+              # what a kept copy leads to here, for all its copies (`tableFor`)
+              item.parts.${site.target} or (reach nodeName item.inst site.target)
             else if site.kind == "content" then
               [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
             else
@@ -935,9 +936,11 @@ let
       # The receiver's own copies of one named value are compared with each other, never through
       # another node's: a copy is delivered under a key of its own unless it is the same as one
       # already delivered (one id, and for a static class gen-aspects' `sameCopy`, since a class is
-      # a closure over the whole tree's sightings). What a dropped copy holds is dropped with it.
+      # a closure over the whole tree's sightings). What a dropped copy holds is dropped with it,
+      # except the parts it includes in another instance than the kept one and that nothing else delivers:
+      # a part for a user is ann's there and bob's here. The kept copy leads to those too (`partsAt`).
       tableFor =
-        S:
+        nodeName: S:
         let
           base = baseFor S;
         in
@@ -1040,9 +1043,6 @@ let
                 value = ik c.i;
               }) kept
             );
-          in
-          {
-            dropped = map (c: c.i) (builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named);
             alias =
               keyAt
               // builtins.listToAttrs (
@@ -1059,10 +1059,200 @@ let
                     ]
                 ) named
               );
-            table = builtins.listToAttrs (
+            keptAt = builtins.listToAttrs (
+              map (c: {
+                name = c.place;
+                value = c.i;
+              }) kept
+            );
+            again = c: c.i.inst != keptAt.${fate.${c.place}}.inst;
+            # What a kept copy includes for the instance it sits in: the target, and the key of the item it
+            # hangs on. Equal copies name the same targets at the same positions.
+            partsIn =
+              item:
+              builtins.concatLists (
+                prelude.imap0 (
+                  i: site:
+                  if site.kind == "content" then
+                    partsIn (contentItem item i site)
+                  else if
+                    site.kind == "local"
+                    && aspects.isGuardLeaf facts.nodeData.${site.target}
+                    && !((facts.placedGuards or { }) ? ${site.target})
+                  then
+                    [
+                      {
+                        inherit (site) target;
+                        on = keyOf alias item;
+                      }
+                    ]
+                  else
+                    [ ]
+                ) (itemSites item)
+              );
+            listedAt =
+              inst: id:
+              (if inst == null then instances.reaches.${nodeName} or { } else nestedOf nodeName inst).${id}
+                or [ ];
+            # Where a repeat holds another list of parts than the item the kept copy delivers. Decided once per
+            # kept copy: with no repeat in another instance, or no such include, there is nothing to compare. An
+            # empty list may be a refusal, so it is never taken as equal.
+            differing = builtins.concatMap (
+              c:
+              let
+                same = byId.${c.i.id};
+                parts = partsIn c.i;
+                insts = map (r: r.i.inst) (
+                  builtins.filter (r: fate.${r.place} == c.place && !(gone r.i) && r.i.inst != c.i.inst) same
+                );
+              in
+              if builtins.tail same == [ ] || insts == [ ] || parts == [ ] then
+                [ ]
+              else
+                builtins.concatMap (
+                  p:
+                  let
+                    has = listedAt own.${p.on}.inst p.target;
+                  in
+                  if has != [ ] && builtins.all (inst: listedAt inst p.target == has) insts then
+                    [ ]
+                  else
+                    map (inst: p // { inherit inst; }) insts
+                ) parts
+            ) kept;
+            members = builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (
+              nodes.${nodeName}.aspects or [ ]
+            );
+            # What the node reaches without the repeats: a part found here is not lost.
+            there =
+              let
+                keys = map (i: {
+                  key = keyOf alias i;
+                });
+              in
+              builtins.listToAttrs (
+                map
+                  (x: {
+                    name = x.key;
+                    value = null;
+                  })
+                  (
+                    builtins.genericClosure {
+                      startSet = keys members;
+                      operator = x: if own ? ${x.key} then keys (succ nodeName own.${x.key}) else [ ];
+                    }
+                  )
+              );
+            # The instances in the order the node reaches them, every copy by its own way, breadth first. It
+            # walks addresses and sites alone and makes no item.
+            reached =
+              let
+                atInstance = iid: {
+                  key = iid;
+                  inst = iid;
+                  sites = sitesOfInstance iid;
+                };
+                atTarget =
+                  inst: id:
+                  if aspects.isGuardLeaf facts.nodeData.${id} then
+                    map atInstance (listedAt inst id)
+                  else
+                    [
+                      {
+                        key = id;
+                        inst = null;
+                        sites = facts.includeSitesOf.${id};
+                      }
+                    ];
+              in
+              map (x: x.key) (
+                builtins.genericClosure {
+                  startSet = builtins.concatMap (k: atTarget null (memberId nodeName k)) (
+                    nodes.${nodeName}.aspects or [ ]
+                  );
+                  operator =
+                    x:
+                    builtins.concatLists (
+                      prelude.imap0 (
+                        i: site:
+                        if site.kind == "local" then
+                          atTarget x.inst site.target
+                        else if site.kind == "content" then
+                          [
+                            {
+                              key = "${x.key}/includes/${toString i}";
+                              inherit (x) inst;
+                              inherit (site) sites;
+                            }
+                          ]
+                        else
+                          [ ]
+                      ) x.sites
+                    );
+                }
+              );
+            lost = builtins.concatMap (
+              d:
+              map (part: d // { inherit part; }) (
+                builtins.filter (part: !(there ? ${ik part})) (instancesAt nodeName d.inst d.target)
+              )
+            ) differing;
+            # Per item and target: the kept copy's parts and the lost ones, read off in the order their
+            # instances are reached, never by an instance id.
+            partsAt =
+              let
+                byItem = ps: builtins.mapAttrs (_: builtins.groupBy (p: p.target)) (builtins.groupBy (p: p.on) ps);
+                holders = byItem lost;
+                keptParts = builtins.concatMap (
+                  on:
+                  let
+                    inherit (own.${on}) inst;
+                  in
+                  builtins.concatMap (
+                    target:
+                    map (part: {
+                      inherit
+                        on
+                        target
+                        inst
+                        part
+                        ;
+                    }) (instancesAt nodeName inst target)
+                  ) (builtins.attrNames holders.${on})
+                ) (builtins.attrNames holders);
+                byInst = builtins.groupBy (p: toString p.inst) (keptParts ++ lost);
+                inOrder = builtins.concatMap (k: byInst.${k} or [ ]) ([ "" ] ++ reached);
+              in
+              builtins.mapAttrs (
+                _:
+                builtins.mapAttrs (
+                  _: ps:
+                  map (x: x.part) (
+                    builtins.genericClosure {
+                      startSet = map (p: {
+                        key = p.part.id;
+                        inherit (p) part;
+                      }) ps;
+                      operator = _: [ ];
+                    }
+                  )
+                )
+              ) (byItem inOrder);
+            own = builtins.listToAttrs (
               builtins.filter (e: !(e.value ? k2 || e.value ? under)) base
               ++ builtins.concatMap (c: map entry ([ c.i ] ++ unnamedBelow c.i)) kept
             );
+          in
+          {
+            dropped = map (c: if again c then c.i // { repeats = true; } else c.i) (
+              builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named
+            );
+            inherit alias;
+            table =
+              if lost == [ ] then
+                own
+              else
+                own // builtins.mapAttrs (k: parts: own.${k} // { inherit parts; }) partsAt;
           };
       # A table no copy repeats in: the empty fields, shared so a reach pays nothing for them.
       noAlias = { };
@@ -1132,10 +1322,20 @@ let
             )
         );
       # What a receiver's dropped copies hold, by id: M reaches it, and the copy each repeats delivers
-      # its equal. Two equal copies can hold it under two ids (a guard, a value at another position).
+      # its equal. Two equal copies can hold it under two ids (a guard, a value at another position). The
+      # content written in a repeat of another instance's copy is held so too, but not its parts: they are
+      # due, since the kept copy leads to them.
       heldBy =
         nodeName: dropped:
         let
+          holds =
+            i:
+            if i ? repeats then
+              map (x: x // { repeats = true; }) (
+                builtins.filter (x: x.inst == null || x.pos != [ ]) (succ nodeName i)
+              )
+            else
+              succ nodeName i;
           at = map (i: {
             key = placeOf i;
             inherit i;
@@ -1149,8 +1349,8 @@ let
             })
             (
               builtins.genericClosure {
-                startSet = at (builtins.concatMap (succ nodeName) dropped);
-                operator = x: at (succ nodeName x.i);
+                startSet = at (builtins.concatMap holds dropped);
+                operator = x: at (holds x.i);
               }
             )
         );
@@ -1460,7 +1660,7 @@ let
           null
         else if builtins.any (v: inClass.${v}) names then
           let
-            inherit (tableFor S) table alias dropped;
+            inherit (tableFor null S) table alias dropped;
           in
           {
             inherit
@@ -1515,7 +1715,7 @@ let
           inQuery = if sharedOf.${nodeName} == null then reachedByOf.${nodeName} else sharedOf.${nodeName}.S;
           elements =
             if order == "preorder" then preordered relsOf.${nodeName} else ordered nodeName inst tabled;
-          tabled = if sharedOf.${nodeName} == null then tableFor inQuery else sharedOf.${nodeName};
+          tabled = if sharedOf.${nodeName} == null then tableFor nodeName inQuery else sharedOf.${nodeName};
           inOrder = builtins.listToAttrs (
             map (i: {
               name = i.id;
@@ -1621,7 +1821,10 @@ let
       relsOf = builtins.mapAttrs (
         nodeName: inst:
         relationOf nodeName inst (
-          if sharedOf.${nodeName} == null then tableFor reachedByOf.${nodeName} else sharedOf.${nodeName}
+          if sharedOf.${nodeName} == null then
+            tableFor nodeName reachedByOf.${nodeName}
+          else
+            sharedOf.${nodeName}
         )
       ) nodes;
     in
