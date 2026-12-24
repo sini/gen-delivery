@@ -72,12 +72,17 @@ members, in declared order:
   It is an **anonymous declaration**, a node of its own: gen-aspects keys static unnamed content by
   where it was declared, an applied body's unnamed content under its instance
   (`<instance>/includes/<i>`), and named content by its class, one node however many static takers
-  and instances hold it, so a node reaching it twice receives it once. The value delivered is the
-  one this node reaches, as it was written there; another node's copy never replaces it. Copies
-  in guard bodies are read in written order, include positions compared as numbers, so of two
-  copies Nix calls equal the first written wins; they can differ only in what `==` ignores, the
-  spelling of a number and a string's store dependency. Content nested past gen-aspects' depth
-  budget is no node and stays a position;
+  and instances hold it, so a node reaching it twice receives it once. The named value delivered
+  is the one this node reaches, as it was written there; another node's copy never replaces it
+  at that position. Content nested inside a named value is still read from the class, so it can
+  follow another node's copy, and a node can lose a nested module that way. Copies in guard bodies
+  are read in the order of the declaring guard's id, include positions compared as numbers: among
+  one declaration's inline guards that is written order, while guards declared as separate aspects
+  are read in the order of their ids. Of two copies Nix calls equal the first in that order wins.
+  They can differ in what `==` ignores: a number's form, and above 2^53 its value (an integer
+  beside the float it rounds to); a string's store dependency; and a package's attributes other
+  than its output path, since two packages with one output path compare equal. Content nested
+  past gen-aspects' depth budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the

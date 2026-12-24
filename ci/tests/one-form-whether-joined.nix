@@ -506,11 +506,12 @@ in
     };
   };
 
-  # Eight equal hosts get ONE answer: guard copies are read in the order of the guard's aspect id
-  # (`gf` before `gi`, so the float), never of the host's instance ids.
-  # THE FIRST-WRITTEN COPY WINS, however many unrelated includes precede it. Main read guard copies
-  # in no written order, so a host can now receive the other of two copies Nix calls equal: only
-  # the spelling of a number or a string's store dependency can differ.
+  # AMONG ONE DECLARATION'S INLINE GUARDS THE FIRST WRITTEN COPY WINS, however many unrelated
+  # includes precede them: guard copies are read in the order of the declaring guard's id, include
+  # positions compared as numbers, and an inline guard's id carries its include position. Of two
+  # copies Nix calls equal the host receives the first in that order; they can differ in what `==`
+  # ignores (a number's form, and above 2^53 its value; a string's store dependency; a package's
+  # attributes besides its output path).
   flake.tests.one-form-whether-joined.test-tenth-form-the-first-written-copy-wins = {
     expr = map (k: (tenthAt k).ns) tenthCounts;
     expected = map (_: [ "int:1" ]) tenthCounts;
@@ -577,6 +578,9 @@ in
         ];
   };
 
+  # Eight equal hosts get ONE answer: guards declared as separate aspects are read in the order of
+  # their aspect ids (`gf` before `gi`, so the float, though `gi` is written first), never of the
+  # host's instance ids.
   flake.tests.one-form-whether-joined.test-eight-equal-hosts-one-answer = {
     expr = {
       distinct = builtins.length (prelude.unique eightAnswers);
