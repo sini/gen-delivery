@@ -887,6 +887,16 @@ let
               [ (nodeItem v) ] ++ staticTree.${v}
           )
       ) facts.nodeData;
+      # A static reach's table: every member of S is a facts vertex (`setOf` over `reachOf`), so it holds
+      # no instance to order after the static entries, and the split below is skipped. Built once per
+      # node whose reach is a union of members, so it costs nothing per item it does not deliver.
+      staticTableFor =
+        S:
+        builtins.listToAttrs (
+          builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+            builtins.concatMap (v: entriesAt.${v}) (builtins.attrNames S)
+          )
+        );
       tableFor =
         S:
         builtins.listToAttrs (
@@ -1101,7 +1111,7 @@ let
       staticFacts =
         S:
         let
-          table = tableFor S;
+          table = staticTableFor S;
         in
         if builtins.any (v: aspects.isGuardLeaf facts.nodeData.${v}) (builtins.attrNames S) then
           null
