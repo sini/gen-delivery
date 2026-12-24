@@ -428,10 +428,23 @@
                   [ "$pr" -lt "$sr" ] || die "order-$shape-forced" "n=$k: requested ran an order query: $pr resolves against shortlex's $sr"
                   at "order-$shape-lists" "$k" "$v"; lt=$thunks lb=$bytes
                   at "order-$shape-dfs" "$k" "$v"; at_=$((thunks - lt)) ab=$((bytes - lb))
-                  [ "$at_" -gt 0 ] && [ "$ab" -gt 0 ] \
+                  [ "$at_" -gt 0 ] \
                     || die "order-$shape-forced" "n=$k: could not measure: no positive DFS allowance ($at_ thunks, $ab bytes)"
-                  [ "$pt" -le $((st + at_)) ] && [ "$pb" -le $((sb + ab)) ] \
-                    || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pt / $st + $at_ thunks, $pb / $sb + $ab bytes"
+                  [ "$pt" -le $((st + at_)) ] \
+                    || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pt / $st + $at_ thunks"
+                  # The byte allowance is the difference of two processes' totals. Not read on Determinate:
+                  # its block allocator moves that difference by more than the allowance (on the hosted
+                  # runner the diamond's n = 1 read -7712 bytes, 451 thunks), as at forward-depth-growth and
+                  # forward-ladder-growth above. Thunks gate every evaluator.
+                  case "$(nix-instantiate --version)" in
+                    *Determinate*) ;;
+                    *)
+                      [ "$ab" -gt 0 ] \
+                        || die "order-$shape-forced" "n=$k: could not measure: no positive DFS byte allowance ($ab bytes)"
+                      [ "$pb" -le $((sb + ab)) ] \
+                        || die "order-$shape-forced" "n=$k: requested exceeds shortlex plus one DFS: $pb / $sb + $ab bytes"
+                      ;;
+                  esac
                   echo "order-$shape-forced: n=$k requested $pt / $pb, shortlex $st / $sb, allowance $at_ / $ab (thunks / bytes)"
                 fi
               done
