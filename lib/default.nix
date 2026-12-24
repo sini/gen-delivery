@@ -457,11 +457,14 @@ let
         item.src or {
           anchor = anchorOf item;
           inherit (item) pos;
+          host = hostOf item;
+          base = baseOf item;
         };
       baseOf = item: item.base or [ ];
       itemSites =
         item:
-        if item.pos != [ ] then
+        # Inside a named value, the sites of the copy written here, never those of its class's node.
+        if item.pos != [ ] || item ? sites then
           item.sites
         else if item.inst != null then
           sitesOfInstance item.inst
@@ -482,6 +485,39 @@ let
           # structural address (`reachedBy`), so projecting its content forces no class id and no digest;
           # its id is read only by `elementIds` (`cid`) or where a second sighting at its key needs it.
           lazy = item.inst != null && (item.S or null) != null && item.S ? ${addr};
+          # THE OCCURRENCE KEY. A named value's item is keyed `[ "@" <name and its position> <n> ]`: the
+          # receiver's `n`-th delivered copy of it (`tableFor` counts), and content below it by the index
+          # path under that. It reads no class id, which another node's values can move.
+          k2 =
+            if !(site ? target) then
+              null
+            else if item.inst == null then
+              (if isClass.${site.target} or false then k2OfId site.target else null)
+            else
+              (site.info or { }).k2 or null;
+          below = item ? k2 || item ? under;
+          occurrence =
+            if k2 != null then
+              {
+                inherit k2;
+                key = [
+                  "@"
+                  k2
+                  0
+                ];
+              }
+              // (if below then { inherit within; } else { })
+            else if below then
+              {
+                under = item.k2 or item.under;
+                key = item.key ++ [ i ];
+                inherit within;
+              }
+              // (if item ? copy then { inherit (item) copy; } else { })
+            else
+              { };
+          # The places of the named copies this position is written inside, outermost first.
+          within = (item.within or [ ]) ++ (if item ? k2 then [ (placeOf item) ] else [ ]);
         in
         if item.inst == null && site ? target && facts.nodeData ? ${site.target} then
           # A static anonymous declaration is a node: reached, and delivered, as one. A named one is
@@ -497,6 +533,8 @@ let
               }
           )
           // (if isClass.${site.target} || item ? src then { inherit src; } else { })
+          // (if inClass.${site.target} then { inherit (site) sites; } else { })
+          // occurrence
         else
           # An applied body's content (its id instance-relative), or an inline position that is no
           # node (no `target`: a named element, content past the depth budget), which keeps its
@@ -519,10 +557,14 @@ let
           // (if item ? src then { inherit src; } else { })
           // (
             if !lazy && item.inst != null && site ? target && isClass.${nm} or false then
-              { sighting = true; }
+              {
+                sighting = true;
+                inherit (site.info) digest;
+              }
             else
               { }
-          );
+          )
+          // occurrence;
       # The successor rule, in site order: O's `includes` edges.
       succ =
         nodeName: item:
@@ -556,10 +598,7 @@ let
                 startSet = map (k: { key = memberId nodeName k; }) (nodes.${nodeName}.aspects or [ ]);
                 operator =
                   x:
-                  if aspects.isGuardLeaf facts.nodeData.${x.key} then
-                    [ ]
-                  else
-                    map (k: { key = k; }) (localTargets facts.includeSitesOf.${x.key});
+                  if aspects.isGuardLeaf facts.nodeData.${x.key} then [ ] else map (k: { key = k; }) (edgesOf x.key);
               }
             )
         )
@@ -609,9 +648,9 @@ let
           m = builtins.match ".*@/includes/([^/]+).*" v;
         in
         if m != null then builtins.head m else null;
-      isClass = builtins.mapAttrs (
-        v: _: (facts.parentOf.${v} or null) == null && k2OfId v != null
-      ) facts.nodeData;
+      # A named value's node, or content below one.
+      inClass = builtins.mapAttrs (v: _: k2OfId v != null) facts.nodeData;
+      isClass = builtins.mapAttrs (v: c: c && (facts.parentOf.${v} or null) == null) inClass;
       isAnon = builtins.mapAttrs (
         v: _:
         let
@@ -643,13 +682,18 @@ let
         sites:
         builtins.concatMap (
           s:
-          if s.kind == "local" || (s.kind == "content" && s ? target) then
+          if s.kind == "content" && s ? target && inClass.${s.target} or false then
+            [ s.target ] ++ localTargets s.sites
+          else if s.kind == "local" || (s.kind == "content" && s ? target) then
             [ s.target ]
           else if s.kind == "content" then
             localTargets s.sites
           else
             [ ]
         ) sites;
+      # A facts node's include edges. A named value's node has none: each node that writes a copy reaches
+      # what that copy holds, through the copy's own sites (`localTargets`), so no copy speaks for another.
+      edgesOf = v: if inClass.${v} then [ ] else localTargets facts.includeSitesOf.${v};
       # Every applied body's anonymous content, by its STRUCTURAL address `<iid>/includes/<i>…` (an
       # instance id's prefix, disjoint from facts ids, occurrences and receivers): its sites and its
       # node id. The lift is
@@ -764,7 +808,7 @@ let
             edges-includes =
               _: v:
               if facts.nodeData ? ${v} then
-                (if aspects.isGuardLeaf facts.nodeData.${v} then [ ] else localTargets facts.includeSitesOf.${v})
+                (if aspects.isGuardLeaf facts.nodeData.${v} then [ ] else edgesOf v)
               else if occs ? ${v} then
                 staticTargets (instTargets occs.${v}.iid)
               else if instContent ? ${v} then
@@ -881,55 +925,346 @@ let
           (
             # A named value's records come from the trees of the declarations holding it, as an
             # anonymous declaration's do.
-            if aspects.isGuardLeaf facts.nodeData.${v} || isAnon.${v} || isClass.${v} then
+            if aspects.isGuardLeaf facts.nodeData.${v} || isAnon.${v} || inClass.${v} then
               [ ]
             else
               [ (nodeItem v) ] ++ staticTree.${v}
           )
       ) facts.nodeData;
-      # A static reach's table. Its only callers are `staticFacts`, whose S is `setOf` over `reachOf`:
-      # answers of the static graph, whose vertices are `facts.nodeData`'s names. So S holds no instance
-      # vertex, there is nothing to order after the static entries, and `tableFor`'s split is skipped.
-      # It is built once per node whose reach is a union of members. The guard is `tableFor`'s own,
-      # read off the keys of `facts.nodeData`; it forces no value.
-      staticTableFor =
-        S:
-        builtins.listToAttrs (
-          builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
-            builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) (builtins.attrNames S)
-          )
-        );
+      # A receiver's table, and `alias`: where a copy is delivered as another item than its key names.
+      # The receiver's own copies of one named value are compared with each other, never through
+      # another node's: a copy is delivered under a key of its own unless it is the same as one
+      # already delivered (one id, and for a static class gen-aspects' `sameSighting`, since a class is
+      # a closure over the whole tree's sightings). What a dropped copy holds is dropped with it.
       tableFor =
         S:
-        builtins.listToAttrs (
+        let
+          base = baseFor S;
+        in
+        if
+          !(builtins.any (g: builtins.tail g != [ ]) (
+            builtins.attrValues (builtins.groupBy (e: e.value.k2) (builtins.filter (e: e.value ? k2) base))
+          ))
+        then
+          {
+            dropped = noDropped;
+            alias = noAlias;
+            table = builtins.listToAttrs base;
+          }
+        else
           let
-            by = builtins.partition (v: facts.nodeData ? ${v}) (builtins.attrNames S);
-            whereOf =
-              v:
-              builtins.toJSON [
-                (instances.instantiates.${v} or [ ])
-                v
-              ];
-            # By declaration, its include positions compared as numbers: as text `10` sorts before `9`, so
-            # an unrelated include written earlier would change which copy is read first.
-            before =
-              a: b:
-              let
-                c = builtins.compareVersions (whereOf a) (whereOf b);
-              in
-              if c == 0 then whereOf a < whereOf b else c < 0;
-          in
-          builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
-            # A value written both in a static declaration and in an applied body is read at the first.
-            builtins.concatMap (v: entriesAt.${v}) by.right
-            ++ builtins.concatMap (
-              v:
-              if isVertex v then
-                map entry ([ (instItem v) ] ++ contentTree (instItem v // { inherit S; }))
+            named = builtins.concatMap (
+              e:
+              if e.value ? k2 then
+                [
+                  {
+                    i = e.value;
+                    place = placeOf e.value;
+                  }
+                ]
               else
                 [ ]
-            ) (builtins.sort before by.wrong)
-          )
+            ) base;
+            # A copy can only be the same as one with its id, so each is looked up among those alone, in
+            # reading order. Per place: the place of the delivered copy it repeats, or null. It reads
+            # earlier copies only: those of its id, and those it is written inside.
+            fate = builtins.listToAttrs (
+              builtins.concatMap (
+                g:
+                let
+                  at = builtins.elemAt g;
+                  find =
+                    j: k:
+                    if k == j then
+                      null
+                    else if delivered (at k) && sameCopy (at k).i (at j).i then
+                      (at k).place
+                    else
+                      find j (k + 1);
+                in
+                builtins.genList (j: {
+                  name = (at j).place;
+                  value = find j 0;
+                }) (builtins.length g)
+              ) (builtins.attrValues byId)
+            );
+            gone = i: builtins.any (p: fate.${p} != null) (i.within or [ ]);
+            delivered = c: !(gone c.i) && fate.${c.place} == null;
+            # Where one id is delivered in several copies, how many of its earlier ones: the later copies'
+            # `elementIds` entries say so (`eidOf`), and what is written in one carries its count.
+            copyAt = builtins.listToAttrs (
+              builtins.concatMap (
+                g:
+                let
+                  ds = builtins.filter delivered g;
+                in
+                if builtins.tail g == [ ] || ds == [ ] then
+                  [ ]
+                else
+                  builtins.tail (
+                    prelude.imap0 (n: c: {
+                      name = c.place;
+                      value = n;
+                    }) ds
+                  )
+              ) (builtins.attrValues byId)
+            );
+            byId = builtins.groupBy (c: c.i.id) named;
+            # The delivered copies of each name and position, counted in reading order.
+            kept = builtins.concatLists (
+              builtins.attrValues (
+                builtins.mapAttrs (
+                  k2:
+                  prelude.imap0 (
+                    n: c:
+                    c
+                    // {
+                      i =
+                        c.i
+                        // {
+                          key = [
+                            "@"
+                            k2
+                            n
+                          ];
+                        }
+                        // (if copyAt ? ${c.place} then { copy = copyAt.${c.place}; } else { });
+                    }
+                  )
+                ) (builtins.groupBy (c: c.i.k2) (builtins.filter delivered named))
+              )
+            );
+            keyAt = builtins.listToAttrs (
+              map (c: {
+                name = c.place;
+                value = ik c.i;
+              }) kept
+            );
+          in
+          {
+            dropped = map (c: c.i) (builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named);
+            alias =
+              keyAt
+              // builtins.listToAttrs (
+                builtins.concatMap (
+                  c:
+                  if fate.${c.place} == null || gone c.i then
+                    [ ]
+                  else
+                    [
+                      {
+                        name = c.place;
+                        value = keyAt.${fate.${c.place}};
+                      }
+                    ]
+                ) named
+              );
+            table = builtins.listToAttrs (
+              builtins.filter (e: !(e.value ? k2 || e.value ? under)) base
+              ++ builtins.concatMap (c: map entry ([ c.i ] ++ unnamedBelow c.i)) kept
+            );
+          };
+      # A table no copy repeats in: the empty fields, shared so a reach pays nothing for them.
+      noAlias = { };
+      noDropped = [ ];
+      # An item's `elementIds` entry: its id, or, for a later differing copy of an id this node already
+      # receives, `{ id; copy; }`. It is no string, so using it as a key is an error, never a lost copy.
+      # Both fields are forced, so that error names them.
+      eidOf =
+        item:
+        let
+          id = item.cid or item.id;
+          inherit (item) copy;
+        in
+        if item ? copy then builtins.seq id (builtins.seq copy { inherit id copy; }) else id;
+      placeOf =
+        item:
+        let
+          w = writtenAt item;
+        in
+        builtins.toJSON [
+          w.anchor
+          w.pos
+        ];
+      sameCopy =
+        a: b: a.id == b.id && (!(a ? sighting) || aspects.sameSighting (sightingOf a) (sightingOf b));
+      sightingOf =
+        item:
+        let
+          w = writtenAt item;
+        in
+        {
+          elem = contentOf item;
+          applied = item.inst != null;
+          digest = item.digest or facts.includeDigestsOf.${w.host}.${builtins.toJSON (w.base ++ w.pos)};
+        };
+      # A kept copy's unnamed content, as `contentTree` walks it, stopping at the next named value.
+      unnamedBelow =
+        item:
+        builtins.concatLists (
+          prelude.imap0 (
+            i: site:
+            if site.kind != "content" then
+              [ ]
+            else
+              let
+                c = contentItem item i site;
+              in
+              if c ? k2 then [ ] else [ (c // { classes = classesOf (contentOf c); }) ] ++ unnamedBelow c
+          ) (itemSites item)
+        );
+      # The item keys a relation (`relationOf`) reaches from its start keys.
+      reachedIn =
+        rel:
+        builtins.listToAttrs (
+          map
+            (x: {
+              name = x.key;
+              value = null;
+            })
+            (
+              builtins.genericClosure {
+                startSet = map (key: { inherit key; }) rel.startKeys;
+                operator = x: map (key: { inherit key; }) rel.succOf.${x.key};
+              }
+            )
+        );
+      # What a receiver's dropped copies hold, by id: M reaches it, and the copy each repeats delivers
+      # its equal. Two equal copies can hold it under two ids (a guard, a value at another position).
+      heldBy =
+        nodeName: dropped:
+        let
+          at = map (i: {
+            key = placeOf i;
+            inherit i;
+          });
+        in
+        builtins.listToAttrs (
+          map
+            (x: {
+              name = toString x.i.id;
+              value = null;
+            })
+            (
+              builtins.genericClosure {
+                startSet = at (builtins.concatMap (succ nodeName) dropped);
+                operator = x: at (succ nodeName x.i);
+              }
+            )
+        );
+      # The parity door's first arm, over the vertices of S absent from O's answers. One that only a
+      # dropped copy holds is excused, since the copy it repeats delivers its equal. What a member or a
+      # delivered element holds is due, whatever a dropped copy also holds.
+      undelivered =
+        nodeName: inst: dropped: inQuery: elements: missing:
+        let
+          held = heldBy nodeName dropped;
+          due = dueOf nodeName inst inQuery elements;
+          extra = builtins.filter (v: !(held ? ${v}) || due ? ${v}) missing;
+        in
+        if extra != [ ] then throw (projectionParityRefusal nodeName (builtins.head extra) true) else null;
+      # The ids a node's members and its delivered elements hold, as a set. It reads the classified sites
+      # at the place each element's value is read (`contentOf`), never `succ`, `itemSites` or O's table:
+      # it judges those, so a fault in one must not hide here too.
+      dueOf =
+        nodeName: inst: inQuery: elements:
+        let
+          reachIds =
+            iid: id:
+            if aspects.isGuardLeaf facts.nodeData.${id} then
+              listed {
+                at =
+                  (if iid == null then instances.reaches.${nodeName} or null else nestedOf nodeName iid).${id} or [ ];
+              }
+            else
+              [ id ];
+          holds =
+            iid: addr: sites:
+            builtins.concatLists (
+              prelude.imap0 (
+                i: s:
+                let
+                  a = "${addr}/includes/${toString i}";
+                in
+                if s.kind == "local" then
+                  reachIds iid s.target
+                else if s.kind != "content" then
+                  [ ]
+                else if s ? target then
+                  # An applied body's content is in S by its address where its id is lazy (`reachedBy`).
+                  [ (if iid != null && inQuery ? ${a} then a else s.target) ]
+                else
+                  holds iid a s.sites
+              ) sites
+            );
+          heldAt =
+            item:
+            let
+              w = writtenAt item;
+            in
+            holds item.inst (builtins.foldl' (a: i: "${a}/includes/${toString i}") w.anchor w.pos) (
+              builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
+                if item.inst != null then sitesOfInstance item.inst else facts.includeSitesOf.${w.anchor}
+              ) w.pos
+            );
+        in
+        builtins.listToAttrs (
+          map
+            (name: {
+              inherit name;
+              value = null;
+            })
+            (
+              builtins.concatMap (k: reachIds null (memberId nodeName k)) (inst.aspects or [ ])
+              ++ builtins.concatMap heldAt elements
+            )
+        );
+      # The key an item is delivered under, in a table with these aliases.
+      keyOf =
+        alias: item: if alias == { } || !(item ? k2) then ik item else alias.${placeOf item} or (ik item);
+      baseFor =
+        S:
+        let
+          names = builtins.attrNames S;
+          # The instances S holds, by declaration, include positions compared as numbers: as text `10`
+          # sorts before `9`, so an unrelated include written earlier would change which copy is read
+          # first. An applied body's content is no instance and is never sorted; each key is built once.
+          instancesOf = builtins.sort before (
+            builtins.concatMap (
+              v:
+              if !(facts.nodeData ? ${v}) && isVertex v then
+                [
+                  {
+                    inherit v;
+                    at = builtins.toJSON [
+                      (instances.instantiates.${v} or [ ])
+                      v
+                    ];
+                  }
+                ]
+              else
+                [ ]
+            ) names
+          );
+          before =
+            a: b:
+            let
+              c = builtins.compareVersions a.at b.at;
+            in
+            if c == 0 then a.at < b.at else c < 0;
+        in
+        # A value written both in a static declaration and in an applied body is read at the first.
+        staticBase S names
+        ++ builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+          builtins.concatMap (
+            x: map entry ([ (instItem x.v) ] ++ contentTree (instItem x.v // { inherit S; }))
+          ) instancesOf
+        );
+      # The entries of the facts vertices S holds, in name order.
+      staticBase =
+        S: names:
+        builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+          builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) names
         );
       rootK = builtins.toJSON [ ];
       # The calculus takes letters in alphabet order at each vertex, so the root's member reaches
@@ -949,12 +1284,13 @@ let
       # where a class's shared count is positive the length door refuses there, and where it is 0 the
       # class key is absent and nothing reads O, so an S emptied by an injected `scope` drops silently.
       ordered =
-        nodeName: inst: table:
+        nodeName: inst:
+        { table, alias, ... }:
         let
           keyIn =
             item:
             let
-              k = ik item;
+              k = keyOf alias item;
             in
             if table ? ${k} then
               k
@@ -993,12 +1329,18 @@ let
       # (`succOf`) so the order and the record share one evaluation. `ordered` reads the same `succ`
       # and the same door per vertex, without the memo, so the declared order pays nothing for it.
       relationOf =
-        nodeName: inst: table:
+        nodeName: inst:
+        {
+          table,
+          alias,
+          dropped,
+          ...
+        }:
         let
           keyIn =
             item:
             let
-              k = ik item;
+              k = keyOf alias item;
             in
             if table ? ${k} then
               k
@@ -1006,7 +1348,7 @@ let
               throw (projectionParityRefusal nodeName (if item.id != null then item.id else k) false);
         in
         {
-          inherit table;
+          inherit table dropped;
           startKeys = map keyIn (
             builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (inst.aspects or [ ])
           );
@@ -1062,10 +1404,7 @@ let
             marks = _: _: [ ];
             edges-includes =
               _: v:
-              if facts.nodeData ? ${v} && !(aspects.isGuardLeaf facts.nodeData.${v}) then
-                localTargets facts.includeSitesOf.${v}
-              else
-                [ ];
+              if facts.nodeData ? ${v} && !(aspects.isGuardLeaf facts.nodeData.${v}) then edgesOf v else [ ];
           }
           (
             scope.mkRoots {
@@ -1113,17 +1452,40 @@ let
       staticFacts =
         S:
         let
-          table = staticTableFor S;
+          names = builtins.attrNames S;
         in
-        if builtins.any (v: aspects.isGuardLeaf facts.nodeData.${v}) (builtins.attrNames S) then
+        if builtins.any (v: aspects.isGuardLeaf facts.nodeData.${v}) names then
           null
+        else if builtins.any (v: inClass.${v}) names then
+          let
+            inherit (tableFor S) table alias dropped;
+          in
+          {
+            inherit
+              S
+              table
+              alias
+              dropped
+              ;
+            counts = countsOf table;
+          }
         else
+          # THE PLAIN REACH. S holds the node of every named copy it reaches, so a set with none has
+          # nothing to compare, order or drop, and pays for none of it.
+          let
+            table = builtins.listToAttrs (staticBase S names);
+          in
           {
             inherit S table;
-            counts = builtins.mapAttrs (_: builtins.length) (
-              builtins.groupBy (a: a) (builtins.concatMap (i: i.classes) (builtins.attrValues table))
-            );
+            alias = noAlias;
+            dropped = noDropped;
+            counts = countsOf table;
           };
+      countsOf =
+        table:
+        builtins.mapAttrs (_: builtins.length) (
+          builtins.groupBy (a: a) (builtins.concatMap (i: i.classes) (builtins.attrValues table))
+        );
       # One member's reach, shared by every node whose member list is that one vertex.
       staticAt = builtins.mapAttrs (v: _: staticFacts (setOf reachOf.${v})) facts.nodeData;
       sharedReach =
@@ -1150,12 +1512,8 @@ let
           # The node's static facts, or null on the per-node strata (`sharedOf`, read in place).
           inQuery = if sharedOf.${nodeName} == null then reachedByOf.${nodeName} else sharedOf.${nodeName}.S;
           elements =
-            if order == "preorder" then
-              preordered relsOf.${nodeName}
-            else
-              ordered nodeName inst (
-                if sharedOf.${nodeName} == null then tableFor inQuery else sharedOf.${nodeName}.table
-              );
+            if order == "preorder" then preordered relsOf.${nodeName} else ordered nodeName inst tabled;
+          tabled = if sharedOf.${nodeName} == null then tableFor inQuery else sharedOf.${nodeName};
           inOrder = builtins.listToAttrs (
             map (i: {
               name = i.id;
@@ -1173,9 +1531,9 @@ let
           # anonymous declaration is one, so both do.
           _parity =
             let
-              extra = builtins.filter (v: delivers v && !(inOrder ? ${v})) (builtins.attrNames inQuery);
+              missing = builtins.filter (v: delivers v && !(inOrder ? ${v})) (builtins.attrNames inQuery);
             in
-            if extra != [ ] then throw (projectionParityRefusal nodeName (builtins.head extra) true) else null;
+            if missing != [ ] then undelivered nodeName inst tabled.dropped inQuery elements missing else null;
           reached = builtins.seq _parity (
             map (
               item:
@@ -1185,7 +1543,7 @@ let
               {
                 inherit entry;
                 classes = classesOf entry;
-                eid = item.cid or item.id;
+                eid = eidOf item;
                 # The contributing instance: inline content belongs to its host's occurrence.
                 oid = item.host or item.id;
               }
@@ -1261,10 +1619,7 @@ let
       relsOf = builtins.mapAttrs (
         nodeName: inst:
         relationOf nodeName inst (
-          if sharedOf.${nodeName} == null then
-            tableFor reachedByOf.${nodeName}
-          else
-            sharedOf.${nodeName}.table
+          if sharedOf.${nodeName} == null then tableFor reachedByOf.${nodeName} else sharedOf.${nodeName}
         )
       ) nodes;
     in
@@ -1296,16 +1651,23 @@ let
         nodeName: _:
         let
           rel = relsOf.${nodeName};
+          # An instance only a dropped copy holds is no item of the relation.
+          held = if rel.dropped == [ ] then { } else heldBy nodeName rel.dropped;
+          table =
+            if builtins.any isVertex (builtins.attrNames held) then
+              builtins.intersectAttrs (reachedIn rel) rel.table
+            else
+              rel.table;
         in
         {
           roots = rel.startKeys;
           items = builtins.mapAttrs (k: item: {
             successors = rel.succOf.${k};
             # `orderOf`'s `reached` attribution, item for item.
-            eid = item.cid or item.id;
+            eid = eidOf item;
             oid = item.host or item.id;
             entry = contentOf item;
-          }) rel.table;
+          }) table;
         }
       ) nodes;
     };

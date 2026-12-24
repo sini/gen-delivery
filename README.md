@@ -72,17 +72,17 @@ members, in declared order:
   It is an **anonymous declaration**, a node of its own: gen-aspects keys static unnamed content by
   where it was declared, an applied body's unnamed content under its instance
   (`<instance>/includes/<i>`), and named content by its class, one node however many static takers
-  and instances hold it, so a node reaching it twice receives it once. The named value delivered
-  is the one this node reaches, as it was written there; another node's copy never replaces it
-  at that position. Content nested inside a named value is still read from the class, so it can
-  follow another node's copy, and a node can lose a nested module that way. Copies in guard bodies
-  are read in the order of the declaring guard's id, include positions compared as numbers: among
-  one declaration's inline guards that is written order, while guards declared as separate aspects
-  are read in the order of their ids. Of two copies Nix calls equal the first in that order wins.
-  They can differ in what `==` ignores: a number's form, and above 2^53 its value (an integer
-  beside the float it rounds to); a string's store dependency; and a package's attributes other
-  than its output path, since two packages with one output path compare equal. Content nested
-  past gen-aspects' depth budget is no node and stays a position;
+  and instances hold it. A node reaching it twice receives it once, unless its own copies differ (by
+  gen-aspects' `sameSighting`): then it receives each differing copy, under one id. The named value
+  delivered is the one this node reaches, as it was written there; another node's copy never replaces
+  it at that position, and what it holds is read from that copy. Copies in guard bodies are read in
+  the order of the declaring guard's id, include positions compared as numbers: among one
+  declaration's inline guards that is written order, while guards declared as separate aspects are
+  read in the order of their ids. Of two copies Nix calls equal the first in that order wins. They can
+  differ in what `==` ignores: a number's form, and above 2^53 its value (an integer beside the float
+  it rounds to); a string's store dependency; and a package's attributes other than its output path,
+  since two packages with one output path compare equal. Content nested past gen-aspects' depth
+  budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the
@@ -159,7 +159,12 @@ beside `classes`, with the same keys and, per class, one entry per delivered mod
 what the node delivered, by identity. A named aspect's entry is its facts id, an instance's is its
 vertex id, and inline content's is its anonymous declaration's id; it is `null` only for inline
 content that is no node (a named literal, content past the depth budget), whose position is an
-address, not a name. Delivery is the
+address, not a name. Where a node receives several differing copies of one id, the first has the id and
+each later one `{ id; copy; }`, `copy` counting the earlier ones, so an entry's id is `e.id or e` and an
+entry used as a key is an error, never a copy lost. Two of a node's
+copies share an id only while the whole tree's copies make them one class, so another node's include can turn
+a later entry from a string into the record (never add, drop or move content): always read `e.id or e`. `occurrenceIds` stay strings and repeat, as an aspect
+and its inline content always have. Delivery is the
 relation *node delivers element*, where an element is a named aspect or an instance (van Antwerpen
 2018's instantiation scopes), and `classes` and `elementIds` are its two projections over one element list,
 so they cannot disagree; one instance that two nodes reach is one id in both nodes' lists, which is
@@ -182,7 +187,7 @@ each node's order walks, `occurrenceGraph.<node>`:
 ```nix
 {
   roots = [ itemKey ];
-  items.<itemKey> = { successors = [ itemKey ]; eid = elementId or null; oid = contributingOccurrenceId; entry = content; };
+  items.<itemKey> = { successors = [ itemKey ]; eid = elementIds entry; oid = contributingOccurrenceId; entry = content; };
 }
 ```
 
@@ -191,7 +196,12 @@ body's `<instance>/includes/<i>` included) and positions that are no node. Roots
 reaches in authored order, and successors follow authored include position, the relation's instance
 order within a site, with repetitions kept. `eid` and `oid` are the `elementIds` and
 `occurrenceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
-from the record and never resolves an id itself. An item key is opaque. The record is lazy: reading
+from the record and never resolves an id itself. An item key is opaque and names one
+delivered item within this one record: it is no identity, so it is never stored, published, parsed, or
+compared across nodes or evaluations, and no module `key`: two nodes' keys can be equal. **An id may repeat within a node** (as
+`{ id; copy; }` in `elementIds` and `eid`, as an equal string in `occurrenceIds` and `oid`), so a consumer that indexes, deduplicates or stamps a module `key` by id drops content:
+keep the list, or index by the item key inside one reading of the record, and wrap a delivered row
+without a key (gen-bind `wrapIdentity { isAnon = true; }`). The record is lazy: reading
 roots and successors forces no entry and no other node.
 
 `order` selects the element order over that one relation: `"shortlex"` (the default) by declared
