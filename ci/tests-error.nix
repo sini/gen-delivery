@@ -455,6 +455,61 @@ let
           };
         };
       };
+  # ── den-hoag-3i3et Part C: a node's own differing copies ── igloo writes `n big` and `n mid`, which
+  # differ; iceberg writes `n flo`, equal to both, so the two are one id and the later entry a record.
+  own = import ./own-copies-fixture.nix { inherit genDelivery aspects genMerge; };
+  ownN = x: {
+    name = "n";
+    nixos.ns = [ x ];
+  };
+  ownSplit =
+    own.project
+      {
+        igloo = [ "igloo" ];
+        iceberg = [ "iceberg" ];
+      }
+      {
+        igloo.includes = [
+          (ownN 9007199254740993)
+          (ownN 9007199254740992)
+        ];
+        iceberg.includes = [ (ownN 9007199254740992.0) ];
+      };
+  ownLater = builtins.elemAt ownSplit.nodes.igloo.elementIds.nixos 1;
+  # A named value that includes itself, directly and through one other named value.
+  ownSelf =
+    let
+      s = {
+        name = "s";
+        nixos.marks = [ "s" ];
+        includes = [ s ];
+      };
+    in
+    s;
+  ownSelfStep =
+    let
+      s = {
+        name = "s";
+        nixos.marks = [ "s" ];
+        includes = [ tt ];
+      };
+      tt = {
+        name = "t";
+        nixos.marks = [ "t" ];
+        includes = [ s ];
+      };
+    in
+    s;
+  # gen-aspects' depth refusal (facts.nix `includeSitesDepthRefusal`), read at igloo's first include:
+  # 256 levels of position 0.
+  ownSelfRefusal =
+    "gen-aspects: aspect 'igloo' nests inline include content deeper than the budget of 256 levels "
+    + "(at include position ${builtins.concatStringsSep "." (builtins.genList (_: "0") 256)}). Content "
+    + "nested that deeply is almost always CYCLIC, a literal that includes itself, and a reader following "
+    + "it would never finish, so the include sites refuse by name here instead. Name the repeated content "
+    + "as an aspect and include it by reference: a cycle between named aspects is well defined.";
+  ownSelfRead =
+    v: (own.project { igloo = [ "igloo" ]; } { igloo.includes = [ v ]; }).nodes.igloo.classes.nixos;
 in
 {
   # An unknown root argument is refused by name before `forced` resolves anything, so the throwing
@@ -476,6 +531,35 @@ in
   };
 
   flake.testsError = {
+    # A later copy's entry is `{ id; copy; }`, so a consumer that stamps a module `key` from an entry stops
+    # with an error, never drops the copy in silence (README, "An id may repeat within a node").
+    test-a-later-copys-entry-as-a-module-key-stops = {
+      expr =
+        builtins.deepSeq
+          (lib.evalModules {
+            modules = [
+              { key = ownLater; }
+            ];
+          }).config
+          null;
+      # the store path in the id varies with the checkout, so it is matched, not spelled
+      expectedError.msg =
+        "^"
+        + lib.escapeRegex "cannot coerce a set to a string: { copy = 1; id = \"@/includes/n@"
+        + ".*"
+        + lib.escapeRegex "\"; }"
+        + "$";
+    };
+    # A named value that includes itself is refused by name, directly and through one step, never an
+    # evaluator stack overflow.
+    test-a-value-including-itself-is-refused-by-name = {
+      expr = builtins.deepSeq (ownSelfRead ownSelf) null;
+      expectedError.msg = exactly ownSelfRefusal;
+    };
+    test-a-value-including-itself-through-one-step-is-refused-by-name = {
+      expr = builtins.deepSeq (ownSelfRead ownSelfStep) null;
+      expectedError.msg = exactly ownSelfRefusal;
+    };
     # THE MISSING DECLARATION INPUT. Its suite cell asserts THAT the surface refuses; this one
     # asserts it refuses AS the missing category source, which is the half that distinguishes it
     # from the refusal below and from any other throw the projection could produce. `cnf` is a

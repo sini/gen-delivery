@@ -9,6 +9,8 @@
 #   "addressed"  extraModules.T addresses h<n-1>, a member of `none` (no content)
 #   "collision"  h<n-1> also reaches `stray`, and its deliveryClasses entry sends U to T
 # `members = 3` makes every host a member of `a`, `b` and `c`, where `c` includes `a`.
+# `named` adds one named value `v` (class T content): "unrelated" writes it in `stray`, which no
+# host includes; "reached" writes it in `c`, so every host of `members = 3` reaches it once.
 {
   genDelivery,
   aspects,
@@ -19,6 +21,7 @@
   n,
   plant ? null,
   members ? 1,
+  named ? null,
 }:
 let
   t = genMerge.types;
@@ -35,6 +38,10 @@ let
     }
   ];
   name = k: "h${toString k}";
+  namedValue = {
+    name = "v";
+    T.marks = [ "v" ];
+  };
   last = name (n - 1);
   base =
     if members == 3 then
@@ -53,8 +60,9 @@ let
         aspects.a.T.marks = [ "a" ];
         aspects.b.T.marks = [ "b" ];
         aspects.c.T.marks = [ "c" ];
-        aspects.c.includes = [ "a" ];
+        aspects.c.includes = [ "a" ] ++ (if named == "reached" then [ namedValue ] else [ ]);
         aspects.stray.U.marks = [ "u" ];
+        aspects.stray.includes = if named == "unrelated" then [ namedValue ] else [ ];
         aspects.none.includes = [ ];
         hosts = builtins.listToAttrs (
           builtins.genList (k: {

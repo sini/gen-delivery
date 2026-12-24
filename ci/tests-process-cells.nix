@@ -90,11 +90,12 @@ let
       genSchema
       ;
   };
-  at =
-    members:
+  at = members: atNamed members null;
+  atNamed =
+    members: named:
     fixture {
       n = builtins.fromJSON n;
-      inherit members;
+      inherit members named;
     };
 
   # Same registry for projection and explicit validation. Only other/deep is dead.
@@ -123,6 +124,11 @@ let
     # The three-member arm: every host a member of `a`, `b` and `c`, where `c` includes `a`.
     one3 = (at 3).one;
     members3 = hostsIn (at 3).members;
+    # The same, with one named value in an aspect no host includes, and with one every host reaches.
+    one3Unrelated = (atNamed 3 "unrelated").one;
+    members3Unrelated = hostsIn (atNamed 3 "unrelated").members;
+    one3Reached = (atNamed 3 "reached").one;
+    members3Reached = hostsIn (atNamed 3 "reached").members;
     # Every host's artifact read; its value is the host count.
     every = hostsIn (at 1).every;
     # `forward`'s bucket width, n routes from n producers into ONE target, its

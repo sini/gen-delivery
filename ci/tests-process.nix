@@ -149,6 +149,26 @@
           [ "$s3" -gt 0 ] || die three-member-slope "could not measure: no cost above the floor ($u1 / $u16, $k1 / $k16)"
           [ "$s3" -le $((15 * 43)) ] \
             || die three-member-slope "one host's read costs more than 43 thunks per host above the floor: $s3 over 15 hosts"
+          # The same arm with one named value in an aspect no host includes: a host that reaches no named
+          # value pays nothing for one existing (den-hoag-3i3et Part C), so the bound is three-member-slope's.
+          at one3Unrelated 1 '[ "a" "b" "c" ]'; nu1=$thunks
+          at one3Unrelated 16 '[ "a" "b" "c" ]'; nu16=$thunks
+          at members3Unrelated 1 1; ku1=$thunks
+          at members3Unrelated 16 16; ku16=$thunks
+          su=$(((nu16 - nu1) - (ku16 - ku1)))
+          echo "three-member-slope-unrelated-named: $su thunks above the membership floor over 15 hosts"
+          [ "$su" -gt 0 ] || die three-member-slope-unrelated-named "could not measure: no cost above the floor ($nu1 / $nu16, $ku1 / $ku16)"
+          [ "$su" -le $((15 * 43)) ] \
+            || die three-member-slope-unrelated-named "one host's read costs more than 43 thunks per host above the floor: $su over 15 hosts"
+          # And with one every host reaches, once: Part C's flat price per host that reaches a named value
+          # is recorded here, not bounded (the spec's figure is 900 over 15 hosts on Nix 2.35).
+          at one3Reached 1 '[ "a" "b" "c" "v" ]'; nr1=$thunks
+          at one3Reached 16 '[ "a" "b" "c" "v" ]'; nr16=$thunks
+          at members3Reached 1 1; kr1=$thunks
+          at members3Reached 16 16; kr16=$thunks
+          sr=$(((nr16 - nr1) - (kr16 - kr1)))
+          echo "three-member-slope-reached-named: $sr thunks above the membership floor over 15 hosts (recorded, unbounded)"
+          [ "$sr" -gt 0 ] || die three-member-slope-reached-named "could not measure: no cost above the floor ($nr1 / $nr16, $kr1 / $kr16)"
 
           # The whole fleet's read costs at most 511 thunks per host above its floor on
           # every segment of four sizes, so the bound holds flat in n (measured on all three evaluators).
