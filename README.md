@@ -72,7 +72,9 @@ members, in declared order:
   It is an **anonymous declaration**, a node of its own: gen-aspects keys static unnamed content by
   where it was declared, an applied body's unnamed content under its instance
   (`<instance>/includes/<i>`), and named content by its class, one node however many static takers
-  and instances hold it, so a node reaching it twice receives it once. Content nested past
+  and instances hold it, so a node reaching it twice receives it once. The value delivered is the
+  one this node reaches, as it was written there; another node's copy never replaces it. Content
+  nested past
   gen-aspects' depth budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through

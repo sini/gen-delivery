@@ -350,12 +350,14 @@ in
 
   # D4, a DECLARED RESIDUE (ADR-0025 item 1; ADR-0034's quotient paragraph, its third declared
   # exception), retiring once every datum's edges are carried. A named class collapses `==`-equal sightings, and Nix `==`
-  # ignores string context, so two sightings that differ only in context are one node that keeps ONE
-  # sighting's context, not the union: the static node's where the class joined one, else the
-  # occurrence the receiver keeps (the first it reaches). `f` with a context-carrying string in guard `g` and a context-free
-  # copy in `a`: `x` reaches `g` alone, `y` both, `z` (static arm) `a` alone. This cell pins the
-  # residue as it stands; carrying store dependencies as graph edges flips it. RED (gen-aspects
-  # fd07b3c, one node per instance): `joined.x` and `appliedOnly.x` carry context under their own ids.
+  # ignores string context, so two sightings that differ only in context are one node. Each receiver
+  # is handed its own sighting (den-hoag-3i3et). Where it holds two that differ only in context, it
+  # keeps one, the plainly included before the guard's. `f` with a context-carrying string in guard
+  # `g` and a context-free copy in `a`: `x` reaches `g` alone and keeps its context, `y` reaches both
+  # and keeps `a`'s, `z` (static arm) `a` alone. This cell pins the residue as it stands; carrying
+  # store dependencies as graph edges flips it. RED (gen-aspects fd07b3c, one node per instance):
+  # `appliedOnly.x` carries context under its own id; RED (gen-delivery 4fccde5, the class's node
+  # handed over): `joined.x` loses `g`'s context to `a`, which `x` never includes.
   flake.tests.named-content-applied-bodies.test-a-collapsed-class-keeps-one-sightings-context =
     let
       drv = derivation {
@@ -429,7 +431,7 @@ in
           false
         ];
         joined = {
-          x = [ false ];
+          x = [ true ];
           y = [ false ];
           z = [ false ];
           oneId = true;

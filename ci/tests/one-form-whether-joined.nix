@@ -1,0 +1,456 @@
+# ONE FORM WHETHER OR NOT IT JOINS: another node's declaration never changes what this node receives.
+#
+# gen-aspects classes a named value fleet-wide: an applied sighting (a named value in a guard's body)
+# JOINS a static class when some node declares that value statically. The id follows the join (the
+# ruled rule). The delivered content must not: a static class's value is the aspect type's merged
+# form, one `imports` deeper than the applied element, and the module system orders definitions by
+# that depth, so handing over the class's value let an unrelated node's `includes` reorder this
+# node's list options. It also handed over the class's member, not this node's own element, so where
+# the class holds two `==`-equal members this node's own content was dropped for the other node's.
+#
+# Every arm differs from its base in ONE thing: iceberg's `includes`. igloo's answer is read through
+# nixpkgs' module system and gen-merge's, so the cell holds for the evaluator NixOS uses.
+# The repair (den-hoag-3i3et Part A): every item records where its value is written (`writtenAt`) and
+# is read there; the class's node gives only the id. A value written plainly keeps the merged form,
+# one in a guard the raw form, one written both ways the plain one.
+# RED at gen-delivery 4fccde5: ORDER reads `v a igloo g` against the base's `a igloo v g` (and the
+# nested arm `vn-inner vn a igloo g`); CONTENT reads `float:1.0` for `int:1`; number form and context
+# take iceberg's copy in every form; the guard inside a guarded value stops answering; the eight
+# equal hosts split between `int:1` and `float:1.0`.
+{
+  genDeliveryWith,
+  scope,
+  aspects,
+  genMerge,
+  nixpkgs,
+  prelude,
+  ...
+}:
+let
+  inherit (aspects) guard pred;
+  inherit (nixpkgs) lib;
+  t = genMerge.types;
+  cnf.keySemantics.nixos.category = "class";
+  ev =
+    mods:
+    (genMerge.evalModuleTree { } (
+      [
+        ((aspects.mkAspectSchema cnf).mkAspectModule { })
+        {
+          options.hosts = genMerge.mkOption {
+            type = t.attrsOf t.raw;
+            default = { };
+          };
+        }
+      ]
+      ++ mods
+    )).config;
+  src = n: "entity:${builtins.hashString "sha256" n}";
+  project =
+    values:
+    (genDeliveryWith scope).project {
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers = builtins.listToAttrs (
+              map (h: {
+                name = src h;
+                value.host.name = h;
+              }) (builtins.attrNames values.hosts)
+            );
+            containment = { };
+          }
+          (
+            builtins.mapAttrs (h: v: {
+              members = v.aspects;
+              sources.host = src h;
+            }) values.hosts
+          );
+      selectNodes = _: values.hosts;
+    } cnf values;
+  hosts = {
+    igloo.aspects = [ "igloo" ];
+    iceberg.aspects = [ "iceberg" ];
+  };
+  isIgloo = pred.eq [
+    "host"
+    "name"
+  ] "igloo";
+  # A node's delivered modules, evaluated against list options by both module systems. `ns` renders
+  # each value with its type, so `1` and `1.0` differ; `ctx` is each `s` string's context.
+  readAt =
+    hosts': h: as:
+    let
+      p = project (ev [
+        {
+          aspects = as;
+          hosts = hosts';
+        }
+      ]);
+      mods = p.nodes.${h}.classes.nixos;
+      np = lib.evalModules {
+        modules = [
+          {
+            options.marks = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+            options.ns = lib.mkOption {
+              type = lib.types.listOf lib.types.raw;
+              default = [ ];
+            };
+            options.s = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+          }
+        ]
+        ++ mods;
+      };
+      gm = genMerge.evalModuleTree { } (
+        [
+          {
+            options.marks = genMerge.mkOption {
+              type = t.listOf t.str;
+              default = [ ];
+            };
+          }
+          {
+            options.ns = genMerge.mkOption {
+              type = t.listOf t.raw;
+              default = [ ];
+            };
+          }
+          {
+            options.s = genMerge.mkOption {
+              type = t.listOf t.str;
+              default = [ ];
+            };
+          }
+        ]
+        ++ mods
+      );
+    in
+    {
+      marks = np.config.marks;
+      genMergeMarks = gm.config.marks;
+      ns = map (x: "${builtins.typeOf x}:${builtins.toJSON x}") np.config.ns;
+      ctx = map builtins.hasContext np.config.s;
+      ids = p.nodes.${h}.elementIds.nixos;
+      icebergIds = p.nodes.iceberg.elementIds.nixos or [ ];
+    };
+  read = readAt hosts "igloo";
+  # igloo with iceberg absent: THE ORACLE every arm is held to.
+  alone = as: readAt { igloo.aspects = [ "igloo" ]; } "igloo" (as // { iceberg = { }; });
+  # what an arm owes: igloo in the fleet equals igloo alone, in marks, values, context and ids'
+  # count (the joined id itself follows the ruled join)
+  sameAsAlone =
+    as:
+    let
+      f = read as;
+      a = alone as;
+    in
+    f.marks == a.marks && f.genMergeMarks == a.genMergeMarks && f.ns == a.ns && f.ctx == a.ctx;
+
+  v = {
+    name = "v";
+    nixos.marks = [ "v" ];
+  };
+  vn = {
+    name = "vn";
+    nixos.marks = [ "vn" ];
+    includes = [ { nixos.marks = [ "vn-inner" ]; } ];
+  };
+  # igloo holds `x` inside its guard and reaches `a` after it; iceberg is the only thing that varies.
+  order = x: icebergIncludes: {
+    a.nixos.marks = [ "a" ];
+    igloo = {
+      nixos.marks = [ "igloo" ];
+      includes = [
+        (guard isIgloo {
+          nixos.marks = [ "g" ];
+          includes = [ x ];
+        })
+        "a"
+      ];
+    };
+    iceberg.includes = icebergIncludes;
+  };
+  # igloo also writes `v` plainly, so it receives the merged form it wrote there (a value written
+  # both ways is read at the plain declaration).
+  both = icebergIncludes: {
+    a.nixos.marks = [ "a" ];
+    igloo = {
+      nixos.marks = [ "igloo" ];
+      includes = [
+        (guard isIgloo {
+          nixos.marks = [ "g" ];
+          includes = [ v ];
+        })
+        "a"
+        v
+      ];
+    };
+    iceberg.includes = icebergIncludes;
+  };
+  w = n: {
+    name = "w";
+    nixos.marks = [ "w" ];
+    nixos.ns = [ n ];
+  };
+  content = icebergIncludes: {
+    igloo.includes = [ (guard isIgloo { includes = [ (w 1) ]; }) ];
+    iceberg.includes = icebergIncludes;
+  };
+
+  # A value igloo writes plainly, in its guard, or both; iceberg writes the `==`-equal other spelling.
+  spelled = form: x: other: {
+    igloo.includes =
+      (if form == "guard" then [ ] else [ x ])
+      ++ (if form == "plain" then [ ] else [ (guard isIgloo { includes = [ x ]; }) ]);
+    iceberg.includes = [ other ];
+  };
+  drv = derivation {
+    name = "one-form-ctx";
+    builder = "/bin/sh";
+    system = "x86_64-linux";
+  };
+  withCtx = "${drv}";
+  noCtx = builtins.unsafeDiscardStringContext withCtx;
+  sv = str: {
+    name = "sv";
+    nixos.marks = [ "sv" ];
+    nixos.s = [ str ];
+  };
+  forms = [
+    "plain"
+    "guard"
+    "both"
+  ];
+  # igloo `w 1.0` against iceberg `w 1`; igloo's context-carrying string against iceberg's copy
+  # without it.
+  numberArms = map (f: spelled f (w 1.0) (w 1)) forms;
+  contextArms = map (f: spelled f (sv withCtx) (sv noCtx)) forms;
+
+  # A named value whose own include is a guard declared as an aspect and included by key.
+  vG = {
+    name = "vG";
+    nixos.marks = [ "vG" ];
+    includes = [ "gg" ];
+  };
+  guardHoldsGuard = icebergIncludes: {
+    a.nixos.marks = [ "a" ];
+    gg = guard isIgloo { nixos.marks = [ "gg" ]; };
+    igloo = {
+      nixos.marks = [ "igloo" ];
+      includes = [
+        (guard isIgloo {
+          nixos.marks = [ "g" ];
+          includes = [ vG ];
+        })
+        "a"
+      ];
+    };
+    iceberg.includes = icebergIncludes;
+  };
+
+  # EIGHT EQUAL HOSTS: each includes the same two shared guards, one holding `w 1`, the other
+  # `w 1.0`. A host's own two spellings are one class; which it keeps must not follow its name.
+  eight = builtins.genList (i: "h${toString i}") 8;
+  eightHosts = builtins.listToAttrs (
+    map (h: {
+      name = h;
+      value.aspects = [
+        "gi"
+        "gf"
+      ];
+    }) eight
+  );
+  eightAspects = {
+    gi = guard (pred.has "host") { includes = [ (w 1) ]; };
+    gf = guard (pred.has "host") { includes = [ (w 1.0) ]; };
+  };
+  eightAnswers = map (h: (readAt eightHosts h eightAspects).ns) eight;
+
+  orderBase = read (order v [ ]);
+  orderJoined = read (order v [ v ]);
+  nestedBase = read (order vn [ ]);
+  nestedJoined = read (order vn [ vn ]);
+  # control: iceberg's includes change to a value igloo never holds
+  orderOther = read (
+    order v [
+      {
+        name = "u";
+        nixos.marks = [ "u" ];
+      }
+    ]
+  );
+  bothBase = read (both [ ]);
+  bothJoined = read (both [ v ]);
+  contentBase = read (content [ ]);
+  contentJoinedA = read (content [
+    (w 1.0)
+    (w 1)
+  ]);
+  contentJoinedB = read (content [
+    (w 1)
+    (w 1.0)
+  ]);
+  last = l: builtins.elemAt l (builtins.length l - 1);
+in
+{
+  # ORDER. igloo's list option is the same whether or not iceberg declares the value igloo's guard
+  # holds, through both module systems, for the value and for content nested under it. The
+  # controls: iceberg declaring an unrelated value, and igloo reaching `v` statically itself, where
+  # igloo receives the merged form it wrote plainly either way.
+  flake.tests.one-form-whether-joined.test-order-is-independent-of-another-node = {
+    expr = {
+      joined = orderJoined.marks;
+      joinedGenMerge = orderJoined.genMergeMarks;
+      nested = nestedJoined.marks;
+      other = orderOther.marks;
+      both = bothJoined.marks;
+      sameAsBase = [
+        (orderJoined.marks == orderBase.marks)
+        (orderJoined.genMergeMarks == orderBase.genMergeMarks)
+        (nestedJoined.marks == nestedBase.marks)
+        (bothJoined.marks == bothBase.marks)
+      ];
+    };
+    expected = {
+      joined = [
+        "a"
+        "igloo"
+        "v"
+        "g"
+      ];
+      joinedGenMerge = [
+        "a"
+        "igloo"
+        "v"
+        "g"
+      ];
+      nested = [
+        "a"
+        "igloo"
+        "vn-inner"
+        "vn"
+        "g"
+      ];
+      other = [
+        "a"
+        "igloo"
+        "v"
+        "g"
+      ];
+      both = [
+        "v"
+        "a"
+        "igloo"
+        "g"
+      ];
+      sameAsBase = [
+        true
+        true
+        true
+        true
+      ];
+    };
+  };
+
+  # NUMBER FORM AND STORE DEPENDENCY, written plainly, in igloo's guard, or both: igloo receives
+  # what it wrote, the float `1.0` and its context, never iceberg's `==`-equal copy.
+  flake.tests.one-form-whether-joined.test-own-spelling-and-context-in-every-form = {
+    expr = {
+      numberSameAsAlone = map sameAsAlone numberArms;
+      number = map (as: (read as).ns) numberArms;
+      contextSameAsAlone = map sameAsAlone contextArms;
+      context = map (as: (read as).ctx) contextArms;
+    };
+    expected = {
+      numberSameAsAlone = [
+        true
+        true
+        true
+      ];
+      number = [
+        [ "float:1.0" ]
+        [ "float:1.0" ]
+        [ "float:1.0" ]
+      ];
+      contextSameAsAlone = [
+        true
+        true
+        true
+      ];
+      context = [
+        [ true ]
+        [ true ]
+        [ true ]
+      ];
+    };
+  };
+
+  # A named value in igloo's guard that includes a guard by key: igloo still evaluates, and as it
+  # does alone, when iceberg includes the same value.
+  flake.tests.one-form-whether-joined.test-a-guard-inside-a-guarded-value-still-answers = {
+    # caught, so a refusal fails the cell instead of crashing the batch asserter
+    expr =
+      let
+        r = builtins.tryEval (
+          let
+            v' = {
+              joined = (read (guardHoldsGuard [ vG ])).marks;
+              sameAsAlone = sameAsAlone (guardHoldsGuard [ vG ]);
+            };
+          in
+          builtins.deepSeq v' v'
+        );
+      in
+      if r.success then r.value else "REFUSED";
+    expected = {
+      joined = [
+        "a"
+        "igloo"
+        "gg"
+        "vG"
+        "g"
+      ];
+      sameAsAlone = true;
+    };
+  };
+
+  # Eight equal hosts get ONE answer: guard copies are read in the order of the guard's aspect id
+  # (`gf` before `gi`, so the float), never of the host's instance ids.
+  flake.tests.one-form-whether-joined.test-eight-equal-hosts-one-answer = {
+    expr = {
+      distinct = builtins.length (prelude.unique eightAnswers);
+      answer = builtins.head eightAnswers;
+    };
+    expected = {
+      distinct = 1;
+      answer = [ "float:1.0" ];
+    };
+  };
+
+  # THE ID FOLLOWS THE JOIN; THE CONTENT DOES NOT. Joined, igloo names `v` by iceberg's class id;
+  # alone, by its own content-qualified id. igloo's own element is what it receives, never the
+  # class's other member: with iceberg's class holding `w 1.0` and `w 1` (`==`-equal, one class),
+  # igloo's `w 1` joins it and still receives `1`, in either declaration order.
+  flake.tests.one-form-whether-joined.test-joined-content-is-this-nodes-own = {
+    expr = {
+      idIsIcebergs = last orderJoined.ids == builtins.head orderJoined.icebergIds;
+      idAloneDiffers = last orderBase.ids != last orderJoined.ids;
+      contentBase = contentBase.ns;
+      contentA = contentJoinedA.ns;
+      contentB = contentJoinedB.ns;
+    };
+    expected = {
+      idIsIcebergs = true;
+      idAloneDiffers = true;
+      contentBase = [ "int:1" ];
+      contentA = [ "int:1" ];
+      contentB = [ "int:1" ];
+    };
+  };
+}

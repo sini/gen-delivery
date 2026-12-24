@@ -449,6 +449,15 @@ let
       # anchor's include path from there, so a refusal reads the position its author wrote.
       anchorOf = item: item.anchor or item.id;
       hostOf = item: item.host or item.id;
+      # Where an item's value is written: the declaration (or instance) holding it and the include
+      # path to it. A named value's node stands for every sighting in the fleet; its value is read
+      # at the receiver's own.
+      writtenAt =
+        item:
+        item.src or {
+          anchor = anchorOf item;
+          inherit (item) pos;
+        };
       baseOf = item: item.base or [ ];
       itemSites =
         item:
@@ -463,19 +472,31 @@ let
         item: i: site:
         let
           pos = item.pos ++ [ i ];
+          src =
+            let
+              w = writtenAt item;
+            in
+            w // { pos = w.pos ++ [ i ]; };
           addr = "${item.inst}" + builtins.concatStringsSep "" (map (j: "/includes/${toString j}") pos);
           # A LAZY ID: an applied named content item a receiver holds alone at its §2 key is named by its
           # structural address (`reachedBy`), so projecting its content forces no class id and no digest;
           # its id is read only by `elementIds` (`cid`) or where a second sighting at its key needs it.
           lazy = item.inst != null && (item.S or null) != null && item.S ? ${addr};
         in
-        if !lazy && site ? target && facts.nodeData ? ${site.target} then
-          # A static anonymous declaration is a node: reached, and delivered, as one.
+        if item.inst == null && site ? target && facts.nodeData ? ${site.target} then
+          # A static anonymous declaration is a node: reached, and delivered, as one. A named one is
+          # its class's node, delivered with the value written here.
           nodeItem site.target
-          // {
-            host = hostOf item;
-            base = baseOf item ++ pos;
-          }
+          // (
+            if isClass.${site.target} then
+              { sighting = true; }
+            else
+              {
+                host = hostOf item;
+                base = baseOf item ++ pos;
+              }
+          )
+          // (if isClass.${site.target} || item ? src then { inherit src; } else { })
         else
           # An applied body's content (its id instance-relative), or an inline position that is no
           # node (no `target`: a named element, content past the depth budget), which keeps its
@@ -494,7 +515,14 @@ let
             inherit (item) inst;
             inherit pos;
             inherit (site) sites;
-          };
+          }
+          // (if item ? src then { inherit src; } else { })
+          // (
+            if !lazy && item.inst != null && site ? target && isClass.${nm} or false then
+              { sighting = true; }
+            else
+              { }
+          );
       # The successor rule, in site order: O's `includes` edges.
       succ =
         nodeName: item:
@@ -574,6 +602,16 @@ let
       # An anonymous declaration: a node its parent declares at a content site. Its records come from
       # its host's tree, never from a tree of its own, which would name it as its own host. Lazy per
       # id and shared by every receiver, as `staticTree` is.
+      # A named value's node: the class of its sightings, declared by no one node.
+      k2OfId =
+        v:
+        let
+          m = builtins.match ".*@/includes/([^/]+).*" v;
+        in
+        if m != null then builtins.head m else null;
+      isClass = builtins.mapAttrs (
+        v: _: (facts.parentOf.${v} or null) == null && k2OfId v != null
+      ) facts.nodeData;
       isAnon = builtins.mapAttrs (
         v: _:
         let
@@ -783,12 +821,7 @@ let
           k2Of =
             a:
             if instContent ? ${a.node} then (instContent.${a.node}.info or { }).k2 or null else staticK2 a.node;
-          staticK2 =
-            v:
-            let
-              m = builtins.match ".*@/includes/([^/]+).*" v;
-            in
-            if facts.nodeData ? ${v} && m != null then builtins.head m else null;
+          staticK2 = v: if facts.nodeData ? ${v} then k2OfId v else null;
           counts = builtins.foldl' (
             acc: a:
             let
@@ -846,7 +879,9 @@ let
             )
           )
           (
-            if aspects.isGuardLeaf facts.nodeData.${v} || isAnon.${v} then
+            # A named value's records come from the trees of the declarations holding it, as an
+            # anonymous declaration's do.
+            if aspects.isGuardLeaf facts.nodeData.${v} || isAnon.${v} || isClass.${v} then
               [ ]
             else
               [ (nodeItem v) ] ++ staticTree.${v}
@@ -855,16 +890,25 @@ let
       tableFor =
         S:
         builtins.listToAttrs (
-          builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
-            builtins.concatMap (
+          let
+            by = builtins.partition (v: facts.nodeData ? ${v}) (builtins.attrNames S);
+            whereOf =
               v:
-              if facts.nodeData ? ${v} then
-                entriesAt.${v}
-              else if isVertex v then
+              builtins.toJSON [
+                (instances.instantiates.${v} or [ ])
+                v
+              ];
+          in
+          builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+            # A value written both in a static declaration and in an applied body is read at the first.
+            builtins.concatMap (v: entriesAt.${v}) by.right
+            ++ builtins.concatMap (
+              v:
+              if isVertex v then
                 map entry ([ (instItem v) ] ++ contentTree (instItem v // { inherit S; }))
               else
                 [ ]
-            ) (builtins.attrNames S)
+            ) (builtins.sort (a: b: builtins.lessThan (whereOf a) (whereOf b)) by.wrong)
           )
         );
       rootK = builtins.toJSON [ ];
@@ -964,9 +1008,12 @@ let
       # site's position inside its anchor's `includes`, descending through each level's `includes`.
       contentOf =
         item:
+        let
+          w = writtenAt item;
+        in
         builtins.foldl' (e: i: builtins.elemAt e.includes i) (
-          if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${anchorOf item}
-        ) item.pos;
+          if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${w.anchor}
+        ) w.pos;
       # ── THE KEY SET IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
       # A node's `classes` key set and each list's length are its element SET's, never its ORDER's.
       # M distributes over the first step: `members (includes | nested)*` from a receiver is the
