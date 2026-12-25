@@ -179,6 +179,15 @@ let
   memberUnknownRefusal =
     node: k:
     "gen-delivery: project: node '${node}' names aspect '${k}' as a member, and no aspect has that key";
+  # The local keys above `k`, outermost first: `a/b/c` gives `a` and `a/b`.
+  keysAbove =
+    k:
+    let
+      segs = builtins.filter builtins.isString (builtins.split "/" k);
+    in
+    builtins.genList (
+      n: prelude.concatStringsSep "/" (builtins.genList (builtins.elemAt segs) (n + 1))
+    ) (builtins.length segs - 1);
   # Inline content names its node and then the aspect it was written in (`host`); `at` is the
   # position path from that aspect, the coordinate its author wrote.
   inlineIn = id: host: if id == host then "" else ", inline content of aspect '${host}',";
@@ -197,6 +206,20 @@ let
     + "neither a reference to an aspect nor inline aspect content: a guard there is not a declared "
     + "aspect, so the instance relation can hold no instance of it (declare it as a named aspect and "
     + "include it by key), and any other value (a list, a number) is not an aspect";
+  # A class function that cannot be delivered where it stands: its own slot refuses, so its class alone does, and only
+  # where the class still holds the slot.
+  stuckFunctionRefusal =
+    id: host: class:
+    "gen-delivery: project: aspect '${id}'${inlineIn id host} has a function at class key '${class}' that cannot be "
+    + "delivered here: it stands beside a guard or a context function of the same aspect, or in an aspect that only "
+    + "such a one lists. Write its content in a context function of its own, `{ host, ... }: { ${class} = ..; }`";
+  # A class value copied from the aspect that wrote a function at it, without the function (`functionFor`).
+  leftFunctionRefusal =
+    id: host: class: source:
+    "gen-delivery: project: aspect '${id}'${inlineIn id host} copies a class value of aspect '${source}' that a function "
+    + "at class key '${class}' stands in, and nothing here brings that function: it lies in the `includes` of the aspect it "
+    + "was written in. Copy the class value and `includes` together, in one definition and under the same class key "
+    + "(`inherit (config.aspects.<name>) ${class} includes`), or list the aspect";
   # A reached parametric node is delivered through its instances (ADR-0010 section 4(a)), and is no
   # edge where the relation DECLINED it (its condition resolved FALSE there). A first-order guard the
   # relation neither lists nor declined in a handed scope is undecided there, and refuses.
@@ -232,7 +255,7 @@ let
   vertexNotRecordRefusal =
     iid:
     "gen-delivery: project: the instance relation's vertex '${iid}' is not an attrset carrying an attrset `entry`";
-  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
+  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; arrives; nestedAt; recordsAt; recordOf; placedAt; declined = { reaches; arrives; nestedAt; }; containment; innermost; }, each an attrset";
   declinedNotListRefusal =
     scope: v:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${builtins.typeOf v}";
@@ -363,7 +386,13 @@ let
       classesOf = deliveryClassesOf cnf;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
       # named value keyed by its own sighting (gen-aspects `includeSitesOfInstance`).
-      sitesOfInstance = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
+      sitesOfInstance =
+        let
+          classified = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
+          # once per instance, for every reader
+          known = builtins.mapAttrs (iid: _: classified iid) (instances.vertices or { });
+        in
+        iid: known.${iid} or (classified iid);
       at = pos: prelude.concatStringsSep "." (map toString pos);
 
       memberId =
@@ -371,7 +400,18 @@ let
         if !builtins.isString k then
           throw (memberNotIdentifierRefusal node k)
         else
-          facts.nodeIdOf.${k} or (throw (memberUnknownRefusal node k));
+          facts.nodeIdOf.${k} or (
+            # A key above `k` that throws refuses with its own error: whether `k` exists is unknown.
+            if builtins.all (above: builtins.seq (idAbove node k above) true) (keysAbove k) then
+              throw (memberUnknownRefusal node k)
+            else
+              null
+          );
+      idAbove =
+        node: k: above:
+        builtins.addErrorContext
+          "gen-delivery: project: node '${node}' names aspect '${k}' as a member, which lies below `${above}`"
+          (facts.nodeIdOf.${above} or null);
 
       # `inst` is the reaching scope: null for the projected node, else the enclosing instance id. An
       # instance item's key is `[ <iid> ]`, a key space distinct from facts ids (`aspect-instance:`).
@@ -387,7 +427,12 @@ let
       # present entry refuses as undecided, and anything else by the no-instance door.
       # The nested edges a node reads are the relation's edges AT that node (gen-aspects `nestedAt`:
       # a nested include fans out at the meet of its vertex and the reading node).
-      nestedOf = nodeName: v: instances.nestedAt.${nodeName}.${v} or null;
+      # What arrives below a content at a node. Delivery follows contents; the records are read for `recordIds` alone.
+      # the records of an instance, or the places of a plain part (null: the node itself)
+      recordsOf =
+        n: id: instances.recordsAt.${n}.${id} or (map (x: x.record) (instances.placedAt.${n}.${id} or [ ]));
+      nestedOf = nodeName: v: instances.arrives.${nodeName}.${v} or null;
+      declinedIn = nodeName: v: instances.declined.arrives.${nodeName}.${v} or [ ];
       instancesAt =
         nodeName: inst: id:
         let
@@ -398,7 +443,7 @@ let
             if inst == null then
               instances.declined.reaches.${nodeName} or [ ]
             else
-              instances.declined.nestedAt.${nodeName}.${inst} or [ ];
+              declinedIn nodeName inst;
         in
         if edges != null && !builtins.isAttrs edges then
           throw (edgesNotAttrsRefusal scope edges)
@@ -514,6 +559,7 @@ let
                 inherit within;
               }
               // (if item ? copy then { inherit (item) copy; } else { })
+              // (if item ? also then { inherit (item) also; } else { })
             else
               { };
           # The places of the named copies this position is written inside, outermost first.
@@ -546,6 +592,8 @@ let
             key = if site ? target then [ nm ] else [ (anchorOf item) ] ++ pos;
             id = nm;
             cid = site.target or null;
+            # no node: told by the site, never by the id
+            free = !(site ? target);
             S = item.S or null;
             anchor = anchorOf item;
             host = hostOf item;
@@ -566,47 +614,622 @@ let
           )
           // occurrence;
       # The successor rule, in site order: O's `includes` edges.
-      succ =
-        nodeName: item:
-        builtins.concatLists (
-          prelude.imap0 (
-            i: site:
-            if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
-              siteRefusal item i (site // { kind = "sealed"; })
-            else if site.kind == "local" then
-              # what a kept copy leads to here, for all its copies (`tableFor`)
-              item.parts.${site.target} or (reach nodeName item.inst site.target)
-            else if site.kind == "content" then
-              [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
+      succ = succAmong null;
+      # the successors at the sites `among` admits, every site where it is null
+      succAmong =
+        among: nodeName: item:
+        builtins.concatLists (succBySite among nodeName item);
+      # the same, one list per site
+      succBySite =
+        among: nodeName: item:
+        prelude.imap0 (
+          i: site:
+          if among != null && !(among site) then
+            [ ]
+          else if site.kind == "local" then
+            # what a kept copy leads to here, for all its copies (`tableFor`)
+            item.parts.${site.target} or (reach nodeName item.inst site.target)
+          else if site.kind == "content" then
+            [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
+          else if site.kind == "sealed" && stuckAt item i != null then
+            [ ]
+          else if site.kind == "nested" then
+            let
+              ids = innerIds nodeName item.inst site;
+            in
+            if ids != [ ] then
+              map instItem ids
+            else if innerDeclined nodeName item.inst site then
+              [ ]
             else
               siteRefusal item i site
-          ) (itemSites item)
-        );
-      # A placed guard is delivered at node scope only where the node's OWN static closure reaches it
-      # (its members, through static nodes and inline content). Reached only from inside an instance
-      # body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site refuses as
-      # sealed, as before 42j86, and gen-aspects mints it on no vertex's account.
-      ownStatic = builtins.mapAttrs (
-        nodeName: _:
-        builtins.listToAttrs (
-          map
-            (x: {
-              name = x.key;
-              value = true;
-            })
-            (
-              builtins.genericClosure {
-                startSet = map (k: { key = memberId nodeName k; }) (nodes.${nodeName}.aspects or [ ]);
-                operator =
-                  x:
-                  if aspects.isGuardLeaf facts.nodeData.${x.key} then [ ] else map (k: { key = k; }) (edgesOf x.key);
+          else
+            siteRefusal item i site
+        ) (itemSites item);
+      # The slot of the class function at include position `i` of an item, null where the element is none. Only where a
+      # priority on `includes` outranks the function in the list it was written beside: there an aspect used to be
+      # delivered without it, so its slot decides, and a copy that brought no slot is dropped. Anywhere else the element
+      # refuses the reader, as any guard with no declaration does.
+      stuckAt =
+        item: i:
+        let
+          e = builtins.elemAt (contentOf item).includes i;
+        in
+        if isOutranked e then e.meta.holds else null;
+      isOutranked = e: e ? meta && e.meta.holds.outranked or false;
+      # What stands in the slot of a class function that cannot be delivered: a module for this node, or for each
+      # descendant of it, that gen-aspects would mint the function for (`mintsAt`). It calls the function with the module
+      # arguments the slot is handed and refuses every value whose place among the definitions could matter (`refusing`).
+      # With no such reader there is no module.
+      standIns =
+        why: nodeName: item: elem: a:
+        let
+          reads = elem.meta.holds.reads or { };
+          needs = builtins.filter (k: !reads.${k}) (builtins.attrNames reads);
+          formals = if item.inst == null then { } else instances.vertices.${item.inst}.formals;
+          tuples = instances.supplies.${nodeName};
+          self = builtins.head tuples;
+          given =
+            if builtins.all (k: self.keys ? ${k} || formals ? ${k}) needs then
+              [ self ]
+            else
+              builtins.filter (
+                t: builtins.all (k: t.keys ? ${k}) needs && builtins.all (k: reads ? ${k}) t.levels
+              ) (builtins.tail tuples);
+          standIn =
+            v:
+            let
+              ty = v._type or null;
+            in
+            if builtins.isAttrs v && ty == "if" then
+              if v.condition then standIn v.content else { }
+            else if builtins.isAttrs v && ty == "merge" then
+              { imports = map standIn v.contents; }
+            else if builtins.isAttrs v && v ? __lift then
+              {
+                # the target's own options, to know where a value of the function's would stand (`refusing`)
+                __functionArgs = v.__functionArgs // {
+                  options = false;
+                };
+                __functor = _: args: refusing why (args.options or null) (v.__functor v args);
               }
-            )
-        )
-      ) nodes;
-      unboundPlaced =
-        nodeName: inst: id:
-        inst == null && (facts.placedGuards or { }) ? ${id} && !(ownStatic.${nodeName} ? ${id});
+            else
+              refusing why null v;
+        in
+        # a relation that does not say what it supplies rules nothing out
+        if !(instances ? supplies && instances.supplies ? ${nodeName}) then
+          [ (throw why) ]
+        else
+          prelude.optional (given != [ ]) declarations.module
+          ++ map (t: standIn ((t.fire formals elem).${a} or null)) given;
+      # What the target declares, option names and types and nothing else, asked once for all the functions that stand in
+      # it: `getSubOptions` evaluates a submodule anew for each that asks. For those that
+      # cannot be asked where they stand (`inside`). It is among the target's own module options, which no configuration
+      # shows, as the default of an option that nothing sets, so it waits for no definition.
+      declarations = rec {
+        key = "gen-delivery:declarations";
+        module = {
+          __functionArgs.options = false;
+          __functor = _: args: {
+            inherit key;
+            options._module.${key} = {
+              _type = "option";
+              internal = true;
+              visible = false;
+              default = declared true args.options;
+            };
+          };
+        };
+        # `sure`: whether the types are the ones the target has. Within a submodule that is not, nothing is: its options may
+        # have been written with its `name`.
+        declared =
+          sure: o:
+          if o._type or null == "option" then
+            {
+              inherit (o) _type type;
+              at = {
+                kept = false;
+                inherit sure;
+                parts = partsOf sure o.type;
+              };
+            }
+          else
+            builtins.mapAttrs (_: declared sure) o;
+        partsOf =
+          around: t:
+          let
+            sure = around && fixed t;
+          in
+          builtins.mapAttrs (_: partsOf around) (t.nestedTypes or { })
+          // {
+            inherit sure;
+            options = builtins.mapAttrs (_: declared sure) (t.getSubOptions [ ]);
+          };
+        # Whether a submodule declares the same whatever its `name` and `config`: no module of it is a function, or a file
+        # that may hold one.
+        fixed =
+          t:
+          let
+            plain = m: builtins.isAttrs m && !(m ? __functor) && builtins.all plain (m.imports or [ ]);
+            modules = t.getSubModules or null;
+          in
+          modules != null && builtins.all plain modules;
+      };
+      # A module with every value it defines refused, but for those whose place says nothing (`free`), and its shape as it
+      # was: the conditions stand, unread, over the same option names, so a definition that does not count refuses nothing,
+      # nor does an option the module does not define.
+      # `opts` are the target's options. A module system looks at a value to see its priority, so where the target takes
+      # a definition with a priority (at an option, and below one as its type says) the refusal stands under the priority
+      # the value had, and one that is outranked refuses nothing. Anywhere else it is bare: a type that does not look into
+      # its value, as `attrs`, would hand the wrapper on. An empty list is kept, as an empty set is.
+      refusing =
+        why: opts:
+        let
+          plain = v: builtins.isAttrs v && !(v ? _type) && !(v ? __functor) && v.type or null != "derivation";
+          isOption = o: builtins.isAttrs o && o._type or null == "option";
+          declared = opts._module.${declarations.key}.default or opts;
+          child = o: k: if builtins.isAttrs o then o.${k} or null else null;
+          # `o`: what the target declares where `v` stands (`declarations`), an option, a set of options, or null. `live`:
+          # the same as the target evaluates it, with its definitions, or null where they cannot be seen. `below`: whether `v`
+          # stands below an option. There a merge put in the place of a type's own may hand the value on, and one that needs
+          # no wrapper is left as it is (`bare`); at an option itself the module system always takes the wrapper off.
+          value =
+            below: live: o: v:
+            let
+              ty = if builtins.isAttrs v then v._type or null else null;
+              held =
+                if isOption o then inside (o.at or own) live o.type v.content else value below null null v.content;
+              placed = held._type or null == "order";
+            in
+            if v == [ ] then
+              v
+            else if ty == "if" then
+              v // { content = value below live o v.content; }
+            else if ty == "merge" then
+              v // { contents = map (value below live o) v.contents; }
+            else if ty == "override" && builtins.isAttrs o && !(isOption o) then
+              value below live o (under v v.content)
+            # an order below a priority is the option's too
+            else if ty == "override" && builtins.isAttrs v.content && v.content._type or null == "order" then
+              v // { content = value below live o v.content; }
+            else if ty == "override" then
+              v // { content = held; }
+            else if ty == "order" then
+              v
+              // {
+                priority = if placed then held.priority else v.priority;
+                content = if placed then held.content else held;
+              }
+            else if below && isOption o && (o.at or own).sure && bare o.type v then
+              v
+            else if isOption o then
+              {
+                _type = "override";
+                priority = 100;
+                content = inside (o.at or own) live o.type v;
+              }
+            else if plain v then
+              names below null own live o v
+            else
+              throw why;
+          # A priority round a set of names, a whole module or a set of options, stands at each of them, as the module
+          # systems read it (`pushDownProperties`). A refusal has its own priority under it and no second one.
+          under =
+            o: c:
+            let
+              ty = if builtins.isAttrs c then c._type or null else null;
+            in
+            if ty == "merge" then
+              c // { contents = map (under o) c.contents; }
+            else if ty == "if" || ty == "override" then
+              under o (under c c.content)
+            else if plain c then
+              builtins.mapAttrs (_: x: o // { content = x; }) c
+            else
+              throw why;
+          # How a type is reached. `kept`: not built anew by the reader (`mergesItself`). `sure`: it is the target's own type;
+          # what a submodule says of itself in advance (`declarations`) may hang on its `name` or `config`. `parts`: what the
+          # types it is made of declare, or null.
+          own = {
+            kept = false;
+            sure = true;
+            parts = null;
+          };
+          # `other`: the type that takes the names the set of options `o` does not declare, or null, and how it is reached
+          names =
+            below: other: at: live: o:
+            builtins.mapAttrs (
+              k: v:
+              if child o k != null then
+                value below (child live k) o.${k} v
+              else if other == null then
+                value below null null v
+              else
+                (inside at null other { ${k} = v; }).${k}
+            );
+          # A type keeps its name when its merge is replaced, and such a merge may hand a definition on as it is. No merge
+          # is run to find out. A type's own is written in the file the type is made in, and nixpkgs' `mkOptionType`, which
+          # writes a caller's merge there too, is told by what only the constructor of a type with parts states.
+          written =
+            t:
+            let
+              fileOf = k: (builtins.unsafeGetAttrPos k t).file or null;
+            in
+            fileOf "merge" != null && fileOf "merge" == fileOf "_type";
+          # The reader builds an option's type with a module set anew, and what `attrsOf` and `nullOr` hold with it: a merge
+          # put in its place is gone then, and gen-merge writes its own there. `kept`: the type is reached another way,
+          # below an `either` or as a freeform type, and is as its author left it.
+          mergesItself =
+            kept: t:
+            let
+              f = t.functor or { };
+              payload = f.payload or null;
+            in
+            if t ? mergeDefs then
+              builtins.isAttrs t.mergeDefs && (!(builtins.isFunction (t.merge or null)) || written t)
+            else
+              (written t || !kept && (t.getSubModules or null) != null)
+              && (payload ? elemType || payload ? modules || f ? wrappedDeprecationMessage);
+          # A type of nixpkgs without parts whose merge asks for equal definitions, or is an `or`: a derived one (`port`,
+          # `addCheck`) names it in its functor. Its merge is the very one of the type its functor leads back to; a
+          # function equals only itself.
+          equates =
+            t:
+            let
+              f = t.functor or { };
+              n = f.name or null;
+              like = if builtins.isFunction (f.type or null) then f.type f.payload else f.type or null;
+              merge = builtins.intersectAttrs { merge = null; };
+            in
+            if n == "strMatching" then
+              written t && f.payload or null ? pattern
+            else
+              builtins.elem n [
+                "anything"
+                "bool"
+                "boolByOr"
+                "enum"
+                "float"
+                "int"
+                "nonEmptyStr"
+                "path"
+                "singleLineStr"
+                "str"
+              ]
+              && builtins.isAttrs like
+              && merge t == merge like;
+          # Whether the order of the definitions says nothing where `v`, no set, list or function, is one of them: the type
+          # takes equal ones alone. `known`: `v` is what this type merges, not what it is made from.
+          free =
+            known: t: v:
+            let
+              name = t.name or null;
+              part = s: known && !(s.check v) || free known s v;
+            in
+            if t._protoLeafMerge or false then
+              !(t ? mergeDefs) && written t
+            else
+              equates t
+              ||
+                mergesItself true t
+                && (
+                  if name == "nullOr" then
+                    known && v == null || free known t.nestedTypes.elemType v
+                  else if t ? nestedTypes.left then
+                    part t.nestedTypes.left && part t.nestedTypes.right
+                  else
+                    name == "coercedTo" && free false t.nestedTypes.finalType v
+                );
+          single = v: !(builtins.isAttrs v || builtins.isList v || builtins.isFunction v);
+          # Whether equal ones may differ all the same, so that the place counts below nixpkgs: a text by its context, a float
+          # from an int, and what a text is made from. gen-merge's own types join the contexts.
+          differs =
+            t: v:
+            builtins.isString v
+            || builtins.isFloat v
+            || t.name or null == "coercedTo"
+            || t.name or null == "nullOr" && differs t.nestedTypes.elemType v
+            || t ? nestedTypes.left && (differs t.nestedTypes.left v || differs t.nestedTypes.right v);
+          bare = t: v: single v && free true t v && (t._protoLeafMerge or false || !(differs t v));
+          # whether the function's definition is the only one that counts at an option
+          alone = live: live ? definitionsWithLocations && builtins.length live.definitionsWithLocations == 1;
+          # Such a value as the function wrote it, for the type to merge. nixpkgs keeps the first of its equal definitions,
+          # and two equal texts may carry different contexts: the function's stands last, and is refused where its context
+          # is not the first one's, or cannot be compared.
+          last = 1000000000;
+          handOn =
+            live: v:
+            let
+              first = builtins.head live.definitionsWithLocations;
+              same =
+                if !(live ? definitionsWithLocations) then
+                  !(builtins.hasContext v)
+                else if first.orderPriority or first.priority or null == last then
+                  !(builtins.hasContext v) || alone live
+                else
+                  first.value != v || builtins.getContext first.value == builtins.getContext v;
+            in
+            if builtins.isBool v || v == null then
+              v
+            else
+              {
+                _type = "order";
+                priority = last;
+                content = if !(builtins.isString v) || same then v else throw why;
+              };
+          isCode = m: builtins.isFunction m || builtins.isAttrs m && m ? __functor;
+          isFile = m: builtins.isPath m || builtins.isString m && builtins.substring 0 1 m == "/";
+          # Whether a set given to the submodule `t` is a module, with `config` and `imports` of its own, as in nixpkgs'
+          # `submoduleWith`. In `submodule`, and in gen-merge's, it holds definitions alone.
+          holdsModules = t: !(t ? mergeDefs) && t.functor.payload.shorthandOnlyDefinesConfig or false != true;
+          # A property below the outermost one of such a set stands round its names: `users.x = mkForce (mkIf c { .. })`.
+          rounds =
+            t: v:
+            builtins.isAttrs v
+            && builtins.elem (v._type or null) (
+              [
+                "if"
+                "override"
+              ]
+              ++ prelude.optional (!(holdsModules t)) "merge"
+            );
+          # below an option, by the types that merge their parts as definitions
+          inside =
+            at: live: t: v:
+            let
+              name = t.name or null;
+              part = k: at // { parts = at.parts.${k} or null; };
+            in
+            if at.sure && single v && free true t v then
+              if t._protoLeafMerge or false then v else handOn live v
+            else if
+              name == "nullOr" && mergesItself at.kept t && (plain v || isCode v || isFile v || v ? _type)
+            then
+              inside (part "elemType") live t.nestedTypes.elemType v
+            # nixpkgs' submodule, which the reader builds itself, takes a module: that one sees what it has, and its options
+            # with their definitions
+            else if
+              name == "submodule"
+              && !at.kept
+              && !(t ? mergeDefs)
+              && mergesItself at.kept t
+              && (plain v || isCode v || isFile v || rounds t v)
+            then
+              { options, ... }:
+              let
+                set = names true (t.nestedTypes.freeformType or null) {
+                  kept = true;
+                  sure = at.sure && declarations.fixed t;
+                  parts = null;
+                } options (options._module.${declarations.key}.default or options);
+              in
+              {
+                imports = [
+                  declarations.module
+                ]
+                ++ (
+                  if plain v && !(holdsModules t) then
+                    [ ]
+                  else if rounds t v then
+                    [ { config = config set v; } ]
+                  else
+                    deeper [ v ] [ (module set v) ]
+                );
+                config = if plain v && !(holdsModules t) then set v else { };
+              }
+            # under an order, for a set that looks at each of its values before it gives one of them. An empty text that
+            # nothing joins is the option's value.
+            else if !(plain v || v == [ ] || v ? _type) then
+              {
+                _type = "order";
+                priority = last;
+                content = if v == "" && alone live then v else throw why;
+              }
+            else if !(plain v) || !(mergesItself at.kept t) then
+              value true null null v
+            else if name == "submodule" then
+              let
+                parts = if at.parts == null then declarations.partsOf at.sure t else at.parts;
+              in
+              (if holdsModules t then module else (set: set)) (names true (t.nestedTypes.freeformType or null) {
+                kept = true;
+                inherit (parts) sure;
+                parts = parts.freeformType or null;
+              } null parts.options) v
+            else if name == "attrsOf" || name == "lazyAttrsOf" then
+              builtins.mapAttrs (
+                _:
+                value true null {
+                  _type = "option";
+                  type = t.nestedTypes.elemType;
+                  at = part "elemType";
+                }
+              ) v
+            # an attribute set the one side refuses is merged by the other
+            else if t ? nestedTypes.left && t ? nestedTypes.right then
+              if !(t.nestedTypes.left.check v) then
+                inside (part "right" // { kept = true; }) live t.nestedTypes.right v
+              else if !(t.nestedTypes.right.check v) then
+                inside (part "left" // { kept = true; }) live t.nestedTypes.left v
+              else
+                value true null null v
+            else
+              value true null null v;
+          # A module's own level, a set of options and never an option. `set` gives the definitions of one, by their names.
+          config =
+            set: v:
+            let
+              ty = if builtins.isAttrs v then v._type or null else null;
+            in
+            if ty == "override" then
+              config set (under v v.content)
+            else if ty == "if" || ty == "order" then
+              v // { content = config set v.content; }
+            else if ty == "merge" then
+              v // { contents = map (config set) v.contents; }
+            else if plain v then
+              set v
+            else
+              throw why;
+          formalsOf =
+            m: m.__functionArgs or (builtins.functionArgs (if m ? __functor then m.__functor m else m));
+          # What the file `p` holds, as the module systems load it: under the file's name, which messages show, and with it as
+          # its key, by which a file listed twice counts once and `disabledModules` finds it. What is no module is left to
+          # the reader, whose message it is.
+          loaded =
+            set: p: m:
+            let
+              named = {
+                _file = toString p;
+                key = toString p;
+              };
+            in
+            if isCode m then
+              {
+                __functionArgs = formalsOf m;
+                __functor = _: args: loaded set p (m args);
+              }
+            else if !(builtins.isAttrs m) then
+              p
+            else if m ? _type then
+              named // { config = config set m; }
+            else
+              module set (named // m);
+          # A module that both sides import counts once, by its key, and the module system keeps the copy it reaches first,
+          # level by level. If that is the function's, a list in it is refused though the other side gives it too. So what
+          # the function imports stands eight levels deeper: the other side's copy counts if it is reached through fewer
+          # files than that. How deep it stands can't be asked before all modules are loaded.
+          deeper =
+            from: ms:
+            if builtins.any (m: !(plain m) || m ? key) from then
+              [ (builtins.foldl' (m: _: { imports = [ m ]; }) { imports = ms; } (builtins.genList (i: i) 7)) ]
+            else
+              ms;
+          module =
+            set: m:
+            if isCode m then
+              {
+                __functionArgs = formalsOf m;
+                __functor = _: args: module set (m args);
+              }
+            else if isFile m then
+              loaded set m (import m)
+            else if !(builtins.isAttrs m) then
+              throw why
+            else if m._type or null == "if" || m._type or null == "override" then
+              { config = config set m; }
+            else if m ? _type then
+              config set m
+            else
+              builtins.mapAttrs (
+                k: v:
+                # nixpkgs reads `require` as `imports`, before it knows an option
+                if k == "imports" || k == "require" && builtins.isList v then
+                  deeper v (map (module set) v)
+                # what a module says of itself, and the options it declares
+                else if
+                  builtins.elem k [
+                    "_file"
+                    "_class"
+                    "key"
+                    "options"
+                    "disabledModules"
+                    "freeformType"
+                  ]
+                then
+                  v
+                else if k == "config" then
+                  config set v
+                else
+                  (set { ${k} = v; }).${k}
+              ) m;
+        in
+        module (names false null own opts declared);
+      # Every slot of class `a` whose function cannot be delivered at this item, with what stands there instead.
+      stuckIn =
+        nodeName: a: item:
+        let
+          why = stuckFunctionRefusal (if item.id == null then anchorOf item else item.id) (hostOf item) a;
+        in
+        builtins.listToAttrs (
+          builtins.concatLists (
+            prelude.imap0 (
+              i: site:
+              let
+                h = stuckAt item i;
+              in
+              if
+                site.kind == "sealed"
+                && h != null
+                && h.class == a
+              then
+                [
+                  {
+                    name = h.slot;
+                    value = standIns why nodeName item (builtins.elemAt (contentOf item).includes i) a;
+                  }
+                ]
+              else
+                [ ]
+            ) (itemSites item)
+          )
+        );
+      overrides =
+        m:
+        let
+          ty = if builtins.isAttrs m then m._type or null else null;
+        in
+        ty == "override"
+        || ty == "merge" && builtins.any overrides m.contents
+        || (ty == "if" || ty == "order") && overrides m.content;
+      # A class value with those slots filled so. A slot under a condition that fails, or outranked, is not there.
+      withStandIns =
+        stuck: m:
+        let
+          go = withStandIns stuck;
+          ty = m._type or null;
+        in
+        if stuck == { } || !(builtins.isAttrs m) then
+          m
+        else if builtins.isString (m.key or null) then
+          if stuck ? ${m.key} then { imports = stuck.${m.key}; } else m
+        else if ty == "if" then
+          if m.condition then go m.content else { }
+        # A class value under a merge that holds an override is refused by the module system that reads it. As a module the
+        # override would be taken, and drop the rest of the aspect without a message.
+        else if ty == "merge" && builtins.any overrides m.contents then
+          m
+        else if ty == "merge" then
+          { imports = map go m.contents; }
+        else if ty == "override" || ty == "order" then
+          m // { content = go m.content; }
+        else if builtins.isList (m.imports or null) then
+          m // { imports = map go m.imports; }
+        else
+          m;
+      # The instances of a part written inside an applied body, at this node. With none, its site delivers
+      # nothing where its condition was decided false, and refuses otherwise.
+      innerOf = iid: site: "${iid}" + builtins.concatStringsSep "" (map (i: "/includes/${toString i}") site.pos);
+      innerIds =
+        nodeName: iid: site:
+        let
+          at = if iid == null then null else nestedOf nodeName iid;
+        in
+        if builtins.isAttrs at then listed { x = at.${innerOf iid site} or [ ]; } else [ ];
+      innerDeclined =
+        nodeName: iid: site:
+        if iid == null then
+          saysNothing nodeName site.value
+        else
+          builtins.elem (innerOf iid site) (declinedIn nodeName iid);
+      # A function an edited copy brought into a plain list is no declaration, so no instance of it is made and it is refused by name. Not where
+      # it says nothing, to the node or to an entity below it: its condition is asked, as the instance relation would ask it.
+      saysNothing =
+        nodeName: v:
+        v ? condition
+        && instances ? supplies
+        && instances.supplies ? ${nodeName}
+        && builtins.all (t: t.fire { } v == null) instances.supplies.${nodeName};
       # The two site kinds that deliver nothing and refuse, read by `succ` and by the shared reach
       # facts below, so both readers refuse one site by one message.
       siteRefusal =
@@ -657,7 +1280,10 @@ let
         let
           p = facts.parentOf.${v} or null;
         in
+        # Only an id written below an `includes` can be one, so a nested aspect never opens its parent's list:
+        # a host that asks for it alone is not stopped by what its parent holds.
         p != null
+        && builtins.match ".*/includes/.*" v != null
         && builtins.any (s: s.kind == "content" && (s.target or null) == v) facts.includeSitesOf.${p}
       ) facts.nodeData;
       # ── STRATUM M: THE ONE GRAPH, LIFTED, AND THE RECEIVER-ROOTED MEMBERSHIP QUERY ──
@@ -723,7 +1349,9 @@ let
           ) sites
         );
       instContent = builtins.listToAttrs (
-        builtins.concatMap (v: contentSitesOf v (sitesOfInstance v)) (builtins.attrNames instances.vertices)
+        builtins.concatMap (v: contentSitesOf v (sitesOfInstance v)) (
+          builtins.attrNames (removeAttrs instances.vertices (builtins.concatLists (builtins.attrValues (instances.refused or { }))))
+        )
       );
       # An applied body's include edges, by address: `localTargets` with its content named by address.
       instLocal =
@@ -768,7 +1396,7 @@ let
         builtins.concatMap (
           n:
           let
-            at = instances.nestedAt.${n} or { };
+            at = instances.arrives.${n} or { };
             inner = if builtins.isAttrs at then at else { };
           in
           map
@@ -784,7 +1412,10 @@ let
               ++ listed (instances.reaches.${n} or null)
               ++ builtins.concatMap (i: listed inner.${i}) (builtins.attrNames inner)
             )
-        ) (builtins.attrNames nodes)
+        ) (
+          # a node whose lists refuse holds none for the others to meet; its own reading refuses (`edges-reaches`)
+          builtins.attrNames (removeAttrs nodes (builtins.attrNames (instances.refused or { })))
+        )
       );
       lifted =
         scope.eval
@@ -1013,6 +1644,10 @@ let
               ) (builtins.attrValues byId)
             );
             byId = builtins.groupBy (c: c.i.id) named;
+            # the holders of the copies a delivered one stands for
+            alsoAt = builtins.mapAttrs (_: map (c: hostOf c.i)) (
+              builtins.groupBy (c: fate.${c.place}) (builtins.filter (c: fate.${c.place} != null) named)
+            );
             # The delivered copies of each name and position, counted in reading order.
             kept = builtins.concatLists (
               builtins.attrValues (
@@ -1031,7 +1666,8 @@ let
                             n
                           ];
                         }
-                        // (if copyAt ? ${c.place} then { copy = copyAt.${c.place}; } else { });
+                        // (if copyAt ? ${c.place} then { copy = copyAt.${c.place}; } else { })
+                        // (if alsoAt ? ${c.place} then { also = alsoAt.${c.place}; } else { });
                     }
                   )
                 ) (builtins.groupBy (c: c.i.k2) (builtins.filter delivered named))
@@ -1177,6 +1813,8 @@ let
                         i: site:
                         if site.kind == "local" then
                           atTarget x.inst site.target
+                        else if site.kind == "nested" then
+                          map atInstance (innerIds nodeName x.inst site)
                         else if site.kind == "content" then
                           [
                             {
@@ -1248,6 +1886,10 @@ let
               builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named
             );
             inherit alias;
+            repeats = map (c: {
+              copy = c.i;
+              kept = keptAt.${fate.${c.place}};
+            }) (builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named);
             table =
               if lost == [ ] then
                 own
@@ -1368,6 +2010,43 @@ let
       # The ids a node's members and its delivered elements hold, as a set. It reads the classified sites
       # at the place each element's value is read (`contentOf`), never `succ`, `itemSites` or O's table:
       # it judges those, so a fault in one must not hide here too.
+      # A copy is dropped with what it holds, since its equal delivers the same. Under a selection two equal
+      # copies can hold parts for different entities, so each part of the dropped one needs its like, the
+      # same position and arguments, in the kept one. Where it has none the receiver refuses.
+      lossless =
+        nodeName: tabled:
+        let
+          argsOf = i: if i.inst == null then i.id else builtins.toJSON instances.vertices.${i.inst}.formals;
+          lost =
+            c: k:
+            builtins.concatLists (
+              prelude.imap0 (
+                i: site:
+                let
+                  at = item: builtins.elemAt (itemSites item) i;
+                  held =
+                    item:
+                    if (at item).kind == "local" then
+                      item.parts.${(at item).target} or (reach nodeName item.inst (at item).target)
+                    else
+                      map instItem (innerIds nodeName item.inst (at item));
+                  has = map argsOf (held k);
+                in
+                if site.kind == "content" then
+                  lost (contentItem c i site) (contentItem k i (at k))
+                else if site.kind == "local" || site.kind == "nested" then
+                  builtins.filter (x: !(builtins.elem (argsOf x) has)) (held c)
+                else
+                  [ ]
+              ) (itemSites c)
+            );
+          bad = builtins.filter (r: lost r.copy (tabled.table.${ik r.kept} or r.kept) != [ ]) (tabled.repeats or [ ]);
+          r = builtins.head bad;
+        in
+        if bad == [ ] then
+          null
+        else
+          throw "gen-delivery: project: node '${nodeName}' reaches the named value '${toString r.copy.k2}' in two places, and the copies hold parts for different entities, so delivering one copy would lose a part. Give the two values different names, or take the entity in the part that holds the value.";
       dueOf =
         nodeName: inst: inQuery: elements:
         let
@@ -1390,6 +2069,8 @@ let
                 in
                 if s.kind == "local" then
                   reachIds iid s.target
+                else if s.kind == "nested" then
+                  innerIds nodeName iid s
                 else if s.kind != "content" then
                   [ ]
                 else if s ? target then
@@ -1569,7 +2250,7 @@ let
             if inst == null then
               instances.declined.reaches.${nodeName} or [ ]
             else
-              instances.declined.nestedAt.${nodeName}.${inst} or [ ];
+              declinedIn nodeName inst;
         in
         aspects.isGuardLeaf facts.nodeData.${id}
         && listed { at = edges.${id} or null; } == [ ]
@@ -1583,8 +2264,13 @@ let
         nodeName: rel: table:
         let
           openAt = item: s: s.kind == "local" && undecidedAt nodeName item.inst s.target;
-          blind = s: s.kind != "local" && s.kind != "content";
-          held = item: s: blind s || openAt item s;
+          blind =
+            item: s:
+            if s.kind == "nested" then
+              innerIds nodeName item.inst s == [ ] && !(innerDeclined nodeName item.inst s)
+            else
+              s.kind != "local" && s.kind != "content";
+          held = item: s: blind item s || openAt item s;
           nowhere = {
             kind = "local";
             target = "";
@@ -1599,7 +2285,7 @@ let
           };
           items = builtins.mapAttrs (_: item: {
             aspects = map (s: s.target) (builtins.filter (openAt item) (itemSites item));
-            opaque = builtins.any blind (itemSites item);
+            opaque = builtins.any (blind item) (itemSites item);
             successors = map rel.keyIn (
               succ nodeName (
                 item
@@ -1657,16 +2343,130 @@ let
               edges = k: rel.succOf.${k};
             }).nodes
         );
+      # ── HOW DEEP AN ELEMENT LIES ──
+      # The module system reads deep imports first. An element given by value lies deeper than one listed by name (the
+      # site's `lower`, gen-aspects `siteAt`), and with it what stands unnamed or by value inside it; what it lists by
+      # name does not. The depth belongs to the way a node first reaches the element, never to the item, which nodes
+      # share. So it is found along the finished order, and only at a node that holds such a site at all.
+      # An aspect that is only another one (`ed = config.aspects.other;`) lies deeper itself, listed by name.
+      lowersAt = builtins.mapAttrs (
+        id: sites: lowerSelf id > 0 || builtins.any (site: site ? lower) sites
+      ) facts.includeSitesOf;
+      # a placed guard's is its site's
+      lowerSelf =
+        id: if (facts.placedGuards or { }) ? ${id} then 0 else facts.nodeData.${id}.meta.importsLower or 0;
+      holdsLower =
+        item:
+        if item.pos == [ ] && item.inst == null && !(item ? sites) then
+          lowersAt.${item.id}
+        else
+          builtins.any (site: site ? lower) (itemSites item) || lowerItem item > 0;
+      lowerItem = item: if item.pos == [ ] && !(item ? sites) then lowerSelf (declOf item) else 0;
+      # The elements that lie deeper, by key. The site that led to an element is the first one of the element that led
+      # to it: in a breadth-first order the earliest element that has it, in a depth-first one the last before it.
+      lowersOf =
+        nodeName: elements:
+        let
+          rel = relsOf.${nodeName};
+          keys = map ik elements;
+          placeAt = builtins.listToAttrs (prelude.imap0 (value: name: { inherit name value; }) keys);
+          steps = prelude.imap0 (
+            n: from:
+            let
+              item = rel.table.${from};
+            in
+            builtins.concatLists (
+              prelude.imap0 (
+                i: tos:
+                let
+                  site = builtins.elemAt (itemSites item) i;
+                in
+                builtins.concatMap (
+                  to:
+                  let
+                    name = rel.keyIn to;
+                  in
+                  if placeAt.${name} or (-1) > n then
+                    [
+                      {
+                        inherit name;
+                        value = {
+                          inherit from;
+                          byName = site.kind == "local" && !(site ? lower) && !(isPlaced site);
+                          # a class function in a copied list has the place its slot or that list gives it, at any copy
+                          own =
+                            if isPlaced site && isFunctionItem to then
+                              0
+                            # gen-aspects laid one step of it inside the value (`meta.laidInside`)
+                            else
+                              site.lower or 0 - (if (site.value.meta or { }).laidInside or false then 1 else 0);
+                        };
+                      }
+                    ]
+                  else
+                    [ ]
+                ) tos
+              ) (succBySite null nodeName item)
+            )
+          ) keys;
+          led = builtins.listToAttrs (
+            builtins.concatLists (if order == "preorder" then prelude.reverseList steps else steps)
+          );
+          # a member is there before anything it could be found in, breadth first
+          via = if order == "preorder" then led else removeAttrs led rel.startKeys;
+          isPlaced = site: site.kind == "local" && (facts.placedGuards or { }) ? ${site.target};
+          isFunctionItem =
+            to:
+            to.inst != null
+            && (
+              let
+                entry = contentOf to;
+              in
+              builtins.any (a: isLifted (liftIn entry.${a})) (classesOf entry)
+            );
+          lowers =
+            builtins.listToAttrs (
+              map (name: {
+                inherit name;
+                value = lowerItem rel.table.${name};
+              }) rel.startKeys
+            )
+            // builtins.mapAttrs (
+              k: led: if led.byName then lowerItem rel.table.${k} else lowers.${led.from} or 0 + led.own
+            ) via;
+        in
+        # in their order, so none waits for a chain of others
+        builtins.foldl' (acc: k: builtins.seq (lowers.${k} or 0) acc) lowers keys;
+      # a class value `n` imports deeper than it was written (gen-merge `deferredModule` folds one so)
+      laidDeeper = n: v: if n == 0 then v else laidDeeper (n - 1) { imports = [ { imports = [ v ]; } ]; };
       # The entry an item delivers: a node's value or an instance's entry, or the element at the
       # site's position inside its anchor's `includes`, descending through each level's `includes`.
       contentOf =
         item:
         let
           w = writtenAt item;
+          e = builtins.foldl' (e: i: builtins.elemAt e.includes i) (
+            if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${w.anchor}
+          ) w.pos;
         in
-        builtins.foldl' (e: i: builtins.elemAt e.includes i) (
-          if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${w.anchor}
-        ) w.pos;
+        # an edited copy passed no type; it alone is a finished value at a position that is no node
+        if item.free or false && e ? id_hash && (e.__guard or false) != true then
+          e // builtins.mapAttrs (_: settledIn) (builtins.intersectAttrs classKeySet e)
+        else
+          e;
+      classKeySet = prelude.filterAttrs (_: k: (k.category or null) == "class") (cnf.keySemantics or { });
+      # a class value with the priority and the condition at its root settled: they rank inside the element, never against another aspect
+      settledIn =
+        v:
+        let
+          ty = if builtins.isAttrs v then v._type or null else null;
+        in
+        if ty == "override" then
+          settledIn v.content
+        else if ty == "if" && builtins.isBool v.condition then
+          if v.condition then settledIn v.content else null
+        else
+          v;
       # ── THE KEY SET IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
       # A node's `classes` key set and each list's length are its element SET's, never its ORDER's.
       # M distributes over the first step: `members (includes | nested)*` from a receiver is the
@@ -1782,7 +2582,7 @@ let
       staticAt = builtins.mapAttrs (v: _: staticFacts (setOf reachOf.${v})) facts.nodeData;
       sharedReach =
         nodeName: inst:
-        if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
+        if instances.reaches ? ${nodeName} || instances.arrives ? ${nodeName} then
           null
         else
           let
@@ -1825,7 +2625,10 @@ let
             let
               missing = builtins.filter (v: delivers v && !(inOrder ? ${v})) (builtins.attrNames inQuery);
             in
-            if missing != [ ] then undelivered nodeName inst tabled.dropped inQuery elements missing else null;
+            if missing != [ ] then
+              builtins.seq (lossless nodeName tabled) undelivered nodeName inst tabled.dropped inQuery elements missing
+            else
+              null;
           reached = builtins.seq _parity (
             map (
               item:
@@ -1833,14 +2636,20 @@ let
                 entry = contentOf item;
               in
               {
-                inherit entry;
+                inherit entry item;
                 classes = classesOf entry;
                 eid = eidOf item;
                 # The contributing instance: inline content belongs to its host's occurrence.
                 oid = item.host or item.id;
+                also = item.also or [ ];
               }
             ) elements
           );
+          deeper =
+            if builtins.any holdsLower elements then
+              { by = lowersOf nodeName elements; }
+            else
+              null;
           authored = dedup (builtins.concatMap (r: r.classes) reached);
           # Per delivery class: its one authored class and the reached elements carrying it, in
           # closure order. `classes` and `elementIds` are two positional projections of this list.
@@ -1865,15 +2674,591 @@ let
         in
         {
           classes = builtins.seq _collisionCheck (
-            builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
+            builtins.mapAttrs (
+              _: d:
+              withoutOutranked (instances.outranked.${nodeName} or { }) d ((
+                if deeper == null then
+                  vs: vs
+                else
+                  prelude.imap0 (i: laidDeeper (deeper.by.${ik (builtins.elemAt d.elements i).item} or 0))
+              )
+                (
+                  # A node that reaches no instance has nothing to place, unless inline content brings a function applied
+                  # before. Asking opens nothing new: whether an element has content of the class already opened its value.
+                  if
+                    (instances.reaches.${nodeName} or { }) != { }
+                    || (instances.arrives.${nodeName} or { }) != { }
+                    || builtins.any (
+                      r: r.item.inst == null && r.item ? host && r.item.id != null && brings.${r.item.id}.${d.a} or false
+                    ) d.elements
+                  then
+                    placed nodeName inOrder elements d.a d.elements
+                  else
+                    map (r: r.entry.${d.a}) d.elements
+                ))
+            ) delivered
           );
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
           ids = builtins.seq _collisionCheck {
             elementIds = builtins.mapAttrs (_: d: map (r: r.eid) d.elements) delivered;
             occurrenceIds = builtins.mapAttrs (_: d: map (r: r.oid) d.elements) delivered;
+            recordIds = builtins.mapAttrs (
+              _: d:
+              map (
+                r:
+                if r.also == [ ] then
+                  recordsOf nodeName r.oid
+                else
+                  let
+                    all = builtins.concatMap (recordsOf nodeName) ([ r.oid ] ++ r.also);
+                    keyed = builtins.groupBy toString all;
+                  in
+                  map (k: builtins.head keyed.${k}) (builtins.attrNames keyed)
+              ) d.elements
+            ) delivered;
           };
         };
+      # Another definition of the same aspect, in an instance of its own, outranks this class value here (gen-aspects
+      # `outranked`): the element is an empty module. Decided inside `imports`, as below.
+      withoutOutranked =
+        outranked: d: vs:
+        if outranked == { } then
+          vs
+        else
+          prelude.imap0 (
+            i: v:
+            let
+              inherit (builtins.elemAt d.elements i) item;
+              gone = item.pos == [ ] && outranked.${d.a} or { } ? ${item.inst};
+            in
+            if item.inst == null then
+              v
+            else if isFold v then
+              v // { imports = if gone then [ ] else v.imports; }
+            else if gone then
+              { imports = [ ]; }
+            else
+              v
+          ) vs;
+      # A class function is lowered to an instance of its own, a child of the aspect it was written in, and
+      # its definition leaves a slot in that aspect's class fold (gen-rules `walk`): an empty module whose
+      # `key` names the function. Its value is delivered in the slot, so it stands among the definitions
+      # where it was written; the instance's own element is then an empty module, and `classes` stays
+      # positional beside `elementIds`. Both are decided inside `imports`, so an element's WHNF forces no
+      # authored value. A node that reaches no instance has nothing to place.
+      # A sibling definition's `mkForce` drops the slot in the class fold, as it drops a plain definition, and the
+      # function's value goes with it (den-hoag-hc8q7, case A).
+      authored = x: if x ? imports && x.imports != [ ] then builtins.head x.imports else null;
+      isLifted = m: builtins.isAttrs m && m ? __lift;
+      # THE HOLDER of a class function that stands in a list: the unnamed part, or else the aspect, its position names.
+      # It says where to look for the slot and proves nothing: a position leaves out the registry it was made in, and
+      # another evaluation counts its modules as this one does. So it is a NAME, taken from ids alone, and no node is
+      # read for it: a node of this tree that shares the name may be one that throws, at no host that asks. A reader
+      # looks at a holder only where it is delivered. null: the id names none. One table for every node.
+      isPart = id: builtins.elem "includes" (facts.nodeData.${id}.meta.loc or [ ]);
+      holders = builtins.mapAttrs (
+        id: parent:
+        let
+          above = builtins.match "(.*)/includes/[^/]*" id;
+        in
+        if parent != null && (builtins.match ".*/includes/.*" parent != null || !(isPart id)) then
+          parent
+        else if above != null && isPart id then
+          builtins.head above
+        else
+          null
+      ) facts.parentOf;
+      # the declaration an element stands for: its instance's, or its own
+      declOf =
+        item:
+        if item.inst == null then
+          (if item.id == null then "" else item.id)
+        else
+          builtins.head (instances.instantiates.${item.inst} or [ "" ]);
+      # `slotTable.<node>.<class>.<key>`: every slot in a static aspect's class value, its own and those that came with a
+      # value taken from another aspect (`inherit (other) nixos includes`). Shared by every node.
+      slotTable = builtins.mapAttrs (
+        _: v:
+        if builtins.isAttrs v && !(aspects.isGuardLeaf v) then
+          builtins.mapAttrs (_: c: builtins.groupBy (k: k) (slotsOf c)) v
+        else
+          { }
+      ) facts.nodeData;
+      keysBelow =
+        m:
+        if builtins.isAttrs m && builtins.isList (m.imports or null) then
+          builtins.concatMap (
+            n: if builtins.isAttrs n && builtins.isString (n.key or null) then [ n.key ] else keysBelow n
+          ) m.imports
+        else
+          [ ];
+      # The functions written at class keys, by the slot each left. Read for a slot that nothing at a node fills, and never
+      # else: it asks every aspect whether it is one, and one that throws is none.
+      functionFor = builtins.listToAttrs (
+        builtins.concatMap (
+          id:
+          let
+            v = facts.nodeData.${id};
+            is = builtins.tryEval (aspects.isGuardLeaf v && v ? meta.holds);
+          in
+          if is.success && is.value then
+            [
+              {
+                name = v.meta.holds.slot;
+                value = {
+                  inherit id v;
+                };
+              }
+            ]
+          else
+            [ ]
+        ) (builtins.attrNames facts.nodeData)
+      );
+      # every `key` in a class value as it is delivered, under any property; no condition is asked
+      keysIn =
+        m:
+        if !(builtins.isAttrs m) then
+          [ ]
+        else if builtins.isString (m.key or null) then
+          [ m.key ]
+        else if m ? _type then
+          (if m._type == "merge" then builtins.concatMap keysIn m.contents else keysIn (m.content or null))
+        else if builtins.isList (m.imports or null) then
+          builtins.concatMap keysIn m.imports
+        else
+          [ ];
+      # A SLOT NOTHING FILLS. The class value came without its function: the list went elsewhere, was dropped, or was never
+      # copied. The function is known by the slot, so what it would have said here is refused by name, as for one that
+      # cannot be delivered (`standIns`); where it would have said nothing the slot stays the empty module it is.
+      # A function delivered at this node, in whichever element, is not missing.
+      withLeft =
+        nodeName: a: brought: row: m:
+        # what a static aspect's class value holds is known once for every node (`slotTable`); most hold no slot
+        if row.r.item.inst == null && row.r.item.pos == [ ] && slotTable.${row.r.item.id}.${a} or { } == { } then
+          m
+        else if !(builtins.isAttrs m && builtins.isList (m.imports or null)) then
+          m
+        else
+          m
+          // {
+            imports =
+              let
+                left = builtins.filter (k: !(brought ? ${k}) && functionFor ? ${k}) (keysIn m);
+              in
+              if left == [ ] then
+                m.imports
+              else
+                (withStandIns (prelude.genAttrs left (
+                  k:
+                  let
+                    inherit (functionFor.${k}) id v;
+                    inherit (row.r) item;
+                    why =
+                      leftFunctionRefusal (if item.id == null then anchorOf item else item.id) (hostOf item)
+                        v.meta.holds.class
+                        (if holders.${id} or null == null then id else holders.${id});
+                  in
+                  standIns why nodeName item v v.meta.holds.class
+                )) m).imports;
+          };
+      # every slot in a class value, this aspect's own and those it copied
+      # `filledIn` walks the same way, so a slot listed here is one it fills
+      slotsOf =
+        v:
+        if isFold v then
+          builtins.concatMap (x: if slotOf x != null then [ (slotOf x) ] else keysBelow x) v.imports
+        # named content of an applied body is published as authored, so its slot is the value itself
+        else if builtins.isAttrs v && v ? key then
+          [ v.key ]
+        else
+          [ ];
+      # a class value as the class fold makes it, the one shape whose slots are filled inside
+      isFold = v: builtins.isAttrs v && builtins.attrNames v == [ "imports" ];
+      slotOf =
+        x:
+        let
+          m = authored x;
+        in
+        if builtins.isAttrs m && m ? key then m.key else null;
+      # ONE ANSWER, READ BY BOTH SIDES. For every class function a node delivers, `to` names the elements of this node
+      # whose slot it fills (`fillersOf`, which names only one that is here and holds the slot). A holder fills its slots
+      # with the functions whose `to` names it, and a function's own element is emptied where its `to` is not empty. The
+      # only other way to be empty is `isDropped`: the place that wrote the function is here and has lost the slot. Where
+      # another element here still holds that slot, and nothing fills it, the function stands there (`open`).
+      # A COPY (`includes = other.includes`, `other // ..`) is delivered unless its slot is filled here. Nothing asks
+      # the aspect it was copied from: neither a name nor a position proves which aspect that was.
+      placed =
+        nodeName: inOrder: items: a: elements:
+        let
+          at = {
+            inherit
+              nodeName
+              inOrder
+              items
+              a
+              elements
+              ;
+            # Per holder and slot, the copies of that function here. Once per host and class, and only where a slot stands twice:
+            # searched per copy it grew with the square of the copied aspects.
+            copiesAt = builtins.mapAttrs (
+              _: hs:
+              builtins.mapAttrs (_: fs: prelude.unique (map (h: declOf h.item) fs)) (
+                builtins.groupBy (h: (liftIn h.entry.${a}).__lift) hs
+              )
+            ) (
+              builtins.groupBy (h: holders.${declOf h.item}) (
+                builtins.filter (
+                  h:
+                  h.item.inst != null
+                  && h.item.pos == [ ]
+                  && holders.${declOf h.item} or null != null
+                  && isLifted (liftIn h.entry.${a})
+                ) elements
+              )
+            );
+            bodies = builtins.listToAttrs (
+              map (r: {
+                name = spotOf r.item;
+                value = r;
+              }) (builtins.filter (r: r.item.inst != null || r.item ? src) elements)
+            );
+          };
+          rows = map (
+            r:
+            let
+              # an inline element without an instance can hold one too: a value that was fired and then written as a
+              # definition brings its functions applied
+              lift =
+                if
+                  r.item.inst == null && !(r.item ? host && r.item.id != null && brings.${r.item.id}.${a} or false)
+                then
+                  null
+                else
+                  liftIn r.entry.${a};
+            in
+            if isLifted lift then
+              rec {
+                inherit r lift;
+                to = fillersOf at r lift;
+                dropped = to == [ ] && isDropped at r.item lift;
+              }
+            else
+              { inherit r; }
+          ) elements;
+          # by holder, then by slot
+          fillsOf =
+            spotsOf:
+            builtins.mapAttrs (_: builtins.groupBy (f: f.lift.__lift)) (
+              builtins.groupBy (f: f.spot) (
+                builtins.concatMap (
+                  row:
+                  map (spot: {
+                    inherit spot row;
+                    inherit (row) lift;
+                  }) (spotsOf row)
+                ) rows
+              )
+            );
+          filled = fillsOf (row: row.to or [ ]);
+          # the functions delivered here, by their slots
+          brought = builtins.groupBy (row: row.lift.__lift) (builtins.filter (row: row ? lift) rows);
+          # Where a dropped function still stands: the other elements here that hold its slot, where no function fills
+          # it. The class value was copied there without the function.
+          dropped = builtins.groupBy (row: row.lift.__lift) (
+            builtins.filter (row: row.dropped or false) rows
+          );
+          open = builtins.mapAttrs (
+            slot: _:
+            builtins.filter (spot: !(filled.${spot} or { } ? ${slot})) (
+              map (h: spotOf h.item) (builtins.filter (h: builtins.elem slot (slotsOf h.entry.${a})) elements)
+            )
+          ) dropped;
+          standsAt = row: if row.dropped or false then open.${row.lift.__lift} else row.to or [ ];
+          fills = if dropped == { } then filled else fillsOf standsAt;
+        in
+        map (
+          row:
+          withLeft nodeName a brought row (
+            if builtins.any isOutranked (row.r.entry.includes or [ ]) then
+              withStandIns (stuckIn nodeName a row.r.item) (placedAt at fills row)
+            else
+              placedAt at fills row
+          )
+        ) rows;
+      # Static content written inside a list. It can hold a class function without an instance: a value that was fired and
+      # then given as a definition brings its functions applied.
+      # `brings.<node>.<class>`: whether it does, for every such node once
+      brings = builtins.mapAttrs (
+        _: v:
+        if builtins.isAttrs v && builtins.elem "includes" (v.meta.loc or [ ]) then
+          builtins.mapAttrs (_: c: isLifted (liftIn c)) v
+        else
+          { }
+      ) facts.nodeData;
+      # the class function an element delivers, or null
+      liftIn =
+        v:
+        if builtins.isAttrs v && builtins.isList (v.imports or null) && v.imports != [ ] then
+          authored (builtins.head v.imports)
+        else
+          null;
+      # where an item stands at a node: a static aspect's id, or the instance and the path in its body
+      spotOf =
+        item:
+        if item.inst == null && item.pos == [ ] then
+          item.id
+        else
+          (if item.inst == null then anchorOf item else item.inst)
+          + builtins.concatStringsSep "" (map (i: "/includes/${toString i}") item.pos);
+      fillersOf =
+        at: r: lift:
+        let
+          inherit (at) a;
+          inherit (r) item;
+          id = declOf item;
+          holder = holders.${id} or null;
+          # the value delivered here counts: a named part's is the one its receiver wrote, not its node's
+          held =
+            spot:
+            if at.bodies ? ${spot} then
+              builtins.groupBy (k: k) (slotsOf at.bodies.${spot}.entry.${a})
+            else if at.inOrder ? ${spot} then
+              slotTable.${spot}.${a} or { }
+            else
+              { };
+          namedBy = spot: if builtins.length ((held spot).${lift.__lift} or [ ]) == 1 then [ spot ] else [ ];
+          # A function copied more than once into one aspect: as many slots as copies, and each copy takes one (`filledEach`)
+          eachIts =
+            spot:
+            let
+              slots = (held spot).${lift.__lift} or [ ];
+            in
+            if
+              slots != [ ] && builtins.length slots == builtins.length (at.copiesAt.${spot}.${lift.__lift} or [ ])
+            then
+              [ spot ]
+            else
+              [ ];
+          # no static position names the holder: the elements here whose `includes` hold it
+          searched = map (h: spotOf h.item) (
+            builtins.filter (
+              h:
+              builtins.elem lift.__lift (slotsOf h.entry.${a})
+              && builtins.any (s: s.key == item.key) (succAmong (instanced h.item) at.nodeName h.item)
+            ) at.elements
+          );
+        in
+        if item.pos != [ ] then
+          (if item.inst == null then [ ] else namedBy (spotOf (item // { pos = prelude.init item.pos; })))
+        else if holder != null && at.inOrder ? ${holder} then
+          (if namedBy holder == [ ] then eachIts holder else [ holder ])
+        # a holder that is not delivered here by its name: a guard's applied body, or nothing of this node
+        else if
+          item.inst == null
+          || (
+            if holder == null then
+              facts.nodeData ? ${id} && isPart id
+            else
+              !(builtins.any (h: h.item.inst != null && declOf h.item == holder) at.elements)
+          )
+        then
+          [ ]
+        else
+          searched;
+      # Whether the place that wrote a function has lost its slot, as a sibling's `mkForce` drops a plain definition. A
+      # lowering that marks a value `__lift` left the slot it names, so a class without that slot was emptied. Asked of
+      # the applied body around the function, or of the aspect that placed it: one that is here, that wrote it itself
+      # (gen-aspects marks an element placed again `copied`), and with no other element here that lists it.
+      isDropped =
+        at: item: lift:
+        let
+          id = declOf item;
+          holder = holders.${id} or null;
+          lost =
+            v:
+            v ? ${at.a}
+            && (v.${at.a} == null || isFold v.${at.a})
+            && !(builtins.elem lift.__lift (slotsOf v.${at.a}));
+          body = contentOf (item // { pos = prelude.init item.pos; });
+        in
+        if item.inst == null || item ? src then
+          false
+        else if item.pos != [ ] then
+          builtins.isAttrs body && lost body
+        # A part: its place is the element of the body around it that lists it. Whether the list came with another aspect's or its
+        # slot was forced away can't be told there, so neither leaving the function out nor delivering it is safe.
+        else if !(facts.nodeData ? ${id}) then
+          lost (elementAt (holderOf id)) && throw (stuckFunctionRefusal id (hostOf item) at.a)
+        else if facts.nodeData.${id}.meta ? copied then
+          # a copy: only where the list it was copied from had outranked it, and its slot did not come along
+          holder != null
+          && !(aspects.isGuardLeaf facts.nodeData.${holder})
+          && facts.nodeData.${id}.meta.holds.outranked or false
+          && !(builtins.elem lift.__lift (slotsOf (facts.nodeData.${holder}.${at.a} or null)))
+        else
+          holder != null
+          && at.inOrder ? ${holder}
+          && !(facts.nodeData.${id}.meta ? copied)
+          && lost facts.nodeData.${holder}
+          && !(builtins.any (
+            h: spotOf h != holder && builtins.any (s: (s.target or null) == id) (itemSites h)
+          ) at.items);
+      # what a part's declaration names: an instance's entry, or the element at a place in one
+      holderOf = id: builtins.head (builtins.match "(.*)/includes/[^/]*" id);
+      elementAt =
+        id:
+        if instances.vertices ? ${id} then
+          instances.vertices.${id}.entry
+        else
+          builtins.elemAt (elementAt (holderOf id)).includes (
+            builtins.fromJSON (builtins.head (builtins.match ".*/includes/([0-9]+)" id))
+          );
+      placedAt =
+        at: fills: row:
+        let
+          inherit (at) a;
+          inherit (row) r;
+          v = r.entry.${a};
+          mine = fills.${spotOf r.item} or null;
+        in
+        if isFold v then
+          # a function no slot takes stands one import level above a plain value, where an applied value stands
+          if row ? to && row.to == [ ] && r.item.inst != null && r.item.pos == [ ] && !row.dropped then
+            builtins.head v.imports
+          else
+            (
+              v
+              // {
+                imports =
+                  if row ? to then
+                    if row.to != [ ] || row.dropped then [ ] else v.imports
+                  else if mine == null then
+                    v.imports
+                  else if builtins.any manyCopies (builtins.attrValues mine) then
+                    (filledEach (bySlots v mine) { } v).value.imports
+                  else
+                    builtins.concatMap (filledIn mine) v.imports;
+              }
+            )
+        else
+          v;
+      # one definition of a class value, its slot filled, or the slots inside a value taken from another aspect; a slot
+      # whose function did not fire, or an authored module with a `key`, stays as it is
+      filledIn =
+        mine: x:
+        let
+          slot = slotOf x;
+        in
+        if slot == null then
+          [ (filledBelow mine x) ]
+        else if mine ? ${slot} then
+          map (f: x // { imports = [ f.lift ]; }) mine.${slot}
+        else
+          [ x ];
+      # the functions that fill one slot name, by the copy each is an instance of
+      copiesOf = fs: builtins.attrValues (builtins.groupBy (f: declOf f.row.r.item) fs);
+      manyCopies = fs: builtins.length fs > 1 && builtins.length (copiesOf fs) > 1;
+      # For each slot name of `v`, what its first, second, .. slot takes. Where slots and copies are not as many, every
+      # function goes into each, as into a slot that stands once: nothing is left out.
+      bySlots =
+        v: mine:
+        let
+          slots = builtins.groupBy (k: k) (slotsOf v);
+        in
+        builtins.mapAttrs (
+          k: fs:
+          let
+            copies = copiesOf fs;
+            n = builtins.length (slots.${k} or [ ]);
+          in
+          if builtins.length copies == n then copies else builtins.genList (_: fs) n
+        ) mine;
+      # A class value that holds one slot name more than once, a copy in each. The copies are equal, so which stands where
+      # says nothing. `seen.<slot>`: how many of that name were passed.
+      filledEach =
+        copies: seen: m:
+        if builtins.isAttrs m && builtins.isString (m.key or null) then
+          let
+            n = seen.${m.key} or 0;
+            here = builtins.elemAt copies.${m.key} n;
+          in
+          if copies ? ${m.key} && n < builtins.length copies.${m.key} then
+            {
+              seen = seen // {
+                ${m.key} = n + 1;
+              };
+              value =
+                if builtins.length here == 1 then
+                  (builtins.head here).lift
+                else
+                  { imports = map (f: f.lift) here; };
+            }
+          else
+            {
+              inherit seen;
+              value = m;
+            }
+        else if builtins.isAttrs m && builtins.isList (m.imports or null) then
+          let
+            done =
+              builtins.foldl'
+                (
+                  acc: n:
+                  let
+                    x = filledEach copies acc.seen n;
+                  in
+                  {
+                    inherit (x) seen;
+                    imports = acc.imports ++ [ x.value ];
+                  }
+                )
+                {
+                  inherit seen;
+                  imports = [ ];
+                }
+                m.imports;
+          in
+          {
+            inherit (done) seen;
+            value = m // {
+              inherit (done) imports;
+            };
+          }
+        else
+          {
+            inherit seen;
+            value = m;
+          };
+      # a class value taken from another aspect, the slots in it filled where they stand
+      filledBelow =
+        bySlot: m:
+        if !(builtins.isAttrs m && builtins.isList (m.imports or null)) then
+          m
+        else
+          m
+          // {
+            imports = map (
+              n:
+              if builtins.isAttrs n && builtins.isString (n.key or null) then
+                if !(bySlot ? ${n.key}) then
+                  n
+                else if builtins.length bySlot.${n.key} == 1 then
+                  (builtins.head bySlot.${n.key}).lift
+                else
+                  { imports = map (l: l.lift) bySlot.${n.key}; }
+              else
+                filledBelow bySlot n
+            ) m.imports;
+          };
+      instanced =
+        item: site:
+        if site.kind == "content" then
+          item.inst != null
+        else
+          site.kind != "local"
+          || !(facts.nodeData ? ${site.target})
+          || aspects.isGuardLeaf facts.nodeData.${site.target};
       # A node's classes on the shared path: each list's length from the shared count, its elements
       # from O, so a list's WHNF (and so the realization predicate, `!= [ ]`) reads no order. The two
       # agree by the length door, read on an element.
@@ -1935,6 +3320,9 @@ let
       # so an anonymous declaration's or an applied body's `<iid>/includes/<i>` is never one. Held at
       # the projection's top level, so a node entry allocates nothing for it.
       occurrenceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.occurrenceIds) nodes;
+      # THE RECORDS each delivered element belongs to, positional beside `elementIds`: the way from content
+      # to edges. An element id names content; its records name where it stands, and carry the edges.
+      recordIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.recordIds) nodes;
       # `{ <node> = { roots = [ itemKey ]; items.<itemKey> = { successors; eid; oid; entry; }; undecided; }; }`:
       # the node's delivery relation, the graph both orders walk. Its domain is the node's O table:
       # every reachable item, contentless and target-less positions and applied-body content
@@ -2093,7 +3481,12 @@ let
             instantiates = { };
             reaches = { };
             nestedAt = { };
+            arrives = { };
+            recordsAt = { };
+            recordOf = { };
+            placedAt = { };
             declined = {
+              arrives = { };
               reaches = { };
               nestedAt = { };
             };
@@ -2103,18 +3496,24 @@ let
         else if
           builtins.isAttrs v
           &&
-            builtins.attrNames v == [
+            # `supplies`, `refused` and `outranked` may be absent: a relation made by hand need not say them
+            builtins.attrNames (removeAttrs v [ "supplies" "refused" "outranked" ]) == [
+              "arrives"
               "containment"
               "declined"
               "innermost"
               "instantiates"
               "nestedAt"
+              "placedAt"
               "reaches"
+              "recordOf"
+              "recordsAt"
               "vertices"
             ]
           && builtins.all builtins.isAttrs (builtins.attrValues v)
           &&
-            builtins.attrNames v.declined == [
+            builtins.attrNames (removeAttrs v.declined [ "unread" ]) == [
+              "arrives"
               "nestedAt"
               "reaches"
             ]
@@ -2159,6 +3558,7 @@ let
             inherit (projectNodes declaration facts deliveryClasses instances order nodes values)
               nodes
               occurrenceIds
+              recordIds
               occurrenceGraph
               ;
             # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step

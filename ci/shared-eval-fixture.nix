@@ -189,7 +189,15 @@ let
     "e"
     "s"
   ];
+  # An applied class value stands two import levels deep, as a definition's does (den-hoag-hc8q7), so it is taken
+  # out of them before it is written as a definition again.
   applied =
+    n: p:
+    let
+      entry = appliedEntry n p;
+    in
+    entry // { T = builtins.head (builtins.head entry.T.imports).imports; };
+  appliedEntry =
     n: p:
     (aspects.instanceOf cnf { } {
       aspect = p;

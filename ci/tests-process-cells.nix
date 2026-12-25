@@ -12,6 +12,8 @@
   libSrc,
   # `one-host-fixture.nix`, copied to the store beside this file rather than imported relative to it.
   fixtureSrc,
+  # `binding-records-fixture.nix`, for the four `records-*` arms.
+  recordsFixtureSrc ? null,
   genPreludeSrc,
   genIdentitySrc,
   genGraphSrc,
@@ -111,7 +113,151 @@ let
     // {
       hosts.h.aspects = [ "good" ];
     };
+  recordsCost =
+    axis:
+    (import recordsFixtureSrc {
+      inherit genDelivery aspects genMerge;
+      term = ((import "${genAspectsAlgebraSrc}/lib").term identity.hashIdentity).term;
+    }).cost
+      axis
+      (builtins.fromJSON n);
+  # n class functions beside n guards, each for its own option, all options in one submodule of gen-merge's (den-hoag-0f82s): the
+  # guard's value outranks the function's. Its value is the sum of the options.
+  oneSubmoduleAt =
+    within:
+    let
+      lib = import "${nixpkgsSrc}/lib";
+      put = v: if within then { u.v = v; } else { u = v; };
+      k = builtins.fromJSON n;
+      ix = builtins.genList (i: i) k;
+      o = i: "o${toString i}";
+      table = aspects.tableMount;
+      cnf = {
+        keySemantics.nixos.category = "class";
+        nodeKinds.host = true;
+        aspectModules = [
+          {
+            key = table;
+            options.loom = genMerge.mkOption {
+              type = genMerge.types.defineType {
+                name = "table";
+                mergeDefs = _: defs: { handed = builtins.concatMap (d: d.value.handed or [ ]) defs; };
+              };
+              default = { };
+            };
+          }
+        ];
+      };
+      none = genMerge.mkForce [ ];
+      host = aspects.pred.has "host";
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            aspects.main = aspects.guard host {
+              nixos = put (
+                builtins.listToAttrs (
+                  map (i: {
+                    name = o i;
+                    value = genMerge.mkForce i;
+                  }) ix
+                )
+              );
+            };
+          }
+          {
+            aspects.main = {
+              nixos.imports = map (i: { key = "slot:${o i}"; }) ix;
+              includes = none;
+              loom.handed = [
+                {
+                  includes = none;
+                  nodes = map (
+                    i:
+                    aspects.guard host {
+                      nixos = {
+                        __lift = "slot:${o i}";
+                        __functionArgs = { };
+                        __functor = _: _: put { ${o i} = 1000; };
+                      };
+                    }
+                    // {
+                      slot = o i;
+                      holds = {
+                        class = "nixos";
+                        slot = "slot:${o i}";
+                        reads.host = false;
+                      };
+                    }
+                  ) ix;
+                }
+              ];
+            };
+          }
+        ]).config;
+      src = "entity:${builtins.hashString "sha256" "box"}";
+      content =
+        (genDelivery.project {
+          selectNodes = _: { box.aspects = [ "main" ]; };
+          instances =
+            aspects.instancesFor cnf values.aspects
+              {
+                suppliers.${src}.host = "box";
+                containment = { };
+              }
+              {
+                box = {
+                  sources.host = src;
+                  members = [ "main" ];
+                };
+              };
+        } cnf values).nodes.box.classes.nixos;
+      options =
+        mkOption: type:
+        builtins.listToAttrs (
+          map (i: {
+            name = o i;
+            value = mkOption { inherit type; };
+          }) ix
+        );
+      c =
+        if within then
+          (lib.evalModules {
+            modules = [
+              {
+                options.u = lib.mkOption {
+                  type = lib.types.submodule {
+                    options.v = lib.mkOption {
+                      type = lib.types.either lib.types.int (
+                        lib.types.submodule { options = options lib.mkOption lib.types.int; }
+                      );
+                    };
+                  };
+                };
+              }
+            ]
+            ++ content;
+          }).config.u.v
+        else
+          (genMerge.evalModuleTree { } (
+            [
+              {
+                options.u = genMerge.mkOption {
+                  type = genMerge.types.submodule { options = options genMerge.mkOption genMerge.types.int; };
+                };
+              }
+            ]
+            ++ content
+          )).config.u;
+    in
+    builtins.foldl' (a: i: a + c.${o i}) 0 ix;
   cells0 = {
+    # One host, every user with an own value (`binding-records-fixture.nix` `cost`): more users, more parts that read the
+    # value, more host parts between, and parts that do not read it beside those that do.
+    records-users = recordsCost "users";
+    records-parts = recordsCost "parts";
+    records-depth = recordsCost "depth";
+    records-mixed = recordsCost "mixed";
     # THE BYTE INSTRUMENT'S OWN FIXTURES (den-hoag-trbso §3a.2), library-free so the instrument's
     # properties do not move with the library. `instrumentPlant`: n forced list elements, each one
     # Value cell and one list slot. `instrumentSymbols`: n attributes, each interning one fresh
@@ -226,6 +372,111 @@ let
       builtins.foldl' (
         a: h: a + builtins.deepSeq p.nodes.${h}.elementIds.T (builtins.length p.nodes.${h}.classes.T)
       ) 0 hs;
+    # The same with the submodule at an option of the target, and below an `either` inside a submodule of nixpkgs'.
+    oneSubmodule = oneSubmoduleAt false;
+    oneSubmoduleWithin = oneSubmoduleAt true;
+    # A reader inside a submodule of another reader, n deep, as home-manager stands inside NixOS (den-hoag-0f82s). At
+    # every level a class function beside a guard gives the value that stands there, and that one reads the level below.
+    nestedReader =
+      let
+        lib = import "${nixpkgsSrc}/lib";
+        table = aspects.tableMount;
+        cnf = {
+          keySemantics.nixos.category = "class";
+          nodeKinds.host = true;
+          aspectModules = [
+            {
+              key = table;
+              options.loom = genMerge.mkOption {
+                type = genMerge.types.defineType {
+                  name = "table";
+                  mergeDefs = _: defs: { handed = builtins.concatMap (d: d.value.handed or [ ]) defs; };
+                };
+                default = { };
+              };
+            }
+          ];
+        };
+        none = genMerge.mkForce [ ];
+        values =
+          (genMerge.evalModuleTree { } [
+            ((aspects.mkAspectSchema cnf).mkAspectModule { })
+            { aspects.main = aspects.guard (aspects.pred.has "host") { nixos = { }; }; }
+            {
+              aspects.main = {
+                nixos.key = "slot:h";
+                includes = none;
+                loom.handed = [
+                  {
+                    includes = none;
+                    nodes = [
+                      (
+                        aspects.guard (aspects.pred.has "host") {
+                          nixos = {
+                            __lift = "slot:h";
+                            __functionArgs = { };
+                            __functor = _: _: { p = 1; };
+                          };
+                        }
+                        // {
+                          slot = "h";
+                          holds = {
+                            class = "nixos";
+                            slot = "slot:h";
+                            reads.host = false;
+                          };
+                        }
+                      )
+                    ];
+                  }
+                ];
+              };
+            }
+          ]).config;
+        src = "entity:${builtins.hashString "sha256" "box"}";
+        content =
+          (genDelivery.project {
+            selectNodes = _: { box.aspects = [ "main" ]; };
+            instances =
+              aspects.instancesFor cnf values.aspects
+                {
+                  suppliers.${src}.host = "box";
+                  containment = { };
+                }
+                {
+                  box = {
+                    sources.host = src;
+                    members = [ "main" ];
+                  };
+                };
+          } cnf values).nodes.box.classes.nixos;
+        level =
+          i:
+          [
+            {
+              options.p = lib.mkOption {
+                type = lib.types.int;
+                default = 0;
+              };
+            }
+          ]
+          ++ content
+          ++ (
+            if i == 0 then
+              [ { p = 1; } ]
+            else
+              [
+                {
+                  options.inner = lib.mkOption {
+                    type = lib.types.submoduleWith { modules = level (i - 1); };
+                    default = { };
+                  };
+                }
+                ({ config, ... }: { p = config.inner.p; })
+              ]
+          );
+      in
+      (lib.evalModules { modules = level (builtins.fromJSON n); }).config.p;
     # n named values of one factory in ONE guard of one host (den-hoag-3i3et Part C): the guard's
     # instance holds n copies of `n`, each its own class. Its value is the count of delivered modules.
     callsOneGuard =

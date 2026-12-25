@@ -402,8 +402,8 @@ in
         og = {
           marks = [
             "o"
-            "igloo"
             "g"
+            "igloo"
           ];
           ns = [ "int:1" ];
         };
@@ -471,9 +471,9 @@ in
       let
         vig = {
           marks = [
+            "ig"
             "vP"
             "igloo"
-            "ig"
           ];
           ns = [ ];
         };
@@ -496,10 +496,10 @@ in
         deep = {
           alone = {
             marks = [
+              "ig"
               "vP"
               "u"
               "igloo"
-              "ig"
             ];
             ns = [ ];
           };
@@ -512,10 +512,10 @@ in
         twiceNested = {
           alone = {
             marks = [
-              "vP"
-              "igloo"
               "x"
+              "vP"
               "nm"
+              "igloo"
             ];
             ns = [ ];
           };
@@ -525,8 +525,8 @@ in
           alone = {
             marks = [
               "o"
-              "igloo"
               "g"
+              "igloo"
             ];
             ns = [ "int:1" ];
           };

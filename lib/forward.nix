@@ -596,6 +596,7 @@ let
         else
           r;
 
+      recIdsOf = n: c: ((projected.recordIds or { }).${n} or { }).${c} or null;
       occIdsOf = n: c: ((projected.occurrenceIds or { }).${n} or { }).${c} or null;
       selKind = r: if isAttrs r.from.select then "occurrence" else r.from.select;
       occKey =
@@ -2004,6 +2005,7 @@ let
             classes = if idx == [ ] then [ ] else builtins.seq unplacedChecked (pick mods);
             elementIds = if nc ? elementIds && nc.elementIds ? ${c} then pick nc.elementIds.${c} else null;
             occurrenceIds = pick ids;
+            recordIds = if recIdsOf n c == null then null else pick (recIdsOf n c);
           };
 
       # ── THE TRANSFORMED PROJECTION ──
@@ -2030,12 +2032,14 @@ let
                     classes = own.${c};
                     elementIds = (nc.elementIds or { }).${c} or null;
                     occurrenceIds = occIdsOf n c;
+                    recordIds = recIdsOf n c;
                   }
                 else
                   {
                     classes = [ ];
                     elementIds = [ ];
                     occurrenceIds = [ ];
+                    recordIds = [ ];
                   };
               stripped = if terminals ? ${c} || !(own ? ${c}) then null else strippedOwn c n nc;
               b = if stripped == null then base else stripped;
@@ -2046,6 +2050,7 @@ let
                 classes = b.classes ++ [ (wrapper c n) ];
                 elementIds = if b.elementIds == null then null else b.elementIds ++ [ null ];
                 occurrenceIds = if b.occurrenceIds == null then null else b.occurrenceIds ++ [ null ];
+                recordIds = if b.recordIds == null then null else b.recordIds ++ [ null ];
               }
             else
               b;
@@ -2076,6 +2081,7 @@ let
           {
             entry = nc;
             occ = (projected.occurrenceIds or { }).${n} or null;
+            rec' = (projected.recordIds or { }).${n} or null;
           }
         else
           {
@@ -2086,10 +2092,12 @@ let
               }
               // (if nc ? elementIds then { elementIds = field "elementIds"; } else { });
             occ = field "occurrenceIds";
+            rec' = field "recordIds";
           }
       ) nodes;
       nodes' = mapAttrs (n: _: perNode.${n}.entry) nodes;
       occurrenceIds' = mapAttrs (n: _: perNode.${n}.occ) (projected.occurrenceIds or { });
+      recordIds' = mapAttrs (n: _: perNode.${n}.rec') (projected.recordIds or { });
 
       # ── DIAGNOSTICS (data) AND THE CHECK (a separate value) ──
       # `cycles` and `affected` walk the WELL-FORMED graph, so a malformed route hides no cycle and no
@@ -2236,7 +2244,8 @@ let
         // {
           nodes = nodes';
         }
-        // (if projected ? occurrenceIds then { occurrenceIds = occurrenceIds'; } else { });
+        // (if projected ? occurrenceIds then { occurrenceIds = occurrenceIds'; } else { })
+        // (if projected ? recordIds then { recordIds = recordIds'; } else { });
       inherit diagnostics check;
       # THE DERIVED CLASSIFICATION, materialised (ADR-0012 clause 2): the well-formed subtree routes
       # that are OPEN (walk `across`), by route identity; every other subtree route is enclosed.

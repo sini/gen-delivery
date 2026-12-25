@@ -246,6 +246,19 @@ let
   # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
   # puts one more plain hop between them.
   twoUserRun = twoUserRunWith { };
+  # the published record of that host: how many contents stand in it, and what `Pplaced` leads to
+  placedInTheRecord =
+    p:
+    let
+      inherit (p.occurrenceGraph.n) items;
+    in
+    {
+      items = builtins.length (builtins.attrNames items);
+      below = map (k: {
+        instance = lib.hasPrefix ''["aspect-instance:'' k;
+        leads = items.${k}.successors;
+      }) items.${builtins.toJSON [ "Pplaced" ]}.successors;
+    };
   # `opts` extends `project`'s options; `read` takes the projection (default: the realized marks).
   twoUserRunWith =
     {
@@ -350,7 +363,7 @@ let
     "^"
     + lib.escapeRegex "gen-aspects: aspect `${loc}`: a context closure reached a gen-aspects-typed position. ";
 
-  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
+  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; arrives; nestedAt; recordsAt; recordOf; placedAt; declined = { reaches; arrives; nestedAt; }; containment; innermost; }, each an attrset";
   memberUnknown = "gen-delivery: project: node 'server' names aspect 'ghost' as a member, and no aspect has that key";
   memberNotIdentifier =
     "gen-delivery: project: node 'server' lists a member that is not an aspect identifier (a set); "
@@ -974,9 +987,9 @@ in
       expr = fx.mCw "nomit";
       expectedError.msg = exactly (undecided "nomit" "p" null);
     };
-    # Arm 1 needs the scope's edge entry: an instance with no `nestedAt.<node>` entry meets the
-    # no-instance door even where `declined.nestedAt.<node>` lists the id (a hand-built or sliced
-    # relation).
+    # Arm 1 needs the scope's edge entry: an instance with no `arrives.<node>` entry meets the
+    # no-instance door even where `declined.arrives.<node>` lists the id (a hand-built or sliced
+    # relation). What is cut is `arrives`, the view delivery reads; `nestedAt`, the edges by record, stays whole.
     # RED (arm 1 read before the entry check): `nhe` delivers `[ eu ]`.
     test-declined-without-an-edge-entry-names-the-no-instance-door =
       let
@@ -986,8 +999,8 @@ in
         expr = fx.withViewCw (
           fx.relCw
           // {
-            nestedAt = fx.relCw.nestedAt // {
-              nhe = removeAttrs fx.relCw.nestedAt.nhe [ eu ];
+            arrives = fx.relCw.arrives // {
+              nhe = removeAttrs fx.relCw.arrives.nhe [ eu ];
             };
           }
         ) "nhe";
@@ -1016,12 +1029,12 @@ in
       };
       expectedError.msg = exactly (noInstance "na" "s" null);
     };
-    # W4: `e@nb`'s nested entry is absent, so its `q` is undecided there.
+    # W4: `e@nb`'s entry in `arrives`, the view delivery reads, is cut, so its `q` is undecided there.
     test-instance-without-a-nested-entry-names-the-instance-scope-door = {
       expr = fx.withView (
         fx.rel
         // {
-          nestedAt = fx.rel.nestedAt // {
+          arrives = fx.rel.arrives // {
             nb = { };
           };
         }
@@ -1308,52 +1321,70 @@ in
           unable = "aa";
         };
 
-    # ── A PLACED GUARD UNDER A BOUND OCCURRENCE keeps the sealed refusal (den-hoag-42j86 subset) ──
-    # Reached only from inside `memPlaced`'s instance (bound to `u1`) through the plain `Pplaced`, at one
-    # or two plain hops, the placed guard's binding is undecided (den-hoag-vy2fy), so its site refuses
-    # by name as it did before 42j86, never delivering to both users. RED (the full 42j86): rc 0 with
-    # `Qplaced` delivered twice.
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed = {
-      expr = builtins.deepSeq (twoUserRun [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    # ── A PLACED GUARD UNDER A BOUND OCCURRENCE is served there (den-hoag-vy2fy) ──
+    # Reached only from inside `memPlaced`'s instance (bound to `u1`) through the plain `Pplaced`, at one or two plain
+    # hops, the placed guard takes the `user` of the way that led to it: each content arrives once, for `u1` alone. The
+    # order is nixpkgs' for modules that import what the aspects list. RED: `Qplaced` twice (a guard delivered to both
+    # users, the full den-hoag-42j86), or refused as sealed (its binding left open, main before the binding records).
+    test-a-placed-guard-under-a-bound-occurrence-is-served-once = {
+      expr = twoUserRun [ "memPlaced" ];
+      expected = [
+        "Qplaced"
+        "Pplaced"
+        "memPlaced"
+      ];
     };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed = {
-      expr = builtins.deepSeq (twoUserRun [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-is-served-once = {
+      expr = twoUserRun [ "memPlaced2" ];
+      expected = [
+        "Qplaced"
+        "Pplaced"
+        "P2"
+        "memPlaced2"
+      ];
     };
-    # The same refusal on the two other readers of the one relation (den-hoag-zln6g): the requested
-    # order, and the published record's successors. Neither reopens the refused edge.
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
-      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    # The same on the two other readers of the one relation (den-hoag-zln6g): the requested order, and the published
+    # record, where `Pplaced` leads to one instance, the guard's, and that one to nothing.
+    test-a-placed-guard-under-a-bound-occurrence-is-served-once-in-preorder = {
+      expr = twoUserRunWith { opts.order = "preorder"; } [ "memPlaced" ];
+      expected = [
+        "Qplaced"
+        "Pplaced"
+        "memPlaced"
+      ];
     };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
-      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-is-served-once-in-preorder = {
+      expr = twoUserRunWith { opts.order = "preorder"; } [ "memPlaced2" ];
+      expected = [
+        "Qplaced"
+        "Pplaced"
+        "P2"
+        "memPlaced2"
+      ];
     };
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
-      expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
-      } [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    test-a-placed-guard-under-a-bound-occurrence-is-served-once-in-the-record = {
+      expr = twoUserRunWith { read = placedInTheRecord; } [ "memPlaced" ];
+      expected = {
+        items = 3;
+        below = [
+          {
+            instance = true;
+            leads = [ ];
+          }
+        ];
+      };
     };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
-      expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
-      } [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
+    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-is-served-once-in-the-record = {
+      expr = twoUserRunWith { read = placedInTheRecord; } [ "memPlaced2" ];
+      expected = {
+        items = 4;
+        below = [
+          {
+            instance = true;
+            leads = [ ];
+          }
+        ];
+      };
     };
     # `order` is one of two disciplines, refused by name otherwise, at the projection's root.
     test-an-unknown-order-is-refused-by-name = {

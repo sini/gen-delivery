@@ -87,10 +87,21 @@ members, in declared order:
   since two packages with one output path compare equal. Content nested past gen-aspects' depth
   budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
+- an element **given by value** (`includes = [ config.aspects.r ]`) lies one import deeper than one listed by name,
+  as in nixpkgs, and one more each time an aspect that lists it is taken by value (`ed = config.aspects.other;`).
+  What stands unnamed or by value inside it goes down with it; what it lists by name does not. An aspect that is
+  only another one lies one deeper as well. An aspect one node reaches several ways is delivered once, at the depth
+  of the first;
+- an **edited copy** listed by value (`includes = [ (config.aspects.r // { .. }) ]`) is no reference to `r`: where its class content or its list
+  says something else than `r`, it is delivered as content written there, beside `r` where the node reaches that too. A copy of an aspect that holds
+  a function is fired first, then written over. A function the edit itself brings into a plain aspect's list is **refused by name** at a node where
+  it would say something: write it as an aspect of its own;
+- where an aspect module **writes into an element**, a value listed in a function's result is that element, with what the module writes, beside
+  the aspect. In a plain aspect's own list it stays a reference, and such content is **not delivered**;
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the
-  node, the instances `reaches.<node>.<aspect>` lists; inside an instance, those the relation lists
-  for it AT THAT NODE, `nestedAt.<node>.<instance>.<aspect>` (a nested include fans out at the meet
+  node, the instances `reaches.<node>.<aspect>` lists; inside an instance, those the relation says
+  arrive below it AT THAT NODE, `arrives.<node>.<instance>.<aspect>` (a nested include fans out at the meet
   of its vertex and the reading node, so one shared vertex has nested edges per node). Each instance delivers its vertex's `entry`, and its includes are
   followed the same way. A static aspect is always reached at node scope, wherever it is reached from.
   `project` reads the relation and never mints an instance;
@@ -156,6 +167,8 @@ Determinate identical, Lix within 0.4%), linear in the node count. Reading one n
 membership lift's vertex list) plus 1,432 for its order query. That is the graph layer only; an
 entity's class fixpoint, which this does not touch, dominates its cost. gen-delivery is not yet a
 member of the hub's perf bench, so no bench row measures this.
+
+**Element records.** `recordIds.<node>.<delivery class>` stands beside `elementIds`, one list per element: the records it belongs to (`null` for the node itself; `null` in place of the list for a forwarded bundle). An element id names content and leads to no edges; its records lead to them, through the relation's `nestedAt`. A finished relation is read only. `project` still accepts one as its argument: editing `arrives` changes the lines without a message, editing a record changes nothing that is delivered. To leave something out, leave it out of the declarations, before the walk.
 
 **Element identity.** Each node entry carries `elementIds = { <delivery class> = [ <id or null> … ]; }`
 beside `classes`, with the same keys and, per class, one entry per delivered module at its position:
