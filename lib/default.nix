@@ -1865,7 +1865,28 @@ let
         in
         {
           classes = builtins.seq _collisionCheck (
-            builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
+            if (instances.outranked or { }).${nodeName} or { } == { } then
+              builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
+            else
+              # Another definition of the same aspect, in an instance of its own, outranks a class
+              # value here (gen-aspects `outranked`): its element is an empty module, so the lists
+              # stay positional. An element's WHNF asks nothing.
+              builtins.mapAttrs (
+                _: d:
+                map (
+                  r:
+                  let
+                    v = r.entry.${d.a};
+                    gone = r.eid == r.oid && instances.outranked.${nodeName}.${d.a} or { } ? ${r.oid};
+                  in
+                  if builtins.isAttrs v && builtins.attrNames v == [ "imports" ] then
+                    v // { imports = if gone then [ ] else v.imports; }
+                  else if gone then
+                    { imports = [ ]; }
+                  else
+                    v
+                ) d.elements
+              ) delivered
           );
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
@@ -2103,7 +2124,8 @@ let
         else if
           builtins.isAttrs v
           &&
-            builtins.attrNames v == [
+            # `outranked` may be absent: a relation made by hand need not say it
+            builtins.attrNames (removeAttrs v [ "outranked" ]) == [
               "containment"
               "declined"
               "innermost"
