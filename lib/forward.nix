@@ -2079,8 +2079,9 @@ let
           }
         else
           {
+            # `byClass` is the projection's view of the classes this rewrites, so it goes with them
             entry =
-              nc
+              removeAttrs nc [ "byClass" ]
               // {
                 classes = mapAttrs (c: _: cells.${c}.classes) cells;
               }

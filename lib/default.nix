@@ -361,6 +361,26 @@ let
     let
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       classesOf = deliveryClassesOf cnf;
+      # ── ONE CLASS, READ WHERE IT IS DEMANDED ──
+      # A node's `classes` has a key for each delivery class with content, so reading one class of it
+      # asks every element whether it carries every class: `home = mkIf user.wantsHome ..` is opened by
+      # a read of nixos. `byClass` holds the same lists keyed by every DECLARED delivery class, its key
+      # set read off the declaration (gen-aspects' `keyCategory`), never off content, so a read of one
+      # class asks each element about that class alone (`carries`), and about the authored classes
+      # that land in it. A class with no content there is `[ ]`. The collision refusal is per delivery
+      # class: two authored classes with content in another one do not stop this one.
+      declaredClasses =
+        let
+          category = aspects.keyCategory cnf;
+        in
+        builtins.filter (k: category k == "class") (builtins.attrNames (cnf.keySemantics or { }));
+      carries = entry: a: entry ? ${a} && aspects.hasClassContent entry.${a};
+      # Per node: the authored classes keyed under each delivery class (`deliveryClasses`).
+      authoredBy =
+        nodeName: builtins.groupBy (a: (deliveryClasses.${nodeName} or { }).${a} or a) declaredClasses;
+      oneAuthored =
+        nodeName: dc: as:
+        if builtins.length as > 1 then throw (deliveryCollisionRefusal nodeName dc as) else as;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
       # named value keyed by its own sighting (gen-aspects `includeSitesOfInstance`).
       sitesOfInstance = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
@@ -920,6 +940,7 @@ let
               i
               // {
                 classes = builtins.seq refusedAt.${v} (classesOf (contentOf i));
+                carries = a: builtins.seq refusedAt.${v} (carries (contentOf i) a);
               }
             )
           )
@@ -1302,7 +1323,19 @@ let
               let
                 c = contentItem item i site;
               in
-              if c ? k2 then [ ] else [ (c // { classes = classesOf (contentOf c); }) ] ++ unnamedBelow c
+              if c ? k2 then
+                [ ]
+              else
+                [
+                  (
+                    c
+                    // {
+                      classes = classesOf (contentOf c);
+                      carries = carries (contentOf c);
+                    }
+                  )
+                ]
+                ++ unnamedBelow c
           ) (itemSites item)
         );
       # The item keys a relation (`relationOf`) reaches from its start keys.
@@ -1760,6 +1793,7 @@ let
               dropped
               ;
             counts = countsOf table;
+            countOf = countOfIn table;
           }
         else
           # THE PLAIN REACH. S holds the node of every named copy it reaches, so a set with none has
@@ -1772,7 +1806,14 @@ let
             alias = noAlias;
             dropped = noDropped;
             counts = countsOf table;
+            countOf = countOfIn table;
           };
+      # One authored class's count, asking each delivered item about that class alone.
+      countOfIn =
+        table:
+        prelude.genAttrs declaredClasses (
+          a: builtins.length (builtins.filter (i: i.carries a) (builtins.attrValues table))
+        );
       countsOf =
         table:
         builtins.mapAttrs (_: builtins.length) (
@@ -1862,32 +1903,45 @@ let
             else
               acc
           ) null (builtins.attrNames groups);
-        in
-        {
-          classes = builtins.seq _collisionCheck (
+          listOf =
             if (instances.outranked or { }).${nodeName} or { } == { } then
-              builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
+              d: map (r: r.entry.${d.a}) d.elements
             else
               # Another definition of the same aspect, in an instance of its own, outranks a class
               # value here (gen-aspects `outranked`): its element is an empty module, so the lists
               # stay positional. An element's WHNF asks nothing.
-              builtins.mapAttrs (
-                _: d:
-                map (
-                  r:
-                  let
-                    v = r.entry.${d.a};
-                    gone = r.eid == r.oid && instances.outranked.${nodeName}.${d.a} or { } ? ${r.oid};
-                  in
-                  if builtins.isAttrs v && builtins.attrNames v == [ "imports" ] then
-                    v // { imports = if gone then [ ] else v.imports; }
-                  else if gone then
-                    { imports = [ ]; }
-                  else
-                    v
-                ) d.elements
-              ) delivered
-          );
+              d:
+              map (
+                r:
+                let
+                  v = r.entry.${d.a};
+                  gone = r.eid == r.oid && instances.outranked.${nodeName}.${d.a} or { } ? ${r.oid};
+                in
+                if builtins.isAttrs v && builtins.attrNames v == [ "imports" ] then
+                  v // { imports = if gone then [ ] else v.imports; }
+                else if gone then
+                  { imports = [ ]; }
+                else
+                  v
+              ) d.elements;
+        in
+        {
+          classes = builtins.seq _collisionCheck (builtins.mapAttrs (_: listOf) delivered);
+          byClass = builtins.mapAttrs (
+            dc: as:
+            let
+              with' = oneAuthored nodeName dc (
+                builtins.filter (a: builtins.any (r: carries r.entry a) reached) as
+              );
+            in
+            if with' == [ ] then
+              [ ]
+            else
+              listOf {
+                a = builtins.head with';
+                elements = builtins.filter (r: carries r.entry (builtins.head with')) reached;
+              }
+          ) (authoredBy nodeName);
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
           ids = builtins.seq _collisionCheck {
@@ -1925,6 +1979,20 @@ let
           builtins.seq _collisionCheck (
             builtins.mapAttrs (dc: as: sized nodeName dc counted.${builtins.head as}) groups
           );
+      # `byClass` on the shared path: a list's length from the shared per-class count, its elements
+      # from O's `byClass`, as `sized` does for `classes`.
+      sharedByClassOf =
+        nodeName: shared:
+        builtins.mapAttrs (
+          dc: as:
+          let
+            with' = oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as);
+            n = shared.countOf.${builtins.head with'};
+            xs = ordersOf.${nodeName}.byClass.${dc};
+            checked = if builtins.length xs == n then xs else throw (projectionParityRefusal nodeName dc false);
+          in
+          if with' == [ ] then [ ] else builtins.genList (i: builtins.elemAt checked i) n
+        ) (authoredBy nodeName);
       # Per node, shared by its entry and by `occurrenceIds`.
       sharedOf = builtins.mapAttrs sharedReach nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
@@ -1949,6 +2017,11 @@ let
             ordersOf.${nodeName}.classes
           else
             sharedClassesOf nodeName sharedOf.${nodeName}.counts;
+        byClass =
+          if sharedOf.${nodeName} == null then
+            ordersOf.${nodeName}.byClass
+          else
+            sharedByClassOf nodeName sharedOf.${nodeName};
         elementIds = ordersOf.${nodeName}.ids.elementIds;
       }) nodes;
       # `{ <node> = { <delivery class> = [ <instance id> ]; }; }`: each element's CONTRIBUTING
