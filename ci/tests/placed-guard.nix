@@ -4,7 +4,7 @@
 # supplies `host`, `bare` supplies none; the coordinate set is declared, so `bare` declines it.
 #
 # Each cell reads REALIZED marks (the list merge reverses module order, so a value reads
-# last-delivered first). RED for every target cell (gen-aspects before 42j86): `project` refuses the
+# last-delivered first, a guard's content in the place it is written in). RED for every target cell (gen-aspects before 42j86): `project` refuses the
 # site as sealed.
 {
   genDelivery,
@@ -202,34 +202,34 @@ in
       };
       expected = {
         unbound = [
+          "Qplaced"
+          "Qplaced"
           "Pplaced"
-          "Qplaced"
-          "Qplaced"
         ];
         mixed = [
-          "Pplaced"
           "Qplaced"
           "Qplaced"
           "memPlaced"
+          "Pplaced"
         ];
         mixedRev = [
+          "Qplaced"
+          "Qplaced"
           "Pplaced"
-          "Qplaced"
-          "Qplaced"
           "memPlaced"
         ];
         diamond = [
+          "Qplaced"
+          "Qplaced"
           "Pplaced"
-          "D"
-          "Qplaced"
-          "Qplaced"
           "memPlaced"
+          "D"
         ];
         diamondRev = [
+          "Qplaced"
+          "Qplaced"
           "Pplaced"
           "D"
-          "Qplaced"
-          "Qplaced"
           "memPlaced"
         ];
       };
@@ -251,8 +251,8 @@ in
       expected = {
         reached = {
           box = [
-            "a"
             "g"
+            "a"
           ];
           bare = [ "a" ];
         };
@@ -305,11 +305,11 @@ in
         };
         expected = {
           repeated = [
+            "g"
+            "g"
+            "g"
             "b"
             "a"
-            "g"
-            "g"
-            "g"
           ];
           contentRepeated = [
             "c"
@@ -364,16 +364,16 @@ in
       };
       expected = {
         dedup = [
+          "g"
           "b"
           "a"
-          "g"
         ];
         diamond = [
+          "g"
           "s"
           "r"
           "l"
           "top"
-          "g"
         ];
       };
     };
@@ -411,19 +411,19 @@ in
         expected = {
           collision = {
             box = [
-              "b"
-              "a"
               "gb"
               "ga"
+              "b"
+              "a"
             ];
             vertices = 2;
           };
           equalTerms = {
             box = [
+              "g"
+              "g"
               "b"
               "a"
-              "g"
-              "g"
             ];
             vertices = 2;
           };
@@ -524,15 +524,15 @@ in
         expected = {
           named = {
             box = [
-              "a"
               "n"
+              "a"
             ];
             bare = [ "a" ];
           };
           bodyEdit = {
             box = [
-              "a"
               "n"
+              "a"
             ];
             bare = [ "a" ];
           };
@@ -561,10 +561,10 @@ in
           ];
         }).box;
       expected = [
+        "g"
+        "g"
         "b"
         "a"
-        "g"
-        "g"
       ];
     };
     # A14: a placed guard inside anonymous content; a placed guard whose body includes a named node
@@ -610,15 +610,15 @@ in
       };
       expected = {
         nestedInContent = [
+          "g"
           "i"
           "a"
-          "g"
         ];
         bodyIncludes = [
-          "z"
-          "a"
           "gi"
+          "z"
           "g"
+          "a"
         ];
       };
     };
@@ -654,8 +654,8 @@ in
       expected = {
         named = {
           box = [
-            "a"
             "n"
+            "a"
           ];
           bare = [ "a" ];
         };

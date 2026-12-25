@@ -89,9 +89,11 @@ in
     # Re-pinned for the guard carrier's declared-law fold (`03477108…` before): the only change is
     # `na`'s realized marks in both worlds, `[ha web q e guard attr p]` → `[ha guard attr web q e p]`,
     # the order `include-closure.test-instances-vary-by-entity` pins.
+    # Re-pinned for a function's content standing where it is written (den-hoag-hc8q7, `38587644…` before): realized
+    # marks change order alone, `na`'s to `[ha q e guard attr p web]`; no mark and no id is gained or lost.
     test-projection-equals-the-walk-only-projection = {
       expr = builtins.hashString "sha256" (builtins.toJSON (outputOf (fxWith scope)));
-      expected = "3858764463dfd733dd07aceedff44bbbea1fa20db8fa9a82c6fe5bf0725aff61";
+      expected = "82372efb0bc13e13d7356bd7dbc58fb834c68a376da5b55d49c8e80855533f98";
     };
   };
 }

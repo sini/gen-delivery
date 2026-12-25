@@ -24,13 +24,32 @@
   genMerge,
   nixpkgs,
   prelude,
+  term,
   ...
 }:
 let
   inherit (aspects) guard pred;
   inherit (nixpkgs) lib;
   t = genMerge.types;
-  cnf.keySemantics.nixos.category = "class";
+  # `ref` answers a door body (what a context function is lowered to): an unnamed element that holds a named value
+  cnf = {
+    keySemantics.nixos.category = "class";
+    ref = _: {
+      right = {
+        output = {
+          nixos.marks = [ "g" ];
+          includes = [
+            {
+              nixos.marks = [ "u" ];
+              includes = [ v ];
+            }
+            "a"
+          ];
+        };
+        scope = { };
+      };
+    };
+  };
   ev =
     mods:
     (genMerge.evalModuleTree { } (
@@ -405,35 +424,35 @@ in
     };
     expected = {
       joined = [
-        "a"
-        "igloo"
         "v"
+        "a"
         "g"
+        "igloo"
       ];
       joinedGenMerge = [
-        "a"
-        "igloo"
         "v"
+        "a"
         "g"
+        "igloo"
       ];
       nested = [
-        "a"
-        "igloo"
         "vn-inner"
         "vn"
+        "a"
         "g"
+        "igloo"
       ];
       other = [
-        "a"
-        "igloo"
         "v"
+        "a"
         "g"
+        "igloo"
       ];
       both = [
         "v"
         "a"
-        "igloo"
         "g"
+        "igloo"
       ];
       sameAsBase = [
         true
@@ -477,6 +496,95 @@ in
     };
   };
 
+  # WHERE A NAMED VALUE IN A GUARD'S BODY STANDS: where it is written, as the same value without a name and as the
+  # program with the guard written as its body (`plain`, the order nixpkgs gives), for content nested in it too. RED
+  # with the value published at another import depth than its neighbours: `[ "g" "v" ]`.
+  flake.tests.one-form-whether-joined.test-a-named-value-in-a-guard-stands-where-it-is-written =
+    let
+      marks = x: { nixos.marks = [ x ]; };
+      at =
+        wrap: x:
+        (read {
+          igloo.includes = [ (wrap (marks "g" // { includes = [ x ]; })) ];
+          iceberg = { };
+        }).marks;
+      forms = x: {
+        guarded = at (guard isIgloo) x;
+        plain = at (b: b) x;
+      };
+      both = l: {
+        guarded = l;
+        plain = l;
+      };
+    in
+    {
+      expr = {
+        named = forms v;
+        unnamed = forms (marks "v");
+        nested = forms vn;
+        # in the output of a door body
+        fired =
+          (read {
+            igloo.includes = [
+              (guard isIgloo (
+                term.ref (
+                  builtins.toJSON {
+                    declared = {
+                      reads = [ "host" ];
+                      site = "out";
+                    };
+                  }
+                )
+              ))
+            ];
+            a = marks "a";
+            iceberg = { };
+          }).marks;
+        # written beside the guard, where the aspect type has folded it: it is not moved again
+        beside =
+          (read (
+            genMerge.mkMerge [
+              {
+                igloo.includes = [ "ed" ];
+                a = marks "a";
+                iceberg = { };
+                ed.includes = [
+                  v
+                  "a"
+                ];
+              }
+              { ed = guard isIgloo (marks "g"); }
+            ]
+          )).marks;
+      };
+      expected = {
+        named = both [
+          "v"
+          "g"
+        ];
+        unnamed = both [
+          "v"
+          "g"
+        ];
+        nested = both [
+          "vn-inner"
+          "vn"
+          "g"
+        ];
+        fired = [
+          "v"
+          "a"
+          "u"
+          "g"
+        ];
+        beside = [
+          "a"
+          "v"
+          "g"
+        ];
+      };
+    };
+
   # A named value in igloo's guard that includes a guard by key: igloo still evaluates, and as it
   # does alone, when iceberg includes the same value.
   flake.tests.one-form-whether-joined.test-a-guard-inside-a-guarded-value-still-answers = {
@@ -496,11 +604,11 @@ in
       if r.success then r.value else "REFUSED";
     expected = {
       joined = [
-        "a"
-        "igloo"
         "gg"
         "vG"
+        "a"
         "g"
+        "igloo"
       ];
       sameAsAlone = true;
     };

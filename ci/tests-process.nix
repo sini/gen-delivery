@@ -26,6 +26,7 @@
             ]
           }:$PATH
           export cells=${./tests-process-cells.nix} libSrc=${../lib} fixtureSrc=${./one-host-fixture.nix}
+          export recordsFixtureSrc=${./binding-records-fixture.nix}
           export genPreludeSrc=${inputs.gen-prelude} genAlgebraSrc=${inputs.gen-algebra}
           export genScopeSrc=${inputs.gen-scope} genAspectsSrc=${inputs.gen-aspects}
           export genIdentitySrc=${inputs.gen-aspects.inputs.gen-identity}
@@ -142,6 +143,7 @@
               --argstr arm "$a" \
               --argstr libSrc "$libSrc" \
               --argstr fixtureSrc "$fixtureSrc" \
+              --argstr recordsFixtureSrc "$recordsFixtureSrc" \
               --argstr genPreludeSrc "$genPreludeSrc" \
               --argstr genIdentitySrc "$genIdentitySrc" \
               --argstr genGraphSrc "$genGraphSrc" \
@@ -171,6 +173,8 @@
             [ -s "$TMPDIR/stats" ] || die "$1" "n=$2: could not measure, no statistics written"
             thunks=$(sed -n 's/.*"nrThunks": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
             [ -n "$thunks" ] || die "$1" "n=$2: could not measure, no nrThunks in the statistics"
+            calls=$(sed -n 's/.*"nrFunctionCalls": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
+            [ -n "$calls" ] || die "$1" "n=$2: could not measure, no nrFunctionCalls in the statistics"
             statBytes "$1" "$TMPDIR/stats" "$fam"
             resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
           }
@@ -368,6 +372,34 @@
           esac
           [ "$zg" -le "$zcap" ] \
             || die nested-copies "the fleet's read grows by more than $zcap thunks from 10 to 20 hosts: $zg ($z1 / $z2 thunks)"
+
+          # A reader inside a reader (den-hoag-0f82s): a level costs the same at every depth. RED where a reader is
+          # evaluated a second time to judge a class function's value: the step doubles with every level.
+          at nestedReader 2 1; d1=$thunks
+          at nestedReader 4 1; d2=$thunks
+          at nestedReader 6 1; d3=$thunks
+          [ "$d2" -gt "$d1" ] || die nested-reader "could not measure: the read does not grow from 2 to 4 levels ($d1 / $d2 thunks)"
+          echo "nested-reader: $((d2 - d1)) thunks from 2 to 4 levels, $((d3 - d2)) from 4 to 6"
+          [ $(((d3 - d2) * 100)) -le $(((d2 - d1) * 101)) ] \
+            || die nested-reader "two levels cost $((d2 - d1)) thunks at 2 and $((d3 - d2)) at 4: the cost of a level grows with the depth"
+          # Functions and options in one submodule, both n: one answer serves them all. RED where every function asks the
+          # submodule for its options: a step grows with n.
+          at oneSubmodule 20 190; o1=$bytes
+          at oneSubmodule 40 780; o2=$bytes
+          at oneSubmodule 80 3160; o3=$bytes
+          [ "$o2" -gt "$o1" ] || die one-submodule "could not measure: the read does not grow from 20 to 40 ($o1 / $o2 B)"
+          echo "one-submodule: $((o2 - o1)) B from 20 to 40 functions, $((o3 - o2)) B from 40 to 80"
+          [ $(((o3 - o2) * 100)) -le $(((o2 - o1) * 206)) ] \
+            || die one-submodule "40 more functions cost $((o3 - o2)) B, 20 more $((o2 - o1)) B: the cost of a function grows with the options beside it"
+          # The same below an `either` inside another submodule, which brings the answer of its own.
+          at oneSubmoduleWithin 20 190; o1=$bytes
+          at oneSubmoduleWithin 40 780; o2=$bytes
+          at oneSubmoduleWithin 80 3160; o3=$bytes
+          [ "$o2" -gt "$o1" ] || die one-submodule-within "could not measure: the read does not grow from 20 to 40 ($o1 / $o2 B)"
+          echo "one-submodule-within: $((o2 - o1)) B from 20 to 40 functions, $((o3 - o2)) B from 40 to 80"
+          [ $(((o3 - o2) * 100)) -le $(((o2 - o1) * 206)) ] \
+            || die one-submodule-within "40 more functions cost $((o3 - o2)) B, 20 more $((o2 - o1)) B: the cost of a function grows with the options beside it"
+
           export NIX_COUNT_CALLS=1
           at callsOneGuard 1000 1002
           unset NIX_COUNT_CALLS
@@ -620,6 +652,26 @@
             done
           done
 
+          # THE BINDING RECORDS GROW IN A STRAIGHT LINE, read in FUNCTION CALLS: a step that goes through everybody's rows
+          # once per user calls a function for each and allocates no thunk, so a thunk bound passed it (gen-aspects, R3).
+          # Three sizes per axis: one more user, part or level costs in the second stretch at most a tenth more than in
+          # the first. The bound is on the growth alone, so a library that gets cheaper never fails it.
+          straight() {
+            local axis="$1" n1="$2" v1="$3" n2="$4" v2="$5" n3="$6" v3="$7" c1 c2 c3 s1 s2
+            at "records-$axis" "$n1" "$v1"; c1=$calls
+            at "records-$axis" "$n2" "$v2"; c2=$calls
+            at "records-$axis" "$n3" "$v3"; c3=$calls
+            s1=$(((c2 - c1) * 100 / (n2 - n1))) s2=$(((c3 - c2) * 100 / (n3 - n2)))
+            echo "records-$axis: $((s1 / 100)) / $((s2 / 100)) function calls per step over n = $n1..$n2..$n3 ($c1 / $c2 / $c3)"
+            [ "$s1" -gt 0 ] && [ "$s2" -gt 0 ] || die "records-$axis" "could not measure: no growth ($c1 / $c2 / $c3)"
+            [ "$((s2 * 10))" -le "$((s1 * 11))" ] \
+              || die "records-$axis" "function calls grow faster than n: $((s1 / 100)) then $((s2 / 100)) per step"
+          }
+          straight users 20 101 60 301 180 901
+          straight parts 5 51 20 201 80 801
+          straight depth 5 55 15 65 45 95
+          straight mixed 20 107 60 307 180 907
+
           evalCell project-with-dead 0 --option abort-on-warn true
           [ "$rc" -eq 0 ] && [ "$val" = 1 ] || die project-with-dead "expected a single reached module, got $rc $val"
           if grep -Fq 'gen-aspects: nested aspect(s)' "$TMPDIR/err"; then
@@ -635,8 +687,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
-          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "173" ] || die runner "expected 173 evaluations, ran $ran"
+          echo "tests-process: 49 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

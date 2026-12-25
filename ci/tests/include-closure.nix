@@ -330,8 +330,8 @@ in
       };
       expected = {
         split = [
-          "fn"
           "attr"
+          "fn"
         ];
         single = [ "fn" ];
       };
@@ -361,8 +361,8 @@ in
       expected = {
         split = [
           "ssh"
-          "fn"
           "attr"
+          "fn"
         ];
         single = [
           "ssh"
@@ -515,19 +515,19 @@ in
       expected = {
         na = [
           "ha"
+          "q"
+          "e"
           "guard"
           "attr"
-          "web"
-          "q"
-          "e"
           "p"
+          "web"
         ];
         nb = [
-          "hb"
-          "web"
           "r"
+          "hb"
           "q"
           "e"
+          "web"
         ];
       };
     };
@@ -761,8 +761,8 @@ in
         nested = [ "eu" ];
         omittedMember = true;
         conditionTrue = [
-          "home"
           "hm"
+          "home"
         ];
         memberHanded = [ "p" ];
       };
@@ -802,8 +802,8 @@ in
         nested = true;
         omittedMember = true;
         conditionTrue = [
-          "home"
           "hm"
+          "home"
         ];
         memberHanded = [ "p" ];
       };

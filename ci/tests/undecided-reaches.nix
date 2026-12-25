@@ -277,12 +277,12 @@ in
         tableOnly = tableOnly left;
       };
       expected = {
-        guardInAGuard = unnamed;
+        guardInAGuard = present;
         otherTree = unnamed;
         otherTreeOnTheSharedPath = unnamed;
         declared = present;
         holderExcluded = absent;
-        tableOnly = absent;
+        tableOnly = present;
       };
     };
 
@@ -378,7 +378,7 @@ in
 
   # A guard written on a plain aspect that only a user's instance reaches: which user it is for is open,
   # and the order refuses it. CONTROL: listed by the host too, it is decided there.
-  flake.tests.undecided-reaches.test-a-guard-with-an-open-binding-is-named =
+  flake.tests.undecided-reaches.test-a-guard-under-a-bound-guard-is-served =
     let
       defs = {
         p = holds [ (guard on (holds [ "a" ])) ];
@@ -397,7 +397,7 @@ in
         );
       };
       expected = {
-        underAUser = refused;
+        underAUser = present;
         listedToo = present;
       };
     };
