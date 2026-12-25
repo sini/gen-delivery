@@ -392,7 +392,8 @@ gen-delivery: forward: route example/motd: placement segment is a function; a pl
 
 Content arrives at a target as modules at the resolved path, `<path> = _: { imports = [ … ]; }`, so
 the receiving class reads a module there: declare a submodule at that path, or place at `[ ]`,
-the target's own level.
+the target's own level. A target's own content stands once at that level, where it was declared: a
+route that brings it back there, as a subtree gather rooted at its own target does, adds nothing.
 
 Every refusal raised while placing content is raised inside the target's own module: the target
 refuses when read, and the rest of the realization stays usable. `check` gathers the failing routes,

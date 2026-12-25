@@ -446,7 +446,7 @@
           dbg=$((db1024 - db512))
           echo "forward-depth-growth: $dbg B over d = 512..1024 against $dbd over 32..64 ($((dbg / 512)) / $((dbd / 32)) per hop; totalBytes $dx512 / $dx1024)"
           [ "$dbg" -gt 0 ] || die forward-depth "could not measure: no bytes over d = 512..1024 ($db512 / $db1024)"
-          pinned forward-depth "B over d = 512..1024" "$dbg" 33709251 18644163 33796096
+          pinned forward-depth "B over d = 512..1024" "$dbg" 33709252 18644164 33796096
           [ $((dbg * 32 * 100)) -le $((dbd * 512 * 108)) ] \
             || die forward-depth "a hop's bytes grow with the relay's depth: $dbg B over d = 512..1024 against $dbd B over 32..64, more than 8% per hop"
 
@@ -473,7 +473,7 @@
           lbg=$((lb1024 - lb512))
           echo "forward-ladder-growth: $lbg B over d = 512..1024 against $lbd over 32..64 ($((lbg / 512)) / $((lbd / 32)) per level; totalBytes $lx512 / $lx1024)"
           [ "$lbg" -gt 0 ] || die forward-ladder "could not measure: no bytes over d = 512..1024 ($lb512 / $lb1024)"
-          pinned forward-ladder "B over d = 512..1024" "$lbg" 50202405 27207461 50348832
+          pinned forward-ladder "B over d = 512..1024" "$lbg" 50202406 27207462 50348832
           [ $((lbg * 32 * 100)) -le $((lbd * 512 * 115)) ] \
             || die forward-ladder "a twin merge level's bytes grow with the ladder's depth: $lbg B over d = 512..1024 against $lbd B over 32..64, more than 15% per level"
           at mergeDepth 1 1; mt1=$thunks

@@ -866,6 +866,120 @@ let
     };
   };
 
+  # ── A target's own content, returned ──
+  # Class `r`'s terminal lists its modules in order, each as its path and its text. `m` holds M, `n` N,
+  # `o` O; `m` takes `n`'s whole cell, which holds `m`'s M beside what `more` adds.
+  leavesAt =
+    at: v:
+    if builtins.isFunction v then
+      leavesAt at (v { })
+    else if v ? text then
+      [ "${at}${v.text}" ]
+    else if v ? imports then
+      builtins.concatMap (leavesAt at) v.imports
+    else
+      builtins.concatMap (k: leavesAt "${at}${k}/" v.${k}) (builtins.attrNames v);
+  returnTerminals.r = { modules, ... }: builtins.concatMap (leavesAt "") modules;
+  returnCells = {
+    m.r = [
+      [
+        "om"
+        { text = "M"; }
+      ]
+    ];
+    n.r = [
+      [
+        "on"
+        { text = "N"; }
+      ]
+    ];
+    o.r = [
+      [
+        "oo"
+        { text = "O"; }
+      ]
+    ];
+    p.r = [ ];
+  };
+  into =
+    name: order: node: select: path:
+    route {
+      inherit name select path;
+      order = [ order ];
+      from = {
+        class = "r";
+        inherit node;
+      };
+    };
+  returnedWith =
+    more:
+    let
+      r = run {
+        cells = returnCells;
+        extraTerminals = returnTerminals;
+        routes.r = {
+          n = [ (into "out" 0 "m" "declared" [ ]) ] ++ (more.n or [ ]);
+          m = [ (into "back" 0 "n" "cell" [ ]) ] ++ (more.m or [ ]);
+        }
+        // builtins.removeAttrs more [
+          "m"
+          "n"
+        ];
+      };
+    in
+    r.realized.r // { inherit (r) check; };
+  returned = returnedWith { p = [ (into "relay" 0 "m" "cell" [ ]) ]; };
+  # Two paths between the same cells, one a non-root placement: neither tree-shaped nor flat.
+  returnedBesidePlaced = returnedWith {
+    n = [ (into "low" 1 "o" "declared" [ "low" ]) ];
+    m = [ (into "again" 1 "n" "declared" [ ]) ];
+  };
+  # A relay that places by `captured`, which the shared carriage does not carry.
+  returnedBesideCaptured = returnedWith {
+    p = [
+      (into "cap" 0 "o" "cell" [
+        {
+          captured = "node";
+          path = [ "name" ];
+        }
+      ])
+    ];
+    m = [ (into "placed" 1 "p" "cell" [ ]) ];
+  };
+  selfGather =
+    let
+      p = fx.cellsToProjected { inherit (returnCells) m n; } // {
+        containment.e = {
+          parent = null;
+          marked = false;
+        };
+        innermost = {
+          m = [ ];
+          n = [ "e" ];
+        };
+      };
+      f = genDelivery.forward {
+        routes.r.m = [
+          {
+            name = "all";
+            producer = "m";
+            site = "fixture:all";
+            order = [ 0 ];
+            from = {
+              class = "r";
+              subtree = "m";
+              select = "declared";
+            };
+            recipe.importsAt = [ ];
+          }
+        ];
+      } returnTerminals p;
+    in
+    {
+      inherit (genDelivery.realize { } returnTerminals f.projected) r;
+      inherit (f) check;
+    };
+
   # ── G6: occurrence-once ──
   # A diamond: damask's o1 reaches pewter through two terminal-less relays, faille and gimp (one L,
   # two routes): one copy. An overlap: an item route plus a W1 of the same cell: one copy.
@@ -2189,6 +2303,115 @@ in
     test-g6-overlap-delivers-one-copy-in-first-declared-position = {
       expr = thread overlap "pewter";
       expected = "B\nA\nR";
+    };
+
+    # ── A target's own content, returned: it stands once, where it is declared ──
+    # RED: without the drop at the target's own level each read of `m` starts "M" "M".
+    test-returned-self-gather-delivers-own-content-once = {
+      expr = selfGather;
+      expected = {
+        check = true;
+        r = {
+          m = [
+            "M"
+            "N"
+          ];
+          n = [ "N" ];
+        };
+      };
+    };
+    test-returned-through-a-relay-delivers-own-content-once = {
+      expr = {
+        inherit (returned) check m n;
+      };
+      expected = {
+        check = true;
+        m = [
+          "M"
+          "N"
+        ];
+        n = [
+          "N"
+          "M"
+        ];
+      };
+    };
+    # A relay of `m` still carries M at its received position, before N.
+    test-returned-content-keeps-its-place-in-a-relay = {
+      expr = returned.p;
+      expected = [
+        "M"
+        "N"
+      ];
+    };
+    test-returned-beside-a-placed-merge-delivers-own-content-once = {
+      expr = returnedBesidePlaced.m;
+      expected = [
+        "M"
+        "low/O"
+        "N"
+      ];
+    };
+    test-returned-beside-a-captured-placement-delivers-own-content-once = {
+      expr = returnedBesideCaptured.m;
+      expected = [
+        "M"
+        "N"
+        "o/O"
+      ];
+    };
+    # The same instance id in another class of the target is another occurrence. RED (the drop comparing
+    # the node alone): Q is lost.
+    test-returned-beside-the-same-instance-of-another-class-delivers-both = {
+      expr =
+        (run {
+          cells = {
+            inherit (returnCells) n;
+            m = returnCells.m // {
+              q = [
+                [
+                  "om"
+                  { text = "Q"; }
+                ]
+              ];
+            };
+          };
+          extraTerminals = returnTerminals // {
+            q = _: null;
+          };
+          routes.r = {
+            n = [ (into "out" 0 "m" "declared" [ ]) ];
+            m = [
+              (into "back" 0 "n" "cell" [ ])
+              (route {
+                name = "cross";
+                order = [ 1 ];
+                from = {
+                  class = "q";
+                  node = "m";
+                };
+                path = [ ];
+              })
+            ];
+          };
+        }).realized.r.m;
+      expected = [
+        "M"
+        "N"
+        "Q"
+      ];
+    };
+    # `forward` strips what a route consumed from a class it is handed no terminal for, so there the
+    # returned occurrence is the only one left, and a later terminal reads it. RED (the drop without the
+    # terminal test): "m" reads [ ], the content lost.
+    test-returned-to-a-class-forwarded-without-a-terminal-is-kept = {
+      expr =
+        (genDelivery.realize { } returnTerminals
+          (genDelivery.forward { routes.r.m = [ (into "self" 0 "m" "declared" [ ]) ]; } { } (
+            fx.cellsToProjected { inherit (returnCells) m; }
+          )).projected
+        ).r;
+      expected.m = [ "M" ];
     };
 
     # ── G7: the affected target refuses; the sibling and the key set stay usable ──

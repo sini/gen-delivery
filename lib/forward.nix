@@ -1214,15 +1214,17 @@ let
         c: per: mapAttrs (n: _: map stateOf (builtins.tail (closureKeys c n))) per
       ) routes;
       statesOf = c: n: (statesMemo.${c} or { }).${n} or (map stateOf (builtins.tail (closureKeys c n)));
-      treeShaped =
-        c: n:
-        let
-          fs = map (x: {
+      sourcesOf =
+        states:
+        listToAttrs (
+          map (x: {
             name = "${x.r.from.class}\n${x.r.from.node}";
             value = null;
-          }) (statesOf c n);
-        in
-        length (attrNames (listToAttrs fs)) == length fs
+          }) states
+        );
+      treeShaped =
+        states: sources:
+        length (attrNames sources) == length states
         # Only on a collision: states that are twins in one holding cell count once, so a twin merge (one
         # source cell selected alike by two routes of a bucket) reads as a tree.
         || (
@@ -1230,7 +1232,7 @@ let
             fs = map (x: {
               name = "${x.c}\n${x.n}\n${twinSig x.r}\n${x.rk or ""}";
               value = "${x.r.from.class}\n${x.r.from.node}";
-            }) (statesOf c n);
+            }) states;
             vs = builtins.attrValues (listToAttrs fs);
           in
           length (
@@ -1474,7 +1476,12 @@ let
           ) its;
         in
         (tryEval (builtins.deepSeq local true)).success && all (x: probeOk x.c x.n) srcs;
-      sharedOk = c: n: (treeShaped c n || flatPlaced c n) && probed c n;
+      sharedOk =
+        c: n:
+        let
+          states = statesMemo.${c}.${n};
+        in
+        (treeShaped states (sourcesOf states) || flatPlaced c n) && probed c n;
       # ── THE SOURCE-FIRST FILL (gen-graph `coneRank`'s warming driver) ──
       # Each carriage memo above is a demand recursion: a cell's entry forces its sources' entries while it
       # is itself being evaluated, one evaluator frame chain per hop. `fill` forces them sources first, one
@@ -1564,9 +1571,13 @@ let
             it.occ.group
         ) (flatten its);
       levelItems =
-        its0:
+        returned: its0:
         let
-          its = flatten its0;
+          its =
+            if returned == null then
+              flatten its0
+            else
+              filter (it: !(it ? occ && returned it.occ)) (flatten its0);
           tag =
             it:
             if it ? h then
@@ -1754,9 +1765,10 @@ let
             ) (ctxFlat w fs);
           # The target's own level groups heads by path, as `levelItems` does.
           ctxLevel =
-            w:
+            returned: w:
             let
-              fs = ctxFlat w (ctxFrames "root" ctxRoot w.its);
+              fs0 = ctxFlat w (ctxFrames "root" ctxRoot w.its);
+              fs = if returned == null then fs0 else filter (f: !(f.it ? occ && returned f.it.occ)) fs0;
               tag =
                 f:
                 if f.it ? h then
@@ -1791,23 +1803,43 @@ let
         };
 
       # ── THE TARGET'S WRAPPER BODY ──
+      # A target with a terminal keeps its declared occurrences at its own level, so one a route brings back
+      # to that level is the same delivery (occurrence-once, T2) and adds nothing: `returned` names it, and
+      # is null where the target is no source of its own closure. The drop is at the target's emission, never
+      # in `received`: a relay of the target still carries the occurrence at its received position.
       forwardedModules =
         c: n:
         if hasCycle c n then
           throw "${pre}: target ${at c n} is affected by a forwarding cycle: ${concatStringsSep "; " (cyclicIn c n)} lie on a cycle, and the target receives what they carry"
-        else if treeShaped c n then
-          (if probed c n then levelItems (itemsOfCell c n) else level (receivedFilled c n))
-        else if flatPlaced c n && probed c n then
-          levelItems (flattenDag (itemsOfCell c n))
-        else if probed c n then
-          (
-            let
-              w = ctxArm.ctxWalk (itemsOfCell c n);
-            in
-            if w.ok then ctxArm.ctxLevel w else level (receivedFilled c n)
-          )
         else
-          level (receivedFilled c n);
+          let
+            states = statesMemo.${c}.${n};
+            sources = sourcesOf states;
+            returned =
+              if terminals ? ${c} && sources ? "${c}\n${n}" then
+                occ: occ.origin.class == c && occ.origin.node == n
+              else
+                null;
+            byReceived = level (
+              if returned == null then
+                receivedFilled c n
+              else
+                filter (d: !(d.chunks == [ ] && returned d.occ)) (receivedFilled c n)
+            );
+          in
+          if treeShaped states sources then
+            (if probed c n then levelItems returned (itemsOfCell c n) else byReceived)
+          else if flatPlaced c n && probed c n then
+            levelItems returned (flattenDag (itemsOfCell c n))
+          else if probed c n then
+            (
+              let
+                w = ctxArm.ctxWalk (itemsOfCell c n);
+              in
+              if w.ok then ctxArm.ctxLevel returned w else byReceived
+            )
+          else
+            byReceived;
       wrapper = c: n: _: { imports = forwardedModules c n; };
 
       # ── C2: CONSUMED CONTENT OF A CELL WITH NO TERMINAL ──
