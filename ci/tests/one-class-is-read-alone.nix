@@ -236,6 +236,39 @@ in
         };
       };
     };
+    # `realize` reads one class of a node through `byClass`, so realizing nixos opens no home
+    # condition when both have a terminal; the control realizes home. RED before: both opened it.
+    test-realize-reads-one-class =
+      let
+        p = projected program;
+        terminal = { modules, ... }: marksOf modules;
+        realized = genDelivery.realize { } {
+          nixos = terminal;
+          home = terminal;
+        } p;
+      in
+      {
+        expr = {
+          nixos = builtins.mapAttrs (_: opens) realized.nixos;
+          answers = realized.nixos;
+          home = opens realized.home;
+        };
+        expected = {
+          nixos = {
+            h1 = false;
+            ann = false;
+            bob = false;
+            s = false;
+          };
+          answers = {
+            h1 = "k k p";
+            ann = "k p";
+            bob = "k p";
+            s = "q";
+          };
+          home = true;
+        };
+      };
     # `byClass` is `classes` keyed by every declared class: the lists agree where `classes` has a
     # key, and a class with no content is `[ ]`.
     test-the-same-lists-keyed-by-every-declared-class = {

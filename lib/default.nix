@@ -2348,6 +2348,10 @@ let
       extraModules = o.extraModules or { };
 
       nodes = projected.nodes;
+      # One class of a node: `project`'s `byClass` where the entry carries it, so a read of one class
+      # asks no element about another; else the entry's `classes`.
+      classOf = nc: c: if nc ? byClass then nc.byClass.${c} or [ ] else nc.classes.${c} or [ ];
+      classNamesOf = nc: builtins.attrNames (if nc ? byClass then nc.byClass else nc.classes);
 
       # THE DECLARED ORDER IS TOTAL OVER THE LAYERS, IN BOTH DIRECTIONS. An omitted layer is a
       # DELETED CONTRIBUTION, not a shorter list: drop `projection` and `bindings.node` — which this
@@ -2406,7 +2410,7 @@ let
           acc: nodeName:
           if !(nodes ? ${nodeName}) then
             throw "gen-delivery: realize: extraModules.${className} addresses node ${nodeName}, which the projection does not carry — the extras would be dropped"
-          else if (nodes.${nodeName}.classes.${className} or [ ]) == [ ] then
+          else if classOf nodes.${nodeName} className == [ ] then
             throw "gen-delivery: realize: extraModules.${className}.${nodeName} addresses a node with no declared ${className} content — a delivery class realizes only on declared content, so ${className} does not realize there and the extras would be dropped"
           else
             acc
@@ -2425,11 +2429,11 @@ let
         acc: nodeName:
         builtins.foldl' (
           acc': className:
-          if !(terminals ? ${className}) && nodes.${nodeName}.classes.${className} != [ ] then
+          if !(terminals ? ${className}) && classOf nodes.${nodeName} className != [ ] then
             throw "gen-delivery: realize: node ${nodeName} carries declared ${className} content, and class ${className} has no terminal — the content would be dropped"
           else
             acc'
-        ) acc (builtins.attrNames nodes.${nodeName}.classes)
+        ) acc (classNamesOf nodes.${nodeName})
       ) null (builtins.attrNames nodes);
 
       # The class-major fold. `realized` is self-referential: a node's `extent` is
@@ -2445,7 +2449,7 @@ let
               nodeName:
               let
                 nc = nodes.${nodeName};
-                classModules = nc.classes.${className} or [ ];
+                classModules = classOf nc className;
               in
               if classModules == [ ] then
                 [ ]
