@@ -657,7 +657,9 @@ let
                 c = contentItem item i site;
               in
               [ c ] ++ contentTree c
-            else if site.kind == "element" then
+            else if
+              site.kind == "element" && !(site ? admittedTargets || opts ? handledElements.${site.tag})
+            then
               siteRefusal item i site
             else
               [ ]

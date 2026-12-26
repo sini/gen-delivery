@@ -57,13 +57,17 @@ let
   inherit (placed) facts views;
   canonical =
     k: facts.nodeIdOf.${k} or (throw "gen-delivery: project: unknown membership root '${k}'");
+  # Without incoming support, local and contained membership denote the same atom.
   own =
     n: a:
-    toJSON [
-      "own"
-      n
-      a
-    ];
+    if perRow.${n}.separate then
+      toJSON [
+        "own"
+        n
+        a
+      ]
+    else
+      member n a;
   member =
     n: a:
     toJSON [
@@ -137,16 +141,19 @@ let
                 throw "${where}: conditional requires a static reference body"
             ) s.bodySites
           );
+          # Reuse the two checked outcomes when the model selects a polarity.
+          on = fires { answer = true; } s.guard;
+          off = fires { answer = false; } s.guard;
           verdict = result target (member target aspect);
           admitted =
             if verdict == "undefined" then
               throw "${where}: unresolved membership '${target}/${aspect}'"
+            else if verdict == "true" then
+              on
             else
-              fires { answer = verdict == "true"; } s.guard;
+              off;
         in
-        if
-          fires { answer = true; } s.guard != (!q.negative) || fires { answer = false; } s.guard != q.negative
-        then
+        if on != (!q.negative) || off != q.negative then
           throw "${where}: condition does not match declared polarity"
         else if s.tag != tag then
           throw "${where}: unsupported include element '${s.tag}'"
@@ -241,6 +248,9 @@ let
         elem a (declined.reaches.${n} or [ ])
         || builtins.any (xs: elem a xs) (attrValues (declined.nestedAt.${n} or { }));
       roots = map canonical row.members;
+      explicit = filter active roots;
+      # Direct, active roots and their unconditional children need no prerequisite.
+      unconditional = set (explicit ++ concatMap (k: filter active records.${k}.refs) explicit);
       closure = graph.reachableFrom {
         edges =
           a: if a == "" then roots else records.${a}.refs ++ concatMap (g: g.outputs) records.${a}.gates;
@@ -266,21 +276,20 @@ let
         }) (incoming n);
       dependencies = attrNames (set (map (g: g.target) (gates ++ links)));
       rules =
-        map (a: { head = own n a; }) (filter active roots)
+        map (a: { head = own n a; }) explicit
         ++ concatMap (
           a:
           let
             before = own n a;
+            required = if unconditional ? ${a} then [ ] else [ before ];
           in
-          [
-            {
-              head = member n a;
-              pos = [ before ];
-            }
-          ]
+          prelude.optional perRow.${n}.separate {
+            head = member n a;
+            pos = [ before ];
+          }
           ++ map (k: {
             head = own n k;
-            pos = [ before ];
+            pos = required;
           }) (filter active records.${a}.refs)
           ++ concatMap (
             g:
@@ -291,7 +300,7 @@ let
               in
               {
                 head = own n k;
-                pos = [ before ] ++ prelude.optional (!g.negative) dep;
+                pos = required ++ prelude.optional (!g.negative) dep;
                 neg = prelude.optional g.negative dep;
               }
             ) g.outputs
@@ -331,6 +340,14 @@ let
         dependencies
         pending
         ;
+      separate = links != [ ] || (input.external or [ ]) != [ ];
+      reach =
+        if builtins.all (k: k == n) dependencies then
+          { ${n} = true; }
+        else
+          set ([ n ] ++ graph.reachableFrom { edges = k: perRow.${k}.dependencies; } n);
+      component = filter (k: perRow.${k}.reach ? ${n}) (attrNames perRow.${n}.reach);
+      model = solve perRow.${n}.component;
       # Keep one slot per original site, including empty and multiple-target replacements.
       projection = facts // {
         includeSitesOf = mapAttrs (_: r: r.sites) static;
@@ -340,28 +357,27 @@ let
     }
   ) rows;
   # Memoize each component under the least mutually reachable receiver.
-  reach = mapAttrs (
-    n: _: set ([ n ] ++ graph.reachableFrom { edges = k: perRow.${k}.dependencies; } n)
-  ) rows;
-  components = mapAttrs (n: _: filter (k: reach.${k} ? ${n}) (attrNames reach.${n})) rows;
-  result = n: models.${builtins.head components.${n}}.verdict;
-  models = mapAttrs (
-    rep: _:
+  result = n: perRow.${builtins.head perRow.${n}.component}.model.verdict;
+  solve =
+    members:
     let
-      members = components.${rep};
       clauses = concatMap (n: perRow.${n}.rules) members;
       body = attrNames (set (concatMap (r: (r.pos or [ ]) ++ (r.neg or [ ])) clauses));
       # Only edges leaving this component import a verdict. Recursion inside it stays in Scope.
-      imports = concatMap (
-        atom:
-        let
-          target = builtins.elemAt (builtins.fromJSON atom) 1;
-        in
-        prelude.optional (!(elem target members)) {
-          inherit atom;
-          verdict = result target atom;
-        }
-      ) body;
+      imports =
+        if builtins.all (n: builtins.all (k: elem k members) perRow.${n}.dependencies) members then
+          [ ]
+        else
+          concatMap (
+            atom:
+            let
+              target = builtins.elemAt (builtins.fromJSON atom) 1;
+            in
+            prelude.optional (!(elem target members)) {
+              inherit atom;
+              verdict = result target atom;
+            }
+          ) body;
       carried = filter (e: elem (builtins.elemAt (builtins.fromJSON e.atom) 1) members) (
         input.external or [ ]
       );
@@ -369,8 +385,10 @@ let
         scope.mkProgram clauses
       );
     in
-    if solved.converged then solved else throw "gen-delivery: membership did not converge for '${rep}'"
-  ) rows;
+    if solved.converged then
+      solved
+    else
+      throw "gen-delivery: membership did not converge for '${builtins.head members}'";
   verdict =
     n: a:
     if !(builtins.isString n && rows ? ${n}) then
