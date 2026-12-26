@@ -254,6 +254,46 @@ let
     nixos = 1;
   };
 
+  # ── THE DECLARED KEY-SET LAW, BESIDE THE CATEGORY EXCLUSIONS ──
+  # realization-predicate's hand-built registry, one key of each category that can carry a module:
+  # `nixos` (a class with content), `metrics` (a class given the fabricated empty module), `chan` (a
+  # channel), `facetKey` (a facet) and `nested` (declared nowhere). Every one carries the same shape.
+  lawProjection =
+    let
+      withImports = {
+        imports = [ ({ ... }: { }) ];
+      };
+    in
+    genDelivery.project { selectNodes = v: v.hosts; }
+      {
+        keySemantics = {
+          nixos.category = "class";
+          metrics.category = "class";
+          chan.category = "channel";
+          facetKey.category = "facet";
+        };
+      }
+      {
+        aspects.web = {
+          name = "web";
+          nixos = withImports;
+          metrics = {
+            imports = [ ];
+          };
+          chan = withImports;
+          facetKey = withImports;
+          nested = withImports;
+        };
+        hosts.n1 = {
+          name = "n1";
+          aspects = [ "web" ];
+        };
+      };
+  declaredOnly = {
+    metrics = 0;
+    nixos = 1;
+  };
+
   # ── FORWARDING ONE OF TWO MODULES ──
   # `h0` lists `a` and `b`, each with nixos content; a route from nixos@h0 into home@h0 selects
   # b's occurrence, named by its element id (a field the occurrence ids are checked against).
@@ -415,6 +455,37 @@ in
           classes = homeEmpty;
           elementIds = homeEmpty;
           occurrenceIds = homeEmpty;
+        };
+      };
+    };
+    # ── 5: the key set of all three fields is the declared classes, and only they ──
+    # Key presence denotes declaration, not content: `metrics` is a key with an empty list, while the
+    # channel, the facet and the undeclared key are no key at all, though each carries a module.
+    # RED (any of the three keyed by content, main's `classes`): `[ "nixos" ]`.
+    test-the-key-set-law-holds-beside-the-category-exclusions = {
+      expr = {
+        classes = builtins.attrNames lawProjection.nodes.n1.classes;
+        elementIds = builtins.attrNames lawProjection.nodes.n1.elementIds;
+        occurrenceIds = builtins.attrNames lawProjection.occurrenceIds.n1;
+        lengths = keysAndLengths lawProjection "n1";
+      };
+      expected = {
+        classes = [
+          "metrics"
+          "nixos"
+        ];
+        elementIds = [
+          "metrics"
+          "nixos"
+        ];
+        occurrenceIds = [
+          "metrics"
+          "nixos"
+        ];
+        lengths = {
+          classes = declaredOnly;
+          elementIds = declaredOnly;
+          occurrenceIds = declaredOnly;
         };
       };
     };
