@@ -126,6 +126,16 @@
               die "$1" "$2 fell to $3 B on $fam, pinned at $want B: re-pin it to $3 B"
             fi
           }
+          # exactly <cell> <what> <reading> <Nix> <Lix> <Determinate>: an exact count, one per family, either way.
+          exactly() {
+            local want
+            case "$fam" in
+              lix) want=$5 ;;
+              determinate) want=$6 ;;
+              *) want=$4 ;;
+            esac
+            [ "$3" -eq "$want" ] || die "$1" "$2 read $3 on $fam, pinned at $want"
+          }
           # at <arm> <n> <expected value>: runs one cell in its own process with the evaluator's
           # statistics on, and leaves `thunks`, `resolves`, `bytes` (B) and `totalBytes` set. Statistics that were not written
           # die as COULD NOT MEASURE, never read as a count.
@@ -172,6 +182,8 @@
             thunks=$(sed -n 's/.*"nrThunks": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
             [ -n "$thunks" ] || die "$1" "n=$2: could not measure, no nrThunks in the statistics"
             statBytes "$1" "$TMPDIR/stats" "$fam"
+            primops=$(sed -n 's/.*"nrPrimOpCalls": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
+            [ -n "$primops" ] || die "$1" "n=$2: could not measure, no nrPrimOpCalls in the statistics"
             resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
           }
 
@@ -429,14 +441,14 @@
           # family.
           at depth 1 1; dt1=$thunks
           at depth 16 16; dt16=$thunks
-          at depth 32 32; dt32=$thunks db32=$bytes dx32=$totalBytes
-          at depth 64 64; dt64=$thunks db64=$bytes dx64=$totalBytes
+          at depth 32 32; dt32=$thunks db32=$bytes dx32=$totalBytes dp32=$primops
+          at depth 64 64; dt64=$thunks db64=$bytes dx64=$totalBytes dp64=$primops
           da=$(((dt32 - dt16) / 16)) dc=$(((dt64 - dt32) / 32)) dbd=$((db64 - db32))
           echo "forward-depth: $da / $dc thunks per hop over d = 16..32 / 32..64, $dbd B over 32..64 ($((dbd / 32)) per hop; $dt1 / $dt16 / $dt32 / $dt64 thunks; totalBytes $dx32 / $dx64)"
           [ "$da" -gt 0 ] && [ "$dbd" -gt 0 ] || die forward-depth "could not measure: no cost per hop ($dt16 / $dt32 thunks, $db32 / $db64 B)"
           [ "$da" -le 1300 ] && [ "$dc" -le 1300 ] \
             || die forward-depth "a hop costs more thunks as the relay deepens than bounded: $da / $dc over d = 16..32 / 32..64"
-          pinned forward-depth "B over d = 32..64" "$dbd" 2109856 1166304 2115040
+          pinned forward-depth "B over d = 32..64" "$dbd" 2108320 1164768 2112992
           # Growth: bytes per hop at d = 512..1024 stay within 8% of 32..64, so a carriage that copies its
           # source's items into each cell (thunk-flat, bytes growing with the items carried) reds here
           # though it passes the bounds above. Cross-multiplied, so nothing is floored: 512..1024 is 16
@@ -446,9 +458,24 @@
           dbg=$((db1024 - db512))
           echo "forward-depth-growth: $dbg B over d = 512..1024 against $dbd over 32..64 ($((dbg / 512)) / $((dbd / 32)) per hop; totalBytes $dx512 / $dx1024)"
           [ "$dbg" -gt 0 ] || die forward-depth "could not measure: no bytes over d = 512..1024 ($db512 / $db1024)"
-          pinned forward-depth "B over d = 512..1024" "$dbg" 33709252 18644164 33796096
+          pinned forward-depth "B over d = 512..1024" "$dbg" 33684676 18619588 33763328
           [ $((dbg * 32 * 100)) -le $((dbd * 512 * 108)) ] \
             || die forward-depth "a hop's bytes grow with the relay's depth: $dbg B over d = 512..1024 against $dbd B over 32..64, more than 8% per hop"
+          # The same chain with every node carrying a `byClass` view (`depthView`), as `project` gives one,
+          # priced against the no-view chain above: what a rewritten node with a view costs beyond one
+          # without, over the 32 nodes of d = 32..64. That price is the fixture's own view (one `//` and one
+          # thunk per node) and `forward` dropping it (one `removeAttrs` and one update per node), so the
+          # no-view pin never carries it. B, thunks and primop calls are each exact per family, so it
+          # cannot creep; with the view path's rewritten fields in two updates it read 312 B per node on
+          # Nix, 48 B more.
+          at depthView 32 32; vt32=$thunks vb32=$bytes vp32=$primops
+          at depthView 64 64; vt64=$thunks vb64=$bytes vp64=$primops
+          vb=$(((vb64 - vb32) - dbd)) vt=$(((vt64 - vt32) - (dt64 - dt32))) vp=$(((vp64 - vp32) - (dp64 - dp32)))
+          echo "forward-depth-view: a rewritten node with a view costs $((vb / 32)) B, $((vt / 32)) thunks, $((vp / 32)) primop calls beyond one without ($vb B / $vt / $vp over d = 32..64; the view chain $((vb64 - vb32)) B, $((vt64 - vt32)) thunks)"
+          [ "$vb" -gt 0 ] && [ "$vp" -gt 0 ] || die forward-depth-view "could not measure: no view price ($vb B, $vp primop calls over 32..64)"
+          pinned forward-depth-view "B beyond the no-view chain over d = 32..64" "$vb" 8448 6912 8448
+          exactly forward-depth-view "thunks beyond the no-view chain over d = 32..64" "$vt" 32 32 32
+          exactly forward-depth-view "primop calls beyond the no-view chain over d = 32..64" "$vp" 32 32 32
 
           # A merge point carries its sources by reference too, so a target's read costs the same
           # per level however deep the merges (first slice section 2.10 keeps the claim for merge points). Two
@@ -465,7 +492,7 @@
           [ "$la" -gt 0 ] && [ "$lbd" -gt 0 ] || die forward-ladder "could not measure: no cost per level ($lt16 / $lt32 thunks, $lb32 / $lb64 B)"
           [ "$la" -le 2000 ] && [ "$lc" -le 2000 ] \
             || die forward-ladder "a twin merge level costs more thunks as the ladder deepens than bounded: $la / $lc over d = 16..32 / 32..64"
-          pinned forward-ladder "B over d = 32..64" "$lbd" 2924256 1593568 2933760
+          pinned forward-ladder "B over d = 32..64" "$lbd" 2922720 1592032 2931712
           # Growth, as forward-depth's: bytes per level at d = 512..1024 within 15% of 32..64. A carriage that
           # copies the source's items into each twin reds here.
           at ladder 512 512; lb512=$bytes lx512=$totalBytes
@@ -473,7 +500,7 @@
           lbg=$((lb1024 - lb512))
           echo "forward-ladder-growth: $lbg B over d = 512..1024 against $lbd over 32..64 ($((lbg / 512)) / $((lbd / 32)) per level; totalBytes $lx512 / $lx1024)"
           [ "$lbg" -gt 0 ] || die forward-ladder "could not measure: no bytes over d = 512..1024 ($lb512 / $lb1024)"
-          pinned forward-ladder "B over d = 512..1024" "$lbg" 50202406 27207462 50348832
+          pinned forward-ladder "B over d = 512..1024" "$lbg" 50177830 27182886 50316064
           [ $((lbg * 32 * 100)) -le $((lbd * 512 * 115)) ] \
             || die forward-ladder "a twin merge level's bytes grow with the ladder's depth: $lbg B over d = 512..1024 against $lbd B over 32..64, more than 15% per level"
           at mergeDepth 1 1; mt1=$thunks
@@ -485,7 +512,7 @@
           [ "$ma" -gt 0 ] && [ "$mbd" -gt 0 ] || die forward-merge-depth "could not measure: no cost per level ($mt16 / $mt32 thunks, $mb32 / $mb64 B)"
           [ "$ma" -le 5000 ] && [ "$mc" -le 5000 ] \
             || die forward-merge-depth "a distinct-cell merge level costs more thunks as the merges deepen than bounded: $ma / $mc over d = 16..32 / 32..64"
-          pinned forward-merge-depth "B over d = 32..64" "$mbd" 7392872 4078968 7416552
+          pinned forward-merge-depth "B over d = 32..64" "$mbd" 7388264 4074360 7410408
           # The same merge with every merge route carrying a path (`importsAt [ "sub" ]`), so the
           # target is neither tree-shaped nor flat-placed and its read takes the path-context walk. It is held to
           # forward-merge-depth's thunk ceiling and, as a law, to no more bytes over 32..64 than forward-merge-depth
@@ -635,8 +662,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
-          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "154" ] || die runner "expected 154 evaluations, ran $ran"
+          echo "tests-process: 43 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

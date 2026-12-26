@@ -197,6 +197,222 @@ in
           loom = true;
         };
       };
+    # A view changes nothing else `forward` writes: the nodes forwarded from a projection whose entries
+    # carry `byClass` agree with those forwarded from the same projection without it, on each entry's
+    # keys other than `byClass`, its `elementIds` and the length of each class's list. Both are written
+    # out, so the rewrite (`pewter`'s received element and its `null` id, `damask`'s emptied class) is
+    # read on each path.
+    # RED where the view path keeps an entry's old `elementIds` (`[ "own" ]` at `pewter`).
+    test-a-view-changes-nothing-else-forward-writes =
+      let
+        given = fx.cellsToProjected {
+          pewter.c = [
+            [
+              "own"
+              (fx.own "pewter")
+            ]
+          ];
+          damask.s = [
+            [
+              "o1"
+              fx.mA
+            ]
+          ];
+          loom.c = [
+            [
+              "o2"
+              (fx.own "loom")
+            ]
+          ];
+        };
+        withView = given // {
+          nodes = builtins.mapAttrs (_: e: e // { byClass = e.classes; }) given.nodes;
+        };
+        fwd =
+          projected:
+          (genDelivery.forward {
+            routes.c.pewter = [
+              (fx.route {
+                name = "fw";
+                order = [ 0 ];
+                from = {
+                  class = "s";
+                  node = "damask";
+                };
+              })
+            ];
+          } fx.terminals projected).projected.nodes;
+        facts = builtins.mapAttrs (
+          _: e: {
+            keys = builtins.attrNames (builtins.removeAttrs e [ "byClass" ]);
+            elementIds = e.elementIds or null;
+            lengths = builtins.mapAttrs (_: builtins.length) e.classes;
+          }
+        );
+      in
+      {
+        expr = {
+          plain = facts (fwd given);
+          view = facts (fwd withView);
+        };
+        expected = rec {
+          plain = {
+            pewter = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.c = [
+                "own"
+                null
+              ];
+              lengths.c = 2;
+            };
+            damask = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.s = [ ];
+              lengths.s = 0;
+            };
+            loom = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.c = [ "o2" ];
+              lengths.c = 1;
+            };
+          };
+          view = plain;
+        };
+      };
+    # What `forward` writes into an entry keeps its provenance, with or without a view: each
+    # `elementIds` row stays the entry's own (its ids `e:`-prefixed here, so an `occurrenceIds` row in
+    # its place reads differently), each class's list, `elementIds` row and `occurrenceIds` row stay
+    # aligned, the class keys are the declared and received ones, a receiver-local key (`mark`) and the
+    # bindings pass through, and the receiver's own value outranks the forwarded `mkDefault`
+    # (`spindle = "receiver"`).
+    # RED where the rewrite writes `occurrenceIds` as `elementIds` (`[ "own" null ]` at `pewter`).
+    test-forward-keeps-provenance-and-receiver-keys =
+      let
+        given = fx.cellsToProjected {
+          pewter.c = [
+            [
+              "own"
+              (fx.own "pewter")
+            ]
+          ];
+          damask.s = [
+            [
+              "o1"
+              fx.mA
+            ]
+          ];
+          loom.c = [
+            [
+              "o2"
+              (fx.own "loom")
+            ]
+          ];
+        };
+        local = given // {
+          nodes = builtins.mapAttrs (
+            n: e:
+            e
+            // {
+              elementIds = builtins.mapAttrs (_: map (i: "e:${i}")) e.elementIds;
+              mark = "m-${n}";
+            }
+          ) given.nodes;
+        };
+        withView = local // {
+          nodes = builtins.mapAttrs (_: e: e // { byClass = e.classes; }) local.nodes;
+        };
+        run =
+          projected:
+          let
+            f = genDelivery.forward {
+              routes.c.pewter = [
+                (fx.route {
+                  name = "fw";
+                  order = [ 0 ];
+                  from = {
+                    class = "s";
+                    node = "damask";
+                  };
+                })
+              ];
+            } fx.terminals projected;
+            occ = f.projected.occurrenceIds;
+          in
+          {
+            nodes = builtins.mapAttrs (n: e: {
+              classKeys = builtins.attrNames e.classes;
+              elementIds = e.elementIds;
+              occurrenceIds = occ.${n};
+              aligned = builtins.all (
+                c:
+                builtins.length e.classes.${c} == builtins.length e.elementIds.${c}
+                && builtins.length e.classes.${c} == builtins.length occ.${n}.${c}
+              ) (builtins.attrNames e.classes);
+              inherit (e) mark;
+              bound = e.bindings.node.name;
+            }) f.projected.nodes;
+            pewter = (genDelivery.realize { } fx.terminals f.projected).c.pewter;
+          };
+      in
+      {
+        expr = {
+          plain = run local;
+          view = run withView;
+        };
+        expected = rec {
+          plain = {
+            nodes = {
+              pewter = {
+                classKeys = [ "c" ];
+                elementIds.c = [
+                  "e:own"
+                  null
+                ];
+                occurrenceIds.c = [
+                  "own"
+                  null
+                ];
+                aligned = true;
+                mark = "m-pewter";
+                bound = "pewter";
+              };
+              damask = {
+                classKeys = [ "s" ];
+                elementIds.s = [ ];
+                occurrenceIds.s = [ ];
+                aligned = true;
+                mark = "m-damask";
+                bound = "damask";
+              };
+              loom = {
+                classKeys = [ "c" ];
+                elementIds.c = [ "e:o2" ];
+                occurrenceIds.c = [ "o2" ];
+                aligned = true;
+                mark = "m-loom";
+                bound = "loom";
+              };
+            };
+            pewter.pewter = {
+              thread = "A\nR";
+              spindle = "receiver";
+            };
+          };
+          view = plain;
+        };
+      };
     # RED before: no `byClass`. The controls: `classes` still opens it, and so does reading home.
     test-reading-nixos-opens-no-other-class = {
       expr =
