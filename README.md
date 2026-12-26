@@ -250,8 +250,9 @@ The map is data derived from the caller's values, never from the projection. The
 - at `project`'s root: a map or an entry that is not an attrset, an entry naming a node the
   projection does not carry, an authored class not declared `class` in `cnf`, and a target that is
   not one string. The node set is read only when the map is non-empty;
-- on the node's `classes`: two authored classes **with content** at one node landing in one delivery
-  class, where their contents would merge in one terminal. `bindings` stays readable.
+- at the read of one delivery class: two authored classes **with content** at one node landing in
+  that delivery class, where their contents would merge in one terminal. The node's other delivery
+  classes and `bindings` stay readable.
 
 An entry for a class the node has no content for is accepted and changes nothing: a caller cannot
 know where content is without reading the projection. A delivery class with content and no terminal

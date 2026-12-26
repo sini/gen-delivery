@@ -30,6 +30,9 @@ there is no `aspects` surface): a declared value is never read as an aspect or f
 gen-aspects' own builds it. `project.nodes` is the per-node build projection,
 `{ <node> = { bindings = { node = <instance>; }; classes = { <delivery class> = [ deferredModule ]; }; }; }`,
 keyed by delivery class (the authored class unless `deliveryClasses` readdresses it at that node).
+Every declared delivery class is a key of `classes`, of `elementIds` and of `occurrenceIds.<node>`: a key's
+presence denotes the declaration, not populated content, and a declared class with no content at the node is
+`[ ]`, so which classes hold content is read by content (`!= [ ]`), never by key presence.
 Beside `nodes`, `project.occurrenceIds` is `{ <node> = { <delivery class> = [ <instance id> ]; }; }`, positional with
 `classes`: each element's contributing instance, the occurrence attribution `forward` reads.
 A consumer may extend an entry with `passthrough`; nothing here emits it.
