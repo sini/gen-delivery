@@ -381,7 +381,8 @@ let
         if builtins.length as > 1 then throw (deliveryCollisionRefusal nodeName dc as) else as;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
       # named value keyed by its own sighting (gen-aspects `includeSitesOfInstance`).
-      sitesOfInstance = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
+      sitesOfInstance =
+        facts.appliedSites or (aspects.includeSitesOfInstance cnf (values.aspects or { }) instances);
       at = pos: prelude.concatStringsSep "." (map toString pos);
 
       memberId =
@@ -596,6 +597,8 @@ let
               item.parts.${site.target} or (reach nodeName item.inst site.target)
             else if site.kind == "content" then
               [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
+            else if site ? admittedTargets then
+              builtins.concatMap (reach nodeName item.inst) site.admittedTargets
             else
               siteRefusal item i site
           ) (itemSites item)
@@ -632,7 +635,7 @@ let
           named = if item.id == null then anchorOf item else item.id;
           hostAt = at (baseOf item ++ item.pos ++ [ i ]);
         in
-        if site.kind == "element" && opts ? handledElements.${site.tag} then
+        if site ? admittedTargets || (site.kind == "element" && opts ? handledElements.${site.tag}) then
           [ ]
         else if site.kind == "element" then
           throw "gen-delivery: project: aspect '${named}'${inlineIn named (hostOf item)} has unhandled include element '${site.tag}' at position ${hostAt}"
@@ -654,6 +657,8 @@ let
                 c = contentItem item i site;
               in
               [ c ] ++ contentTree c
+            else if site.kind == "element" then
+              siteRefusal item i site
             else
               [ ]
           ) (itemSites item)
@@ -711,7 +716,7 @@ let
           else if s.kind == "content" then
             localTargets s.sites
           else
-            [ ]
+            s.admittedTargets or [ ]
         ) sites;
       # A facts node's include edges. A named value's node has none: each node that writes a copy reaches
       # what that copy holds, through the copy's own sites (`localTargets`), so no copy speaks for another.
@@ -759,7 +764,7 @@ let
             else if s.kind == "content" then
               instLocal "${addr}/includes/${toString i}" s.sites
             else
-              [ ]
+              s.admittedTargets or [ ]
           ) sites
         );
       staticTargets = builtins.filter (
@@ -1416,7 +1421,7 @@ let
                 if s.kind == "local" then
                   reachIds iid s.target
                 else if s.kind != "content" then
-                  [ ]
+                  s.admittedTargets or [ ]
                 else if s ? target then
                   # An applied body's content is in S by its address where its id is lazy (`reachedBy`).
                   [ (if iid != null && inQuery ? ${a} then a else s.target) ]
@@ -1612,7 +1617,7 @@ let
             s:
             s.kind != "local"
             && s.kind != "content"
-            && !(s.kind == "element" && opts ? handledElements.${s.tag});
+            && !(s ? admittedTargets || (s.kind == "element" && opts ? handledElements.${s.tag}));
           held = item: s: blind s || openAt item s;
           nowhere = {
             kind = "local";
@@ -1671,7 +1676,8 @@ let
             if s.kind == "content" then
               opaqueIn s.sites
             else
-              s.kind != "local" && !(s.kind == "element" && opts ? handledElements.${s.tag})
+              s.kind != "local"
+              && !(s ? admittedTargets || (s.kind == "element" && opts ? handledElements.${s.tag}))
           );
         in
         {
@@ -2095,11 +2101,23 @@ let
           "instances"
           "order"
           "handledElements"
+          "membership"
         ];
       }
       (
         o: cnf: values:
-        projectCore o cnf values
+        if o ? membership then
+          import ./membership.nix {
+            inherit
+              aspects
+              graph
+              scope
+              prelude
+              projectCore
+              ;
+          } o cnf values
+        else
+          projectCore o cnf values
       );
 
   projectCore =
@@ -2259,7 +2277,7 @@ let
           throw instancesShapeRefusal;
       # One facts record per `project` call, shared by the flat registry and the node projection: each
       # node's sites are a thunk in it, resolved at most once however many nodes reach that node.
-      facts = aspects.projectionFacts declaration (values.aspects or { });
+      facts = o.preparedFacts or (aspects.projectionFacts declaration (values.aspects or { }));
       # The flat registry is gen-aspects' published cnf-aware view (`facts.registry`), over the walk the
       # node set comes from, never a second walk: a declared value carrying `name` is not read as an
       # aspect, and a throwing declared value is not forced.

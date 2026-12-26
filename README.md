@@ -51,18 +51,41 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 
 ## The published surface
 
-|                                                                                                                        |                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `project { selectNodes ?, deliveryClasses ? {}, instances ? {}, order ? "shortlex", handledElements ? {} } cnf values` | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
-| `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected`                   | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
-| `forward { routes ? {}, unresolved ? [] } terminals projected`                                                         | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
-| `defaultLayerOrder`                                                                                                    | the contribution-order declaration, readable                                                              |
+|                                                                                                                                      |                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `project { selectNodes ?, deliveryClasses ? {}, instances ? {}, order ? "shortlex", handledElements ? {}, membership ? } cnf values` | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
+| `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected`                                 | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
+| `forward { routes ? {}, unresolved ? [] } terminals projected`                                                                       | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
+| `defaultLayerOrder`                                                                                                                  | the contribution-order declaration, readable                                                              |
 
 `handledElements` acknowledges include tags already consumed by the framework.
 Each key must pass the Aspects constructor for the declared vocabulary and have
 the value `true`. Acknowledged sites contribute no delivery item. Reaching any
 other element refuses with its source, position and tag. The empty default leaves
 ordinary include handling unchanged. This option name is provisional.
+
+### Conditional membership (provisional)
+
+The optional `project` argument `membership` supplies `rows`, `suppliers`,
+`containment` and a declared conditional `tag`. Supply the same receiver
+members to `selectNodes` and `rows`. Omit `instances` because this option
+constructs the instance views. This spelling awaits owner review.
+
+A request names the target entity, its contained view, an aspect identity
+and a polarity. Each conditional body in this bounded implementation
+includes static references only. Delivery uses the placed evidence from
+Aspects and shares one Scope result per mutually dependent set of receivers.
+Applications retain their original positions even when a condition supplies
+zero or several references. A member of a contained child can support a
+host query without delivering that child's class at the host.
+
+`projected.membership.verdict receiver aspectId` returns `"true"`,
+`"false"` or `"undefined"`. The Boolean `ask` refuses unresolved support.
+`decisions` and `views` are keyed by receiver. Optional `cuts` name the
+receiver and target together with a source and position or a child.
+For occurrence forwarding, supply the same `routes` to membership and
+to `forward`. An external interpretation can carry pending atoms.
+The caller remains responsible for whole-program consistency checks.
 
 ### the include closure
 
