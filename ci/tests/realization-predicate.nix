@@ -86,9 +86,10 @@ in
     # A class declared but contentless realizes no node, in the representation the old predicate
     # could not survive. `metrics` reads `{ imports = [ ]; }` here, so `isAttrs && ? imports &&
     # isList imports` — the whole of the old test — is TRUE of it. It is excluded anyway, at limb 2.
+    # Every declared class is a key (den-hoag-7z9yc arm 1), so the exclusion is read on the list.
     test-fabricated-empty-class-is-not-projected = {
-      expr = builtins.elem "metrics" (builtins.attrNames projected.nodes.n1.classes);
-      expected = false;
+      expr = (projected.nodes.n1.classes.metrics or [ ]) == [ ];
+      expected = true;
     };
     test-fabricated-empty-class-realizes-no-node = {
       expr = builtins.attrNames realizedTripwire.metrics;
@@ -148,7 +149,11 @@ in
     };
     # …and the new one admits exactly the declared class that carries content.
     test-declared-content-class-is-the-only-one-projected = {
-      expr = builtins.attrNames projected.nodes.n1.classes;
+      expr =
+        let
+          cs = projected.nodes.n1.classes;
+        in
+        builtins.filter (c: cs.${c} != [ ]) (builtins.attrNames cs);
       expected = [ "nixos" ];
     };
 

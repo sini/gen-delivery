@@ -364,55 +364,6 @@ let
         };
       in
       builtins.deepSeq r.realized.c.${tn d} d;
-    # `depth` with every node carrying a `byClass` view, as `project` gives one, so `forward` drops a
-    # view at each relay hop; its deepest target alone realized; its value is the depth.
-    depthView =
-      let
-        d = builtins.fromJSON n;
-        fx = import forwardFixtureSrc {
-          inherit genDelivery;
-          lib = import "${nixpkgsSrc}/lib";
-        };
-        tn = i: "t${toString i}";
-        ix = builtins.genList (i: i) d;
-        given = fx.cellsToProjected (
-          builtins.listToAttrs (
-            map (i: {
-              name = tn i;
-              value.c = [
-                [
-                  "own"
-                  (fx.own (tn i))
-                ]
-              ];
-            }) (ix ++ [ d ])
-          )
-        );
-        withView = given // {
-          nodes = builtins.mapAttrs (_: e: e // { byClass = e.classes; }) given.nodes;
-        };
-        f = genDelivery.forward {
-          routes.c = builtins.listToAttrs (
-            map (i: {
-              name = tn (i + 1);
-              value = [
-                (fx.route {
-                  name = "h${toString i}";
-                  order = [ 0 ];
-                  from = {
-                    class = "c";
-                    node = tn i;
-                  };
-                  select = "cell";
-                  path = [ ];
-                })
-              ];
-            }) ix
-          );
-        } fx.terminals withView;
-        realized = genDelivery.realize { } fx.terminals f.projected;
-      in
-      builtins.deepSeq realized.c.${tn d} d;
     # `forward`'s merge depth, the twin ladder l0 .. ld, each l(i+1) with TWO W1 routes from
     # l(i) at the root (producers a and b), its deepest target alone realized; its value is the depth.
     ladder =

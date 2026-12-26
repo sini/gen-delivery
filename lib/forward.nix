@@ -156,10 +156,6 @@ let
   rName = r: "${r.producer}/${r.name}";
   sitesOf = rs: concatStringsSep ", " (map (r: toString (r.site or "<no site>")) rs);
 
-  # The projection's views of a node's classes (`project`'s `byClass`), dropped from an entry whose
-  # classes this rewrites.
-  projectionViews = [ "byClass" ];
-
   # The DECLARED keys of the two mixed resolved-form records, the keys `forward` reads (grammar
   # §v1.2: a record with a defaulted field is closed over its whole set). A slice that reads a new
   # key declares it here in the same change. `from` stays open: it has no optional field (§v1.2).
@@ -2083,11 +2079,9 @@ let
           }
         else
           {
-            # `byClass` is the projection's view of the classes this rewrites, so it goes with them. An
-            # entry without one is not copied to drop it: a relay hop allocates nothing for the view.
-            # Either way the rewritten fields land in one update.
+            # The rewritten fields land in one update.
             entry =
-              (if nc ? byClass then removeAttrs nc projectionViews else nc)
+              nc
               // (
                 if nc ? elementIds then
                   {

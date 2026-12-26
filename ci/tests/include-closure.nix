@@ -36,6 +36,8 @@ let
       ;
   };
   t = genMerge.types;
+  # A node's populated classes: a query over the lists, since every declared class is a key.
+  populated = cs: builtins.filter (c: cs.${c} != [ ]) (builtins.attrNames cs);
   cnf.keySemantics.nixos.category = "class";
 
   # `hosts` is a raw attrset rather than a typed registry, so a member can be written as something
@@ -616,8 +618,9 @@ in
         };
       };
     };
-    # B2: `elementIds` and `classes` have one key set and one length per class at every node; `nx`,
-    # reached with no class content, is in neither. RED (ids over every reached item): a's lengths differ.
+    # B2: `classes`, `elementIds` and `occurrenceIds.<n>` have one key set and one length per class at
+    # every node; `nx`, reached with no class content, is in none of the lists. RED (ids over every
+    # reached item): a's lengths differ.
     test-element-ids-align-with-classes = {
       expr = builtins.mapAttrs (
         n: _:
@@ -625,9 +628,12 @@ in
           node = sx.shared.nodes.${n};
         in
         builtins.attrNames node.elementIds == builtins.attrNames node.classes
-        && builtins.all (k: builtins.length node.elementIds.${k} == builtins.length node.classes.${k}) (
-          builtins.attrNames node.classes
-        )
+        && builtins.attrNames sx.shared.occurrenceIds.${n} == builtins.attrNames node.classes
+        && builtins.all (
+          k:
+          builtins.length node.elementIds.${k} == builtins.length node.classes.${k}
+          && builtins.length sx.shared.occurrenceIds.${n}.${k} == builtins.length node.classes.${k}
+        ) (builtins.attrNames node.classes)
       ) sx.dc;
       expected = {
         a = true;
@@ -768,7 +774,7 @@ in
       };
     };
     # ADR-0019: `nh`'s `home` includes the declined `hm`, and it projects exactly what `home` without
-    # that include projects, class set and marks. RED (head: the interim refusal): refused.
+    # that include projects, populated classes and marks. RED (head: the interim refusal): refused.
     test-declined-reach-equals-an-absent-include = {
       expr =
         let
@@ -777,7 +783,7 @@ in
         in
         {
           same =
-            builtins.attrNames a.nodes.nh.classes == builtins.attrNames b.nodes.nh.classes
+            populated a.nodes.nh.classes == populated b.nodes.nh.classes
             && fx.marksOf a "nh" == fx.marksOf b "nh";
           marks = fx.marksOf a "nh";
         };

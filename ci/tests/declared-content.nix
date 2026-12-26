@@ -74,9 +74,21 @@ in
     # …yet it is absent from the node's class projection, while its content-given sibling is
     # present. The single-element list is the positive half: the projection is live, and `metrics`
     # is missing from a set that has members.
+    # Every declared class is a key (den-hoag-7z9yc arm 1): `metrics` is `[ ]`, and the populated
+    # classes, a query over the lists, are `nixos` alone.
     test-contentless-class-not-projected = {
-      expr = builtins.attrNames projected.nodes.h1.classes;
-      expected = [ "nixos" ];
+      expr =
+        let
+          cs = projected.nodes.h1.classes;
+        in
+        {
+          metricsEmpty = (cs.metrics or [ ]) == [ ];
+          populated = builtins.filter (c: cs.${c} != [ ]) (builtins.attrNames cs);
+        };
+      expected = {
+        metricsEmpty = true;
+        populated = [ "nixos" ];
+      };
     };
 
     # ── realize: no node realizes under the contentless class ──
