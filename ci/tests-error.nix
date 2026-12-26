@@ -73,9 +73,10 @@ let
     + "class realizes only on declared content, so a does not realize there and the extras would be dropped";
 
   # ── THE INCLUDE CLOSURE'S REFUSALS ── one tree per refusal, over a raw `hosts` attrset so a member
-  # can be written as something other than a string. The expression forces the node's class names,
-  # which is where the closure is walked.
-  closureClasses =
+  # can be written as something other than a string. The expression forces the node's populated
+  # classes, a query over the lists, which is where the closure is walked: every declared class is a
+  # key, so the key set alone would walk it for none of them.
+  closureProjected =
     members: mods:
     let
       cnf.keySemantics.nixos.category = "class";
@@ -94,8 +95,13 @@ let
           ++ mods
         )).config;
     in
-    builtins.attrNames
-      (genDelivery.project { selectNodes = v: v.hosts; } cnf values).nodes.server.classes;
+    genDelivery.project { selectNodes = v: v.hosts; } cnf values;
+  closureClasses =
+    members: mods:
+    let
+      cs = (closureProjected members mods).nodes.server.classes;
+    in
+    builtins.filter (c: cs.${c} != [ ]) (builtins.attrNames cs);
   # A context closure: gen-aspects refuses it upstream, naming the gen-rules
   # door, before delivery reads it. The parametric shape that still reaches delivery's own refusals is
   # a first-order guard, `hostGuard`.
@@ -756,6 +762,31 @@ in
           ];
       expectedError.msg = exactly foreignInclude;
     };
+    # A SITE REFUSAL AT A NODE WITH NO CLASS CONTENT (den-hoag-7z9yc arm 1, gate B2). The node's only
+    # aspect carries no class content and a foreign include, and `realize` has a terminal for every
+    # class, so nothing reads an element: the refusal comes through the count `realize` asks
+    # (`classes.nixos == [ ]`), which reads each item's decision only after its vertex's sites pass
+    # `succ`'s refusals. RED (a decision that skips them): every list is `[ ]` and the node is
+    # skipped silently.
+    test-site-refusal-at-a-node-with-no-class-content = {
+      expr =
+        builtins.attrNames
+          (genDelivery.realize { } { nixos = _: null; } (
+            closureProjected
+              [ "a" ]
+              [
+                {
+                  aspects.a.includes = [
+                    (aspects.keyRef {
+                      origin = [ "acme" ];
+                      path = [ "ssh" ];
+                    })
+                  ];
+                }
+              ]
+          )).nixos;
+      expectedError.msg = exactly foreignInclude;
+    };
     # A context closure at an include position is refused UPSTREAM, by gen-aspects, naming the door;
     # the user still meets a named refusal for this input.
     test-sealed-include-names-the-position = {
@@ -1132,6 +1163,36 @@ in
         };
       };
       expectedError.msg = exactly "gen-delivery: project: deliveryClasses.a.T must be one delivery class name (a string), got list; an authored class is delivered to exactly one delivery class";
+    };
+    # The collision's demand scope (den-hoag-7z9yc arm 1, cell 14): authored A and B land in Y, so
+    # Y's list refuses by name where it is read, and X beside it reads clean (`one-declared-key-set`).
+    test-a-delivery-collision-refuses-where-its-class-is-read = {
+      expr =
+        let
+          cnf.keySemantics = lib.genAttrs [ "A" "B" "X" ] (_: {
+            category = "class";
+          });
+          values =
+            (genMerge.evalModuleTree { } [
+              ((aspects.mkAspectSchema cnf).mkAspectModule { })
+              {
+                aspects.x = {
+                  A.marks = [ "a" ];
+                  B.marks = [ "b" ];
+                  X.marks = [ "x" ];
+                };
+              }
+            ]).config;
+          p = genDelivery.project {
+            selectNodes = _: { h0.aspects = [ "x" ]; };
+            deliveryClasses.h0 = {
+              A = "Y";
+              B = "Y";
+            };
+          } cnf values;
+        in
+        builtins.length p.nodes.h0.classes.Y;
+      expectedError.msg = exactly "gen-delivery: project: authored classes A, B at node 'h0' land in one delivery class 'Y' under deliveryClasses; their contents would merge in one terminal";
     };
     test-delivery-classes-two-entries-landing-together-refuse-by-name = {
       expr = mapped {

@@ -109,10 +109,14 @@ let
 
   # ── THE REALIZATION PREDICATE ──
   # ADR-0028's Rider: a delivery class realizes only on DECLARED CONTENT, never on structural
-  # shape. A key of a flat-registry aspect entry is a delivery class iff BOTH:
+  # shape. The two limbs do two jobs. Limb 1 KEYS the projection: every node's `classes`,
+  # `elementIds` and `occurrenceIds` carry one key per declared delivery class, read off the
+  # declaration and never off content, so asking for one class decides no other. Limb 2 FILLS each
+  # list and drives `realize`: an entry is an element of class `a`'s list iff it carries content
+  # there, and a class with none is `[ ]`. A key is a delivery class iff:
   #
   #   1. it is DECLARED `category = "class"`, read through gen-aspects' single classification
-  #      surface and never re-derived here; and
+  #      surface and never re-derived here; and an entry delivers to it iff
   #   2. it CARRIES CONTENT at this entry, read through gen-aspects' `hasClassContent`, the
   #      companion of `keyCategory` over the class VALUE — also never re-derived here (ADR-0012
   #      clause 2). It rejects both spellings of emptiness: `null`, gen-aspects' representable
@@ -130,15 +134,12 @@ let
   # projected as a delivery class and had its terminal called. A facet declared with a permissive
   # option type does the same. Limb 1 closes both; limb 2 closes the contentless arm independently
   # of how gen-aspects chooses to represent absence.
-  deliveryClassesOf =
+  declaredClassesOf =
     cnf:
     let
       category = aspects.keyCategory cnf;
     in
-    entry:
-    builtins.filter (k: category k == "class" && aspects.hasClassContent entry.${k}) (
-      builtins.attrNames entry
-    );
+    builtins.filter (k: category k == "class") (builtins.attrNames (cnf.keySemantics or { }));
 
   # THE DECLARATION INPUT'S ABSENCE IS A REFUSAL, and the KEY-level absence is not — the two go
   # opposite ways and collapsing them is the harmful reading. Constructed with no category source
@@ -156,18 +157,6 @@ let
       cnf
     else
       throw "gen-delivery: project: no category source — `cnf` is required and has no default. The realization predicate reads the key-category declaration; with none it could only fall back to a structural shape test.";
-
-  # `dedup` — order-preserving unique over a string list, builtins-only (listToAttrs collapses dups).
-  dedup =
-    xs:
-    builtins.attrNames (
-      builtins.listToAttrs (
-        map (x: {
-          name = x;
-          value = null;
-        }) xs
-      )
-    );
 
   # ── THE INCLUDE CLOSURE'S REFUSALS ──
   # Rendered from named bindings, so the `testsError` cells hold each one to its subject. Every one
@@ -262,6 +251,9 @@ let
   # (see `project`). Yields
   #   { <node> = { bindings = { node = <resolved instance>; }; classes = { <delivery class> = [ <deferredModule> ]; };
   #                elementIds = { <delivery class> = [ <id or null> ]; }; }; }
+  # keyed, in `classes`, `elementIds` and `occurrenceIds` alike, by the node's DECLARED delivery
+  # classes, `[ ]` where a class has no content there. The populated classes are a query over the
+  # lists, `classes.<c> != [ ]`, never a key set.
   # PURE — no nixpkgs; the deferredModules stay unforced (opaque) until the terminal imports them.
   #
   # ── WHAT WAS DELIVERED IS NAMED BESIDE IT ──
@@ -279,9 +271,9 @@ let
   # is keyed under at that node; an absent entry is the identity. One authored class's list moves
   # whole, in closure order, so the map readdresses content and never reorders or splits it. Two
   # authored classes with content landing in one delivery class would merge in one terminal, so
-  # that refuses by name. The refusal reads content, so it sits on the node's `classes` spine (the
+  # that refuses by name. The refusal reads content, so it sits on the delivery class's list (the
   # owner of the merge, as `_addressedNodesCheck` sits on its class's), never on the node entry: a
-  # `bindings` read forces no closure.
+  # `bindings` read forces no closure, and a read of another class does not refuse.
   #
   # ── THE CLOSURE IS A RECEIVER-ROOTED QUERY, AND gen-aspects STATES ONLY ITS FACTS ──
   # ADR-0010 section 1: a collector is a receiver-rooted query over the aspect graph. It is rooted at
@@ -359,8 +351,32 @@ let
   projectNodes =
     cnf: facts: deliveryClasses: instances: order: nodes: values:
     let
+      # ── ONE DECLARED KEY SET, ONE CONTENT DECISION PER (FACTS VERTEX, CLASS) ──
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
-      classesOf = deliveryClassesOf cnf;
+      declaredClasses = declaredClassesOf cnf;
+      declaredSet = prelude.genAttrs declaredClasses (_: null);
+      # An entry's content decision per declared class it carries (limb 2): each a thunk, decided
+      # only when that class is asked. A record of a facts vertex is shared by every node and table
+      # over it, so its decision is made at most once per (vertex, class). Its names are the entry's
+      # own (`attrNames entry`, the read limb 1 always made); no value is forced to make a key.
+      # A record delivers class `a` iff `(r.has).${a} or false`: its shared decision, false where the
+      # entry has no key, and a record with no `has` at all is a malformed record, never an empty one.
+      hasOf =
+        entry: builtins.mapAttrs (_: aspects.hasClassContent) (builtins.intersectAttrs declaredSet entry);
+      # Per node: the authored classes keyed under each delivery class (`deliveryClasses`), the
+      # identity shared by every node with no entry.
+      authoredSelf = builtins.mapAttrs (a: _: [ a ]) declaredSet;
+      authoredBy =
+        nodeName:
+        if deliveryClasses ? ${nodeName} then
+          builtins.groupBy (a: deliveryClasses.${nodeName}.${a} or a) declaredClasses
+        else
+          authoredSelf;
+      # Two authored classes with content landing in one delivery class refuse where that class is
+      # read, so the refusal stops that class alone.
+      oneAuthored =
+        nodeName: dc: as:
+        if builtins.length as > 1 then throw (deliveryCollisionRefusal nodeName dc as) else as;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
       # named value keyed by its own sighting (gen-aspects `includeSitesOfInstance`).
       sitesOfInstance = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
@@ -908,9 +924,9 @@ let
         name = ik i;
         value = i;
       };
-      # A facts vertex's entries, shared by every table over it. Each item carries the authored
-      # classes it delivers, forced only after its vertex's sites pass `succ`'s refusals; only the
-      # shared counts read them.
+      # A facts vertex's entries, shared by every table over it. Each item carries its content
+      # decision per declared class (`has`), each forced only after its vertex's sites pass `succ`'s
+      # refusals: the decisions, and the name read before them, refuse first.
       entriesAt = builtins.mapAttrs (
         v: _:
         map
@@ -919,7 +935,11 @@ let
             entry (
               i
               // {
-                classes = builtins.seq refusedAt.${v} (classesOf (contentOf i));
+                has = builtins.seq refusedAt.${v} (
+                  builtins.mapAttrs (_: x: builtins.seq refusedAt.${v} (aspects.hasClassContent x)) (
+                    builtins.intersectAttrs declaredSet (contentOf i)
+                  )
+                );
               }
             )
           )
@@ -1302,7 +1322,7 @@ let
               let
                 c = contentItem item i site;
               in
-              if c ? k2 then [ ] else [ (c // { classes = classesOf (contentOf c); }) ] ++ unnamedBelow c
+              if c ? k2 then [ ] else [ (c // { has = hasOf (contentOf c); }) ] ++ unnamedBelow c
           ) (itemSites item)
         );
       # The item keys a relation (`relationOf`) reaches from its start keys.
@@ -1667,15 +1687,16 @@ let
         builtins.foldl' (e: i: builtins.elemAt e.includes i) (
           if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${w.anchor}
         ) w.pos;
-      # ── THE KEY SET IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
-      # A node's `classes` key set and each list's length are its element SET's, never its ORDER's.
-      # M distributes over the first step: `members (includes | nested)*` from a receiver is the
-      # union, over its members, of `includes*` from each member (a facts vertex has no `nested`
-      # edge), so a static reach is one resolution PER FACTS VERTEX, shared by every receiver, and a
-      # node's projection is the union of its members' reaches. A reach's facts (its set, O's table
-      # over it and the table's counts) are shared per facts vertex by every node whose one member it
-      # is. The counts read each delivered item's classes only after its vertex's sites pass `succ`'s
-      # own refusals, so a reach that O would refuse refuses here first. A node whose reach meets a
+      # ── EACH LIST'S LENGTH IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
+      # A node's key set is the declaration's, and each list's length is its element SET's, never
+      # its ORDER's. M distributes over the first step: `members (includes | nested)*` from a
+      # receiver is the union, over its members, of `includes*` from each member (a facts vertex has
+      # no `nested` edge), so a static reach is one resolution PER FACTS VERTEX, shared by every
+      # receiver, and a node's projection is the union of its members' reaches. A reach's facts (its
+      # set, O's table over it and the table's count per declared class) are shared per MEMBER SET
+      # by every node with that set (`staticAt` for one member, `staticBySet` for several). A count
+      # reads each delivered item's decision for its one class only after its vertex's sites pass
+      # `succ`'s own refusals, so a reach that O would refuse refuses here first. A node whose reach meets a
       # guard leaf, or that the instance relation lists, takes the per-node strata whole: its
       # instances live at its own scope.
       # The static stratum's own graph: the facts vertices and their `includes` edges, the shared
@@ -1738,7 +1759,7 @@ let
           }) vs
         );
       # A static reach's facts: its set, O's table over it (the one table both O and the counts read),
-      # and the table's count per authored class. Null when S meets a guard leaf: its instances live
+      # and the table's count per declared class. Null when S meets a guard leaf: its instances live
       # at the reaching node's own scope.
       staticFacts =
         S:
@@ -1759,7 +1780,7 @@ let
               alias
               dropped
               ;
-            counts = countsOf table;
+            countOf = countOfIn table;
           }
         else
           # THE PLAIN REACH. S holds the node of every named copy it reaches, so a set with none has
@@ -1771,15 +1792,52 @@ let
             inherit S table;
             alias = noAlias;
             dropped = noDropped;
-            counts = countsOf table;
+            countOf = countOfIn table;
           };
-      countsOf =
+      # A table's count per declared class: each a thunk, asking every delivered item about that one
+      # class alone through its shared decision, so counting nixos decides no item's home.
+      countOfIn =
         table:
-        builtins.mapAttrs (_: builtins.length) (
-          builtins.groupBy (a: a) (builtins.concatMap (i: i.classes) (builtins.attrValues table))
-        );
+        let
+          items = builtins.attrValues table;
+        in
+        builtins.mapAttrs (
+          a: _: builtins.length (builtins.filter (i: (i.has).${a} or false) items)
+        ) declaredSet;
       # One member's reach, shared by every node whose member list is that one vertex.
       staticAt = builtins.mapAttrs (v: _: staticFacts (setOf reachOf.${v})) facts.nodeData;
+      # A member set's key: its member vertex ids, sorted and deduplicated (`setOf`'s names), since
+      # `S` depends on neither the order nor the repetition of the members. A key is graph identity
+      # only: no user value is forced or rendered to make it.
+      setKeyOf = ids: builtins.toJSON (builtins.attrNames (setOf ids));
+      # Several members' reach, shared by every node whose member list has that one set. Its domain
+      # is the selected nodes' member lists, read declaration-side: a node whose members do not all
+      # resolve is left out, and refuses through `memberId` on its own read, never on another's.
+      staticBySet = builtins.listToAttrs (
+        builtins.concatMap (
+          nodeName:
+          let
+            ks = nodes.${nodeName}.aspects or [ ];
+          in
+          if
+            instances.reaches ? ${nodeName}
+            || instances.nestedAt ? ${nodeName}
+            || builtins.length ks == 1
+            || !(builtins.all (k: builtins.isString k && facts.nodeIdOf ? ${k}) ks)
+          then
+            [ ]
+          else
+            let
+              ids = map (k: facts.nodeIdOf.${k}) ks;
+            in
+            [
+              {
+                name = setKeyOf ids;
+                value = staticFacts (setOf (builtins.concatMap (v: reachOf.${v}) ids));
+              }
+            ]
+        ) (builtins.attrNames nodes)
+      );
       sharedReach =
         nodeName: inst:
         if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
@@ -1788,10 +1846,7 @@ let
           let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
           in
-          if builtins.length ids == 1 then
-            staticAt.${builtins.head ids}
-          else
-            staticFacts (setOf (builtins.concatMap (v: reachOf.${v}) ids));
+          if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
       # O's half of a node: its element list over M's projection and the positional projections of it
       # (classes; element and occurrence ids). It reads the node's static facts in place
       # (`sharedOf.<node>`, null on the per-node strata): a select bound as an argument would cost each
@@ -1834,37 +1889,41 @@ let
               in
               {
                 inherit entry;
-                classes = classesOf entry;
+                # The item's shared content decisions where it is a table's record; a record built
+                # here (an instance's) decides its own, once.
+                has = item.has or (hasOf entry);
                 eid = eidOf item;
                 # The contributing instance: inline content belongs to its host's occurrence.
                 oid = item.host or item.id;
               }
             ) elements
           );
-          authored = dedup (builtins.concatMap (r: r.classes) reached);
-          # Per delivery class: its one authored class and the reached elements carrying it, in
-          # closure order. `classes` and `elementIds` are two positional projections of this list.
+          # Whether an authored class has content here. On the static path it is read off the member
+          # set's shared counts, so no element is asked; on the per-node strata, off the elements'
+          # own decisions for that class alone.
+          populated =
+            if sharedOf.${nodeName} == null then
+              a: builtins.any (r: (r.has).${a} or false) reached
+            else
+              a: sharedOf.${nodeName}.countOf.${a} > 0;
+          # Per delivery class: its one authored class with content here (or none) and the reached
+          # elements carrying it, in closure order, built only where a list is read. `classes`,
+          # `elementIds` and `occurrenceIds` are three positional projections of this list, so their
+          # positions agree by construction.
           delivered = builtins.mapAttrs (
-            _: as:
+            dc: as:
             let
-              a = builtins.head as;
+              w = oneAuthored nodeName dc (builtins.filter populated as);
+              a = builtins.head w;
             in
             {
               inherit a;
-              elements = builtins.filter (r: builtins.elem a r.classes) reached;
+              elements = if w == [ ] then [ ] else builtins.filter (r: (r.has).${a} or false) reached;
             }
-          ) groups;
-          groups = builtins.groupBy (a: (deliveryClasses.${nodeName} or { }).${a} or a) authored;
-          _collisionCheck = builtins.foldl' (
-            acc: dc:
-            if builtins.length groups.${dc} > 1 then
-              throw (deliveryCollisionRefusal nodeName dc groups.${dc})
-            else
-              acc
-          ) null (builtins.attrNames groups);
+          ) (authoredBy nodeName);
         in
         {
-          classes = builtins.seq _collisionCheck (
+          classes =
             if (instances.outranked or { }).${nodeName} or { } == { } then
               builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
             else
@@ -1886,11 +1945,10 @@ let
                   else
                     v
                 ) d.elements
-              ) delivered
-          );
+              ) delivered;
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
-          ids = builtins.seq _collisionCheck {
+          ids = {
             elementIds = builtins.mapAttrs (_: d: map (r: r.eid) d.elements) delivered;
             occurrenceIds = builtins.mapAttrs (_: d: map (r: r.oid) d.elements) delivered;
           };
@@ -1905,26 +1963,21 @@ let
           checked = if builtins.length xs == n then xs else throw (projectionParityRefusal nodeName dc false);
         in
         builtins.genList (i: builtins.elemAt checked i) n;
+      # Every declared delivery class is a key; one with no content here is `[ ]`, decided off the
+      # member set's shared counts alone. Two authored classes with content in one delivery class
+      # refuse where that class is read.
       sharedClassesOf =
-        nodeName: counted:
-        # With no entry each authored class is its own delivery class, so no two collide.
-        if !(deliveryClasses ? ${nodeName}) then
-          builtins.mapAttrs (sized nodeName) counted
-        else
-          let
-            entryMap = deliveryClasses.${nodeName};
-            groups = builtins.groupBy (a: entryMap.${a} or a) (builtins.attrNames counted);
-            _collisionCheck = builtins.foldl' (
-              acc: dc:
-              if builtins.length groups.${dc} > 1 then
-                throw (deliveryCollisionRefusal nodeName dc groups.${dc})
-              else
-                acc
-            ) null (builtins.attrNames groups);
-          in
-          builtins.seq _collisionCheck (
-            builtins.mapAttrs (dc: as: sized nodeName dc counted.${builtins.head as}) groups
-          );
+        nodeName: shared:
+        builtins.mapAttrs (
+          dc: as:
+          if builtins.filter (a: shared.countOf.${a} > 0) as == [ ] then
+            [ ]
+          else
+            sized nodeName dc
+              shared.countOf.${
+                builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
+              }
+        ) (authoredBy nodeName);
       # Per node, shared by its entry and by `occurrenceIds`.
       sharedOf = builtins.mapAttrs sharedReach nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
@@ -1948,7 +2001,7 @@ let
           if sharedOf.${nodeName} == null then
             ordersOf.${nodeName}.classes
           else
-            sharedClassesOf nodeName sharedOf.${nodeName}.counts;
+            sharedClassesOf nodeName sharedOf.${nodeName};
         elementIds = ordersOf.${nodeName}.ids.elementIds;
       }) nodes;
       # `{ <node> = { <delivery class> = [ <instance id> ]; }; }`: each element's CONTRIBUTING
