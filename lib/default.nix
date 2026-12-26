@@ -1968,16 +1968,21 @@ let
       # refuse where that class is read.
       sharedClassesOf =
         nodeName: shared:
-        builtins.mapAttrs (
-          dc: as:
-          if builtins.filter (a: shared.countOf.${a} > 0) as == [ ] then
-            [ ]
-          else
-            sized nodeName dc
-              shared.countOf.${
-                builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
-              }
-        ) (authoredBy nodeName);
+        # With no entry each declared class is its own delivery class, so no two collide, and each
+        # list reads its count alone.
+        if !(deliveryClasses ? ${nodeName}) then
+          builtins.mapAttrs (dc: n: if n == 0 then [ ] else sized nodeName dc n) shared.countOf
+        else
+          builtins.mapAttrs (
+            dc: as:
+            if builtins.filter (a: shared.countOf.${a} > 0) as == [ ] then
+              [ ]
+            else
+              sized nodeName dc
+                shared.countOf.${
+                  builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
+                }
+          ) (authoredBy nodeName);
       # Per node, shared by its entry and by `occurrenceIds`.
       sharedOf = builtins.mapAttrs sharedReach nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
