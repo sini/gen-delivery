@@ -24,6 +24,7 @@
 {
   genDelivery,
   genDeliveryWith,
+  withAspects,
   scope,
   lib,
   aspects,
@@ -613,6 +614,14 @@ in
   };
 
   flake.testsError = {
+    test-unhandled-element-at-source = {
+      expr = (import ./element-fixture.nix { inherit aspects withAspects genMerge; }).count { } [ "a" ];
+      expectedError.msg = exactly "gen-delivery: project: aspect 'a' has unhandled include element 'activate' at position 0";
+    };
+    test-unknown-handled-element = {
+      expr = genDelivery.project { handledElements.unknown = true; } { } { };
+      expectedError.msg = exactly "gen-delivery: project: handledElements.unknown must name a declared include element and be true";
+    };
     # A later copy's entry is `{ id; copy; }`, so a consumer that stamps a module `key` from an entry stops
     # with an error, never drops the copy in silence (README, "An id may repeat within a node").
     test-a-later-copys-entry-as-a-module-key-stops = {
@@ -1269,6 +1278,7 @@ in
           "deliveryClasses"
           "instances"
           "order"
+          "handledElements"
         ] "notAnOption"
       );
     };
@@ -1283,6 +1293,7 @@ in
           "deliveryClasses"
           "instances"
           "order"
+          "handledElements"
         ] "cnf"
       );
     };
@@ -1294,6 +1305,7 @@ in
           "deliveryClasses"
           "instances"
           "order"
+          "handledElements"
         ] 1
       );
     };

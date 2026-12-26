@@ -351,7 +351,7 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    cnf: facts: deliveryClasses: instances: order: nodes: values:
+    cnf: facts: opts: instances: order: nodes: values:
     let
       # ── ONE DECLARED KEY SET, ONE CONTENT DECISION PER (FACTS VERTEX, CLASS) ──
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
@@ -370,8 +370,8 @@ let
       authoredSelf = builtins.mapAttrs (a: _: [ a ]) declaredSet;
       authoredBy =
         nodeName:
-        if deliveryClasses ? ${nodeName} then
-          builtins.groupBy (a: deliveryClasses.${nodeName}.${a} or a) declaredClasses
+        if opts ? deliveryClasses.${nodeName} then
+          builtins.groupBy (a: opts.deliveryClasses.${nodeName}.${a} or a) declaredClasses
         else
           authoredSelf;
       # Two authored classes with content landing in one delivery class refuse where that class is
@@ -625,15 +625,18 @@ let
       unboundPlaced =
         nodeName: inst: id:
         inst == null && (facts.placedGuards or { }) ? ${id} && !(ownStatic.${nodeName} ? ${id});
-      # The two site kinds that deliver nothing and refuse, read by `succ` and by the shared reach
-      # facts below, so both readers refuse one site by one message.
+      # The ordered walk and shared reach must acknowledge or refuse the same site.
       siteRefusal =
         item: i: site:
         let
           named = if item.id == null then anchorOf item else item.id;
           hostAt = at (baseOf item ++ item.pos ++ [ i ]);
         in
-        if site.kind == "foreign" then
+        if site.kind == "element" && opts ? handledElements.${site.tag} then
+          [ ]
+        else if site.kind == "element" then
+          throw "gen-delivery: project: aspect '${named}'${inlineIn named (hostOf item)} has unhandled include element '${site.tag}' at position ${hostAt}"
+        else if site.kind == "foreign" then
           throw (foreignIncludeRefusal named (hostOf item) hostAt site.ref)
         else
           throw (sealedIncludeRefusal named (hostOf item) hostAt);
@@ -1605,7 +1608,11 @@ let
         nodeName: rel: table:
         let
           openAt = item: s: s.kind == "local" && undecidedAt nodeName item.inst s.target;
-          blind = s: s.kind != "local" && s.kind != "content";
+          blind =
+            s:
+            s.kind != "local"
+            && s.kind != "content"
+            && !(s.kind == "element" && opts ? handledElements.${s.tag});
           held = item: s: blind s || openAt item s;
           nowhere = {
             kind = "local";
@@ -1659,7 +1666,13 @@ let
         id: _:
         let
           sites = facts.includeSitesOf.${id};
-          opaqueIn = builtins.any (s: if s.kind == "content" then opaqueIn s.sites else s.kind != "local");
+          opaqueIn = builtins.any (
+            s:
+            if s.kind == "content" then
+              opaqueIn s.sites
+            else
+              s.kind != "local" && !(s.kind == "element" && opts ? handledElements.${s.tag})
+          );
         in
         {
           aspects =
@@ -1983,7 +1996,7 @@ let
         nodeName: shared:
         # With no entry each declared class is its own delivery class, so no two collide, and each
         # list reads its count alone.
-        if !(deliveryClasses ? ${nodeName}) then
+        if !(opts ? deliveryClasses.${nodeName}) then
           builtins.mapAttrs (dc: n: if n == 0 then [ ] else sized nodeName dc n) shared.countOf
         else
           builtins.mapAttrs (
@@ -2081,6 +2094,7 @@ let
           "deliveryClasses"
           "instances"
           "order"
+          "handledElements"
         ];
       }
       (
@@ -2108,7 +2122,34 @@ let
       # member aspects never reaches the predicate at all, so a lazy refusal would let the surface
       # be CONSTRUCTED with no category source and stay silent until some later fixture happened to
       # have content — which is a refusal that fires on the size of the input.
-      declaration = requireCnf cnf;
+      declaration =
+        if !(o ? handledElements) then
+          requireCnf cnf
+        else
+          let
+            declared = requireCnf cnf;
+            handlers = o.handledElements;
+            check =
+              tag:
+              let
+                valid = builtins.tryEval (
+                  aspects ? includeElement
+                  && builtins.seq (aspects.includeElement (declared.elementSemantics or { }) tag null) true
+                  && handlers.${tag} == true
+                );
+              in
+              if valid.success && valid.value then
+                true
+              else
+                throw "gen-delivery: project: handledElements.${tag} must name a declared include element and be true";
+            shape = builtins.tryEval (builtins.isAttrs handlers);
+          in
+          builtins.seq declared (
+            if shape.success && shape.value then
+              builtins.seq (builtins.all check (builtins.attrNames handlers)) declared
+            else
+              throw "gen-delivery: project: handledElements must be an attrset"
+          );
       # Forced where `nodes` is read, NOT under the `seq` below, and that is the criterion the
       # `declaration` comment above states rather than an omission: a refusal must not fire on the
       # SIZE of the input. `cnf` is read only by the predicate, so an empty registry would never
@@ -2249,7 +2290,7 @@ let
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
             # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            inherit (projectNodes declaration facts deliveryClasses instances order nodes values)
+            inherit (projectNodes declaration facts o instances order nodes values)
               nodes
               occurrenceIds
               occurrenceGraph
