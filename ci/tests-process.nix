@@ -662,7 +662,7 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
+          [ "$ran" = "154" ] || die runner "expected 154 evaluations, ran $ran"
           echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
