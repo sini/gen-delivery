@@ -1810,30 +1810,46 @@ let
       # `S` depends on neither the order nor the repetition of the members. A key is graph identity
       # only: no user value is forced or rendered to make it.
       setKeyOf = ids: builtins.toJSON (builtins.attrNames (setOf ids));
+      # Each selected node's member ids and their set's key, made once per node and read both by the
+      # memo's domain and by the node's own lookup. Null where the node takes no several-member entry:
+      # it is on the per-node strata, it has one member, or a member does not resolve, which then
+      # refuses through `memberId` on that node's own read, never on another's.
+      setKeyAt = builtins.mapAttrs (
+        nodeName: inst:
+        let
+          ks = inst.aspects or [ ];
+        in
+        if
+          instances.reaches ? ${nodeName}
+          || instances.nestedAt ? ${nodeName}
+          || builtins.length ks == 1
+          || !(builtins.all (k: builtins.isString k && facts.nodeIdOf ? ${k}) ks)
+        then
+          null
+        else
+          let
+            ids = map (k: facts.nodeIdOf.${k}) ks;
+          in
+          {
+            inherit ids;
+            key = setKeyOf ids;
+          }
+      ) nodes;
       # Several members' reach, shared by every node whose member list has that one set. Its domain
-      # is the selected nodes' member lists, read declaration-side: a node whose members do not all
-      # resolve is left out, and refuses through `memberId` on its own read, never on another's.
+      # is the selected nodes' member lists, read declaration-side.
       staticBySet = builtins.listToAttrs (
         builtins.concatMap (
           nodeName:
           let
-            ks = nodes.${nodeName}.aspects or [ ];
+            e = setKeyAt.${nodeName};
           in
-          if
-            instances.reaches ? ${nodeName}
-            || instances.nestedAt ? ${nodeName}
-            || builtins.length ks == 1
-            || !(builtins.all (k: builtins.isString k && facts.nodeIdOf ? ${k}) ks)
-          then
+          if e == null then
             [ ]
           else
-            let
-              ids = map (k: facts.nodeIdOf.${k}) ks;
-            in
             [
               {
-                name = setKeyOf ids;
-                value = staticFacts (setOf (builtins.concatMap (v: reachOf.${v}) ids));
+                name = e.key;
+                value = staticFacts (setOf (builtins.concatMap (v: reachOf.${v}) e.ids));
               }
             ]
         ) (builtins.attrNames nodes)
@@ -1842,6 +1858,8 @@ let
         nodeName: inst:
         if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
           null
+        else if setKeyAt.${nodeName} != null then
+          staticBySet.${setKeyAt.${nodeName}.key}
         else
           let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
