@@ -115,8 +115,10 @@ let
   # list and drives `realize`: an entry is an element of class `a`'s list iff it carries content
   # there, and a class with none is `[ ]`. A key is a delivery class iff:
   #
-  #   1. it is DECLARED `category = "class"`, read through gen-aspects' single classification
-  #      surface and never re-derived here; and an entry delivers to it iff
+  #   1. it is DECLARED `category = "class"`. The CATEGORY is read through gen-aspects' single
+  #      classification surface, `keyCategory`, and never re-derived here. The CANDIDATE KEYS are
+  #      enumerated here, as the names of `cnf.keySemantics`, whose absence reads as `{ }`,
+  #      gen-aspects' own default for that field; and an entry delivers to it iff
   #   2. it CARRIES CONTENT at this entry, read through gen-aspects' `hasClassContent`, the
   #      companion of `keyCategory` over the class VALUE — also never re-derived here (ADR-0012
   #      clause 2). It rejects both spellings of emptiness: `null`, gen-aspects' representable
