@@ -2085,12 +2085,25 @@ let
           {
             # `byClass` is the projection's view of the classes this rewrites, so it goes with them. An
             # entry without one is not copied to drop it: a relay hop allocates nothing for the view.
+            # One with one is copied once, and its rewritten fields land in one update.
             entry =
-              (if nc ? byClass then removeAttrs nc projectionViews else nc)
-              // {
-                classes = mapAttrs (c: _: cells.${c}.classes) cells;
-              }
-              // (if nc ? elementIds then { elementIds = field "elementIds"; } else { });
+              if nc ? byClass then
+                removeAttrs nc projectionViews
+                // (
+                  if nc ? elementIds then
+                    {
+                      classes = mapAttrs (c: _: cells.${c}.classes) cells;
+                      elementIds = field "elementIds";
+                    }
+                  else
+                    { classes = mapAttrs (c: _: cells.${c}.classes) cells; }
+                )
+              else
+                nc
+                // {
+                  classes = mapAttrs (c: _: cells.${c}.classes) cells;
+                }
+                // (if nc ? elementIds then { elementIds = field "elementIds"; } else { });
             occ = field "occurrenceIds";
           }
       ) nodes;
