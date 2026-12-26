@@ -197,6 +197,100 @@ in
           loom = true;
         };
       };
+    # A view changes nothing else `forward` writes: the nodes forwarded from a projection whose entries
+    # carry `byClass` agree with those forwarded from the same projection without it, on each entry's
+    # keys other than `byClass`, its `elementIds` and the length of each class's list. Both are written
+    # out, so the rewrite (`pewter`'s received element and its `null` id, `damask`'s emptied class) is
+    # read on each path.
+    # RED where the view path keeps an entry's old `elementIds` (`[ "own" ]` at `pewter`).
+    test-a-view-changes-nothing-else-forward-writes =
+      let
+        given = fx.cellsToProjected {
+          pewter.c = [
+            [
+              "own"
+              (fx.own "pewter")
+            ]
+          ];
+          damask.s = [
+            [
+              "o1"
+              fx.mA
+            ]
+          ];
+          loom.c = [
+            [
+              "o2"
+              (fx.own "loom")
+            ]
+          ];
+        };
+        withView = given // {
+          nodes = builtins.mapAttrs (_: e: e // { byClass = e.classes; }) given.nodes;
+        };
+        fwd =
+          projected:
+          (genDelivery.forward {
+            routes.c.pewter = [
+              (fx.route {
+                name = "fw";
+                order = [ 0 ];
+                from = {
+                  class = "s";
+                  node = "damask";
+                };
+              })
+            ];
+          } fx.terminals projected).projected.nodes;
+        facts = builtins.mapAttrs (
+          _: e: {
+            keys = builtins.attrNames (builtins.removeAttrs e [ "byClass" ]);
+            elementIds = e.elementIds or null;
+            lengths = builtins.mapAttrs (_: builtins.length) e.classes;
+          }
+        );
+      in
+      {
+        expr = {
+          plain = facts (fwd given);
+          view = facts (fwd withView);
+        };
+        expected = rec {
+          plain = {
+            pewter = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.c = [
+                "own"
+                null
+              ];
+              lengths.c = 2;
+            };
+            damask = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.s = [ ];
+              lengths.s = 0;
+            };
+            loom = {
+              keys = [
+                "bindings"
+                "classes"
+                "elementIds"
+              ];
+              elementIds.c = [ "o2" ];
+              lengths.c = 1;
+            };
+          };
+          view = plain;
+        };
+      };
     # RED before: no `byClass`. The controls: `classes` still opens it, and so does reading home.
     test-reading-nixos-opens-no-other-class = {
       expr =

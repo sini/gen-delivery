@@ -126,6 +126,16 @@
               die "$1" "$2 fell to $3 B on $fam, pinned at $want B: re-pin it to $3 B"
             fi
           }
+          # exactly <cell> <what> <reading> <Nix> <Lix> <Determinate>: an exact count, one per family, either way.
+          exactly() {
+            local want
+            case "$fam" in
+              lix) want=$5 ;;
+              determinate) want=$6 ;;
+              *) want=$4 ;;
+            esac
+            [ "$3" -eq "$want" ] || die "$1" "$2 read $3 on $fam, pinned at $want"
+          }
           # at <arm> <n> <expected value>: runs one cell in its own process with the evaluator's
           # statistics on, and leaves `thunks`, `resolves`, `bytes` (B) and `totalBytes` set. Statistics that were not written
           # die as COULD NOT MEASURE, never read as a count.
@@ -172,6 +182,8 @@
             thunks=$(sed -n 's/.*"nrThunks": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
             [ -n "$thunks" ] || die "$1" "n=$2: could not measure, no nrThunks in the statistics"
             statBytes "$1" "$TMPDIR/stats" "$fam"
+            primops=$(sed -n 's/.*"nrPrimOpCalls": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
+            [ -n "$primops" ] || die "$1" "n=$2: could not measure, no nrPrimOpCalls in the statistics"
             resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
           }
 
@@ -429,8 +441,8 @@
           # family.
           at depth 1 1; dt1=$thunks
           at depth 16 16; dt16=$thunks
-          at depth 32 32; dt32=$thunks db32=$bytes dx32=$totalBytes
-          at depth 64 64; dt64=$thunks db64=$bytes dx64=$totalBytes
+          at depth 32 32; dt32=$thunks db32=$bytes dx32=$totalBytes dp32=$primops
+          at depth 64 64; dt64=$thunks db64=$bytes dx64=$totalBytes dp64=$primops
           da=$(((dt32 - dt16) / 16)) dc=$(((dt64 - dt32) / 32)) dbd=$((db64 - db32))
           echo "forward-depth: $da / $dc thunks per hop over d = 16..32 / 32..64, $dbd B over 32..64 ($((dbd / 32)) per hop; $dt1 / $dt16 / $dt32 / $dt64 thunks; totalBytes $dx32 / $dx64)"
           [ "$da" -gt 0 ] && [ "$dbd" -gt 0 ] || die forward-depth "could not measure: no cost per hop ($dt16 / $dt32 thunks, $db32 / $db64 B)"
@@ -449,6 +461,21 @@
           pinned forward-depth "B over d = 512..1024" "$dbg" 33709252 18644164 33796096
           [ $((dbg * 32 * 100)) -le $((dbd * 512 * 108)) ] \
             || die forward-depth "a hop's bytes grow with the relay's depth: $dbg B over d = 512..1024 against $dbd B over 32..64, more than 8% per hop"
+          # The same chain with every node carrying a `byClass` view (`depthView`), as `project` gives one,
+          # priced against the no-view chain above: what a rewritten node with a view costs beyond one
+          # without, over the 32 nodes of d = 32..64. That price is the fixture's own view (one `//` and one
+          # thunk per node) and `forward` dropping it (one `removeAttrs` and one update per node), so the
+          # no-view pin never carries it. B, thunks and primop calls are each exact per family, so it
+          # cannot creep; with the rewritten fields in two updates after the copy it read 264 B per node on
+          # Nix, 48 B more.
+          at depthView 32 32; vt32=$thunks vb32=$bytes vp32=$primops
+          at depthView 64 64; vt64=$thunks vb64=$bytes vp64=$primops
+          vb=$(((vb64 - vb32) - dbd)) vt=$(((vt64 - vt32) - (dt64 - dt32))) vp=$(((vp64 - vp32) - (dp64 - dp32)))
+          echo "forward-depth-view: a rewritten node with a view costs $((vb / 32)) B, $((vt / 32)) thunks, $((vp / 32)) primop calls beyond one without ($vb B / $vt / $vp over d = 32..64; the view chain $((vb64 - vb32)) B, $((vt64 - vt32)) thunks)"
+          [ "$vb" -gt 0 ] && [ "$vp" -gt 0 ] || die forward-depth-view "could not measure: no view price ($vb B, $vp primop calls over 32..64)"
+          pinned forward-depth-view "B beyond the no-view chain over d = 32..64" "$vb" 6912 5376 6400
+          exactly forward-depth-view "thunks beyond the no-view chain over d = 32..64" "$vt" 32 32 32
+          exactly forward-depth-view "primop calls beyond the no-view chain over d = 32..64" "$vp" 32 32 32
 
           # A merge point carries its sources by reference too, so a target's read costs the same
           # per level however deep the merges (first slice section 2.10 keeps the claim for merge points). Two
@@ -635,8 +662,8 @@
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
-          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "154" ] || die runner "expected 154 evaluations, ran $ran"
+          echo "tests-process: 43 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
