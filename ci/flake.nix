@@ -62,8 +62,8 @@
       scope = gen-scope.lib;
       graph = gen-graph.lib;
       identity = gen-aspects.inputs.gen-identity.lib;
-      genDeliveryWith =
-        scope:
+      genDeliveryFor =
+        aspects: scope:
         import ../lib {
           inherit
             algebra
@@ -74,6 +74,8 @@
             identity
             ;
         };
+      genDeliveryWith = genDeliveryFor aspects;
+      withAspects = a: genDeliveryFor a scope;
       genDelivery = genDeliveryWith scope;
 
       # The fixture builder: a real aspect schema, resolved through gen-merge's byte-mode
@@ -123,6 +125,7 @@
         inherit
           genDelivery
           genDeliveryWith
+          withAspects
           scope
           mkFixture
           aspects

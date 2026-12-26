@@ -51,12 +51,18 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 
 ## The published surface
 
-|                                                                                                      |                                                                                                           |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `project { selectNodes ?, deliveryClasses ? {}, instances ? {}, order ? "shortlex" } cnf values`     | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
-| `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected` | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
-| `forward { routes ? {}, unresolved ? [] } terminals projected`                                       | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
-| `defaultLayerOrder`                                                                                  | the contribution-order declaration, readable                                                              |
+|                                                                                                                        |                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `project { selectNodes ?, deliveryClasses ? {}, instances ? {}, order ? "shortlex", handledElements ? {} } cnf values` | the flat aspect registry + the per-node build projection, over the include closure of each node's members |
+| `realize { bindings ? {}, refinements ? {}, layerOrder ? …, extraModules ? {} } terminals projected`                   | class-major artifacts, `{ <class>.<node> = artifact; }`                                                   |
+| `forward { routes ? {}, unresolved ? [] } terminals projected`                                                         | `{ projected, diagnostics, check, openRoutes }`: routed content placed in the projection                  |
+| `defaultLayerOrder`                                                                                                    | the contribution-order declaration, readable                                                              |
+
+`handledElements` acknowledges include tags already consumed by the framework.
+Each key must pass the Aspects constructor for the declared vocabulary and have
+the value `true`. Acknowledged sites contribute no delivery item. Reaching any
+other element refuses with its source, position and tag. The empty default leaves
+ordinary include handling unchanged. This option name is provisional.
 
 ### the include closure
 

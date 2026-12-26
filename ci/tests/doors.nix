@@ -4,7 +4,7 @@
 #
 # Both doors are an OPTIONS step — one closed set, first in the call — then positional operands,
 # configuration first and the subject last (spec §p2.3.1, rules 2 and 4):
-#   · `project { selectNodes ?; deliveryClasses ?; instances ?; order ?; } cnf values` — `cnf` is refused on
+#   · `project { selectNodes ?; deliveryClasses ?; instances ?; order ?; handledElements ?; } cnf values` — `cnf` is refused on
 #     every input when absent, so it is an operand; `selectNodes` is omittable (its absence refuses
 #     only where the node set is read), so it is an option;
 #   · `realize { bindings ?; refinements ?; layerOrder ?; extraModules ?; } terminals projected`;
@@ -51,6 +51,7 @@ let
         "deliveryClasses"
         "instances"
         "order"
+        "handledElements"
       ];
       apply = f: f cnf values;
       # Without a selector the node set is refused where it is read; with one, it is that node set.
