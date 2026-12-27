@@ -154,6 +154,7 @@ in
       expected = [
         "lib/default.nix"
         "lib/forward.nix"
+        "lib/membership.nix"
       ];
     };
 

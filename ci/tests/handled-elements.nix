@@ -52,6 +52,22 @@ in
         true
       ];
     };
+    test-no-unhandled-membership = {
+      expr =
+        map
+          (
+            opts:
+            (builtins.tryEval (builtins.attrNames (fx.project opts [ "a" ]).occurrenceGraph.n.items)).success
+          )
+          [
+            { }
+            ack
+          ];
+      expected = [
+        false
+        true
+      ];
+    };
     test-checked-at-option = {
       expr =
         map (handledElements: !(builtins.tryEval (fx.project { inherit handledElements; } [ ])).success)

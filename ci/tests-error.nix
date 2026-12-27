@@ -614,6 +614,10 @@ in
   };
 
   flake.testsError = {
+    test-membership-needs-placement-inputs = {
+      expr = genDelivery.project { membership = { }; } { } { };
+      expectedError.msg = exactly "gen-delivery: project: membership requires rows, suppliers, containment and tag";
+    };
     test-unhandled-element-at-source = {
       expr = (import ./element-fixture.nix { inherit aspects withAspects genMerge; }).count { } [ "a" ];
       expectedError.msg = exactly "gen-delivery: project: aspect 'a' has unhandled include element 'activate' at position 0";
@@ -1307,6 +1311,7 @@ in
           "instances"
           "order"
           "handledElements"
+          "membership"
         ] "notAnOption"
       );
     };
@@ -1322,6 +1327,7 @@ in
           "instances"
           "order"
           "handledElements"
+          "membership"
         ] "cnf"
       );
     };
@@ -1334,6 +1340,7 @@ in
           "instances"
           "order"
           "handledElements"
+          "membership"
         ] 1
       );
     };
