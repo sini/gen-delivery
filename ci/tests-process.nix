@@ -635,6 +635,7 @@
           else
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
+          ${pkgs.gawk}/bin/awk -f ${./query-reuse.awk} "$libSrc/default.nix"
           for demand in whole positive two lazy; do
             expected=1
             case "$demand" in
