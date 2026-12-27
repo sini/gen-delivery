@@ -59,10 +59,9 @@ chain whose only statement anywhere was a gloss in a header comment. It was comp
 | `defaultLayerOrder`                                                                                                    | the contribution-order declaration, readable                                                              |
 
 `handledElements` acknowledges include tags already consumed by the framework.
-Each key must pass the Aspects constructor for the declared vocabulary and have
-the value `true`. Acknowledged sites contribute no delivery item. Reaching any
+Each key must pass `gen-aspects.mkIncludeElement cnf` and have the value `true`. Acknowledged sites contribute no delivery item. Reaching any
 other element refuses with its source, position and tag. The empty default leaves
-ordinary include handling unchanged. This option name is provisional.
+ordinary include handling unchanged.
 
 ### the include closure
 
