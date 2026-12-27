@@ -70,6 +70,16 @@ let
         }) ([ "output" ] ++ (if cyclic then [ "seed" ] else [ ]));
       };
       a = aspects // {
+        mkGuardVocab =
+          cnf:
+          let
+            vocab = aspects.mkGuardVocab cnf;
+          in
+          vocab
+          // {
+            fires = throw "membership bypassed the staged guard";
+            prepareFiring = g: ctx: vocab.fires ctx g;
+          };
         projectionFacts = _: _: throw "a second facts read";
         instancesFor = _: _: _: _: {
           facts = facts // {

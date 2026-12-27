@@ -646,6 +646,12 @@
             esac
             at queryReuse "$demand" "$value"
             [ "$resolves" = "$expected" ] || die queryReuse "$demand compiled $resolves queries, expected $expected"
+            case "$demand" in
+              whole|two) sites=2 ;;
+              positive|lazy) sites=1 ;;
+            esac
+            prepared=$(grep -Fc "trace: $label-prepare" "$TMPDIR/err") || die queryReuse "missing prepare trace"
+            [ "$prepared" = "$sites" ] || die queryReuse "$demand prepared $prepared guards, expected $sites"
             echo "query-reuse: $demand compiled $resolves queries"
           done
           # 0/0 is a false pass: the runner must have executed every evaluation above.

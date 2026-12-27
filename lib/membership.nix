@@ -75,7 +75,7 @@ let
       n
       a
     ];
-  fires = (aspects.mkGuardVocab (cnf // { nodeKinds = [ "answer" ]; })).fires;
+  prepareFiring = (aspects.mkGuardVocab (cnf // { nodeKinds = [ "answer" ]; })).prepareFiring;
   routeSets = attrValues (input.routes or { });
   incoming = n: concatMap (routes: routes.${n} or [ ]) routeSets;
   cuts = map (
@@ -142,8 +142,9 @@ let
             ) s.bodySites
           );
           # Reuse the two checked outcomes when the model selects a polarity.
-          on = fires { answer = true; } s.guard;
-          off = fires { answer = false; } s.guard;
+          decide = prepareFiring s.guard;
+          on = decide { answer = true; };
+          off = decide { answer = false; };
           verdict = result target (member target aspect);
           admitted =
             if verdict == "undefined" then
