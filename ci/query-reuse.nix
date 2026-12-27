@@ -75,6 +75,16 @@ let
       wellFormed = q: builtins.trace label (scope.wellFormed q);
     };
     aspects = aspects // {
+      mkGuardVocab =
+        cnf:
+        let
+          vocab = aspects.mkGuardVocab cnf;
+        in
+        vocab
+        // {
+          fires = throw "membership bypassed the staged guard";
+          prepareFiring = g: builtins.trace (label + "-prepare") (ctx: vocab.fires ctx g);
+        };
       instancesFor = _: _: _: _: {
         facts = facts // {
           includeSitesOf = facts.includeSitesOf // {
