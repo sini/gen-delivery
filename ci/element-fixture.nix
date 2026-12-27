@@ -9,16 +9,13 @@ let
   declared = cnf // {
     elementSemantics.activate = { };
   };
-  native = aspects ? includeElement;
+  native = aspects ? mkIncludeElement;
   values =
     (genMerge.evalModuleTree { } [
       ((aspects.mkAspectSchema (if native then declared else cnf)).mkAspectModule { })
       {
         aspects.a.includes =
-          if native then
-            [ (aspects.includeElement declared.elementSemantics "activate" (throw "unused payload")) ]
-          else
-            [ ];
+          if native then [ (aspects.mkIncludeElement declared "activate" (throw "unused payload")) ] else [ ];
         aspects.a.c = {
           mark = "a";
         };
@@ -33,9 +30,12 @@ let
     else
       aspects
       // {
-        includeElement =
-          vocabulary: tag: payload:
-          if vocabulary ? ${tag} && tag == "activate" then { inherit payload; } else throw "unknown tag";
+        mkIncludeElement =
+          config: tag: payload:
+          if config.elementSemantics ? ${tag} && tag == "activate" then
+            { inherit payload; }
+          else
+            throw "unknown tag";
         keyCategory = _: aspects.keyCategory cnf;
         projectionFacts =
           _: entries:

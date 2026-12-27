@@ -2129,13 +2129,12 @@ let
           let
             declared = requireCnf cnf;
             handlers = o.handledElements;
+            make = aspects.mkIncludeElement declared;
             check =
               tag:
               let
                 valid = builtins.tryEval (
-                  aspects ? includeElement
-                  && builtins.seq (aspects.includeElement (declared.elementSemantics or { }) tag null) true
-                  && handlers.${tag} == true
+                  aspects ? mkIncludeElement && builtins.seq (make tag null) true && handlers.${tag} == true
                 );
               in
               if valid.success && valid.value then
