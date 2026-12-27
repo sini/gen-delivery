@@ -141,6 +141,7 @@
               nix-instantiate "''${SERIAL_EVAL[@]}" --eval --strict --readonly-mode "$@" \
               --argstr arm "$a" \
               --argstr libSrc "$libSrc" \
+              --argstr queryFixtureSrc ${./query-reuse.nix} \
               --argstr fixtureSrc "$fixtureSrc" \
               --argstr genPreludeSrc "$genPreludeSrc" \
               --argstr genIdentitySrc "$genIdentitySrc" \
@@ -172,7 +173,7 @@
             thunks=$(sed -n 's/.*"nrThunks": *\([0-9][0-9]*\).*/\1/p' "$TMPDIR/stats")
             [ -n "$thunks" ] || die "$1" "n=$2: could not measure, no nrThunks in the statistics"
             statBytes "$1" "$TMPDIR/stats" "$fam"
-            resolves=$(grep -c "trace: $label\$" "$TMPDIR/err" || true)
+            resolves=$(grep -c "trace: $label\$" "$TMPDIR/err") || [ "$?" -eq 1 ] || die "$1" "could not read spy traces"
           }
 
           # THE INSTRUMENT'S CELLS (den-hoag-trbso §3a.2, §3a.4), before any arm reads a byte.
@@ -634,9 +635,22 @@
           else
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
+          ${pkgs.gawk}/bin/awk -f ${./query-reuse.awk} "$libSrc/default.nix"
+          for demand in whole positive two lazy; do
+            expected=1
+            case "$demand" in
+              whole) value='[ 1 1 0 1 1 0 ]' ;;
+              positive) value='[ 1 1 ]' ;;
+              two) value='[ 1 1 1 ]' ;;
+              lazy) value=true; expected=0 ;;
+            esac
+            at queryReuse "$demand" "$value"
+            [ "$resolves" = "$expected" ] || die queryReuse "$demand compiled $resolves queries, expected $expected"
+            echo "query-reuse: $demand compiled $resolves queries"
+          done
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
-          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "156" ] || die runner "expected 156 evaluations, ran $ran"
+          echo "tests-process: 46 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
