@@ -12,6 +12,7 @@
   libSrc,
   # `one-host-fixture.nix`, copied to the store beside this file rather than imported relative to it.
   fixtureSrc,
+  queryFixtureSrc,
   genPreludeSrc,
   genIdentitySrc,
   genGraphSrc,
@@ -868,6 +869,24 @@ let
         ]
       ) (builtins.attrNames shapes)
     );
-  cells = cells0 // orderCells;
+  cells =
+    cells0
+    // orderCells
+    // {
+      queryReuse = import queryFixtureSrc {
+        inherit
+          aspects
+          genMerge
+          scope
+          graph
+          identity
+          algebra
+          prelude
+          libSrc
+          label
+          n
+          ;
+      };
+    };
 in
 builtins.deepSeq cells.${arm} cells.${arm}

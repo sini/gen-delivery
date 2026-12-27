@@ -247,6 +247,29 @@ let
     + "'${node}' land in one delivery class '${dc}' under deliveryClasses; their contents would merge "
     + "in one terminal";
 
+  wf = scope.wellFormed {
+    alphabet = [
+      "members"
+      "reaches"
+      "includes"
+      "nested"
+    ];
+    expression = "(members | reaches) (includes | nested)*";
+  };
+  # The calculus takes letters in alphabet order at each vertex, so the root's member reaches
+  # take one letter and every other vertex's site-ordered successors the other.
+  orderWf = scope.wellFormed {
+    alphabet = [
+      "members"
+      "includes"
+    ];
+    expression = "members includes*";
+  };
+  staticWf = scope.wellFormed {
+    alphabet = [ "includes" ];
+    expression = "includes*";
+  };
+
   # `projectNodes` — the node-keyed reshape of the aspect facts. For each node instance, gather the
   # deferredModules of each class across the INCLUDE CLOSURE of the aspects the node declares
   # membership in (`node.aspects`). `nodes` is the checked result of the caller's `selectNodes`
@@ -867,15 +890,6 @@ let
           value = n;
         }) (builtins.attrNames nodes)
       );
-      wf = scope.wellFormed {
-        alphabet = [
-          "members"
-          "reaches"
-          "includes"
-          "nested"
-        ];
-        expression = "(members | reaches) (includes | nested)*";
-      };
       # The query's answers, read as a SET: nothing orders over them (O orders), so any permutation
       # of M's answers gives byte-identical output.
       # Per receiver, computed once: the projection and the content items it names read one answer set.
@@ -1501,15 +1515,6 @@ let
           builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) names
         );
       rootK = builtins.toJSON [ ];
-      # The calculus takes letters in alphabet order at each vertex, so the root's member reaches
-      # take one letter and every other vertex's site-ordered successors the other.
-      orderWf = scope.wellFormed {
-        alphabet = [
-          "members"
-          "includes"
-        ];
-        expression = "members includes*";
-      };
       # The node's element list: O's first-reach answers from the root, mapped to their records.
       # Its edges are the member reaches, in declared order, and `succ`, whose doors fire from these
       # edge reads. An edge leaving S refuses by the parity door's second arm; the start keys are
@@ -1725,10 +1730,6 @@ let
       # The static stratum's own graph: the facts vertices and their `includes` edges, the shared
       # lift without its receivers and occurrences, so a static reach reads neither and its vertex
       # set does not grow with the node set.
-      staticWf = scope.wellFormed {
-        alphabet = [ "includes" ];
-        expression = "includes*";
-      };
       staticLifted =
         scope.eval
           {
