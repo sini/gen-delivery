@@ -618,6 +618,34 @@ in
       expr = (import ./element-fixture.nix { inherit aspects withAspects genMerge; }).count { } [ "a" ];
       expectedError.msg = exactly "gen-delivery: project: aspect 'a' has unhandled include element 'activate' at position 0";
     };
+    test-handled-element-preserves-cnf-refusal =
+      let
+        name = "gen-aspects.mkIncludeElement";
+        # The standalone lock predates the constructor. Exercise the same closed door there.
+        reader =
+          if aspects ? mkIncludeElement then
+            genDelivery
+          else
+            withAspects (
+              aspects
+              // {
+                mkIncludeElement =
+                  prelude.door
+                    {
+                      inherit name;
+                      optional = aspects.cnfKeys;
+                    }
+                    (
+                      _: _: _:
+                      { }
+                    );
+              }
+            );
+      in
+      {
+        expr = reader.project { handledElements.activate = true; } { notAnOption = true; } { };
+        expectedError.msg = exactly (refusals.unknownOption name aspects.cnfKeys "notAnOption");
+      };
     test-unknown-handled-element = {
       expr = genDelivery.project { handledElements.unknown = true; } { } { };
       expectedError.msg = exactly "gen-delivery: project: handledElements.unknown must name a declared include element and be true";
