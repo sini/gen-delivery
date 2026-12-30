@@ -1168,6 +1168,51 @@ in
       expectedError.msg = exactly "${edgeFrom}s from 'na' must be an attrset { <aspect> = [ <instance id> ]; }, got int";
     };
     # W12 (and D4): the relation is the producer's whole record; a non-record and a partial one refuse.
+    test-bad-vertices-refuses-when-delivery-opens-the-full-relation = {
+      expr =
+        (fx.projectWith {
+          instances = fx.rel // {
+            vertices = "x";
+          };
+        }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
+    test-bad-instantiates-refuses-when-delivery-opens-the-full-relation = {
+      expr =
+        (fx.projectWith {
+          instances = fx.rel // {
+            instantiates = "x";
+          };
+        }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
+    test-bad-reaches-refuses-when-delivery-opens-the-full-relation = {
+      expr =
+        (fx.projectWith {
+          instances = fx.rel // {
+            reaches = "x";
+          };
+        }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
+    test-bad-nestedAt-refuses-when-delivery-opens-the-full-relation = {
+      expr =
+        (fx.projectWith {
+          instances = fx.rel // {
+            nestedAt = "x";
+          };
+        }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
+    test-bad-declined-refuses-when-delivery-opens-the-full-relation = {
+      expr =
+        (fx.projectWith {
+          instances = fx.rel // {
+            declined = "x";
+          };
+        }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
     test-instances-not-a-relation-names-it = {
       expr = fx.projectWith { instances = 5; };
       expectedError.msg = exactly instancesShape;

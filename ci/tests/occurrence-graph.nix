@@ -45,12 +45,13 @@ let
       opts ? { },
       # Whether the relation is minted for `o` too; without it, `o` is read on the static path.
       oInRelation ? true,
+      config ? cnf,
     }:
     let
       values =
         (genMerge.evalModuleTree { } (
           [
-            ((aspects.mkAspectSchema cnf).mkAspectModule { })
+            ((aspects.mkAspectSchema config).mkAspectModule { })
             {
               options.hosts = genMerge.mkOption {
                 type = t.attrsOf t.raw;
@@ -67,7 +68,7 @@ let
           ]
         )).config;
       instances =
-        aspects.instancesFor cnf values.aspects
+        aspects.instancesFor config values.aspects
           {
             suppliers = {
               ${src "a"}.host = "v-a";
@@ -110,7 +111,7 @@ let
           inherit instances;
         }
         // opts
-      ) cnf values;
+      ) config values;
     };
   # The plant: every item's element and entry become its contributing occurrence's. Keys and
   # successors are untouched.
@@ -489,6 +490,45 @@ let
 in
 {
   flake.tests.occurrence-graph = {
+    test-pending-keeps-content-identities =
+      let
+        r = run {
+          config = removeAttrs cnf [ "nodeKinds" ];
+          n = [ "x" ];
+          mods = [
+            {
+              aspects = {
+                x = guard (pred.has "gpu") { includes = [ "y" ]; };
+                y.includes = [
+                  { description = "inner"; }
+                  {
+                    name = "nv";
+                    description = "named";
+                  }
+                  "z"
+                ];
+                z.description = "z";
+              };
+            }
+          ];
+        };
+        behind = r.p.occurrenceGraph.n.undecided.behind;
+        names = behind.y.aspects;
+      in
+      {
+        expr = [
+          (builtins.length names)
+          (builtins.elem "z" names)
+          (builtins.all (id: behind.${id}.aspects == [ ]) names)
+          (builtins.length (builtins.attrNames behind))
+        ];
+        expected = [
+          3
+          true
+          true
+          5
+        ];
+      };
     test-rooted-copies-use-the-full-element-and-owner-ids =
       let
         record = x: {

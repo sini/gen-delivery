@@ -1834,6 +1834,13 @@ let
       undecidedOf =
         nodeName: rel: table:
         let
+          # Only the evidence for an open holder needs the fleet's classification of its parts.
+          evidenceSites =
+            item:
+            if rooted && item.inst != null && rows.${nodeName}.openParts ? ${item.inst} then
+              builtins.foldl' (xs: i: (builtins.elemAt xs i).sites) (sitesOfInstance item.inst) item.pos
+            else
+              itemSites item;
           openAt = item: s: s.kind == "local" && undecidedAt nodeName item.inst s.target;
           blind =
             s:
@@ -1854,8 +1861,8 @@ let
             );
           };
           items = builtins.mapAttrs (_: item: {
-            aspects = map (s: s.target) (builtins.filter (openAt item) (itemSites item));
-            opaque = builtins.any blind (itemSites item);
+            aspects = map (s: s.target) (builtins.filter (openAt item) (evidenceSites item));
+            opaque = builtins.any blind (evidenceSites item);
             successors = map rel.keyIn (
               succ nodeName (
                 item
@@ -1863,11 +1870,11 @@ let
                   parts = (item.parts or { }) // {
                     "" = [ ];
                   };
-                  sites = map (s: if held item s then nowhere else s) (itemSites item);
+                  sites = map (s: if held item s then nowhere else s) (evidenceSites item);
                 }
               )
             );
-          }) (prelude.filterAttrs (_: item: builtins.any (held item) (itemSites item)) table);
+          }) (prelude.filterAttrs (_: item: builtins.any (held item) (evidenceSites item)) table);
           # A placed guard has no registry key. Retain the actual element until its evidence is read.
           targets =
             elems: sites:
@@ -1884,6 +1891,15 @@ let
                       entry = elem;
                     }
                   ]
+                else if site.kind == "content" && site ? target then
+                  [
+                    {
+                      key = site.target;
+                      entry = elem;
+                      inherit (site) sites;
+                    }
+                  ]
+                  ++ (if k2OfId site.target != null then targets (elem.includes or [ ]) site.sites else [ ])
                 else if site.kind == "content" then
                   targets (elem.includes or [ ]) site.sites
                 else
@@ -1896,7 +1912,7 @@ let
               item = table.${k};
             in
             builtins.filter (x: builtins.elem x.key items.${k}.aspects) (
-              targets ((contentOf item).includes or [ ]) (itemSites item)
+              targets ((contentOf item).includes or [ ]) (evidenceSites item)
             );
           next =
             x:
@@ -1905,12 +1921,14 @@ let
               declared = facts.nodeData ? ${id};
               entry = if declared then facts.nodeData.${id} else x.entry;
               sites =
-                if declared then
+                if x ? sites then
+                  x.sites
+                else if declared then
                   facts.includeSitesOf.${id}
                 else
                   aspects.includeSitesOfInstance cnf (values.aspects or { }) { vertices.${id}.entry = entry; } id;
               links =
-                if declared && inClass.${id} && !(aspects.isGuardLeaf entry) then
+                if k2OfId id != null && !(aspects.isGuardLeaf entry) then
                   [ ]
                 else
                   targets (entry.includes or [ ]) sites;
@@ -2537,6 +2555,22 @@ let
           v
         else
           throw instancesShapeRefusal;
+      full =
+        if
+          !(o ? instances)
+          || (
+            builtins.all builtins.isAttrs (builtins.attrValues instances)
+            &&
+              builtins.attrNames instances.declined == [
+                "nestedAt"
+                "reaches"
+              ]
+            && builtins.all builtins.isAttrs (builtins.attrValues instances.declined)
+          )
+        then
+          projectNodes false declaration facts o instances order nodes values
+        else
+          throw instancesShapeRefusal;
       # One facts record per `project` call, shared by the flat registry and the node projection: each
       # node's sites are a thunk in it, resolved at most once however many nodes reach that node.
       facts = aspects.projectionFacts declaration (values.aspects or { });
@@ -2570,7 +2604,7 @@ let
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
             # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            inherit (projectNodes false declaration facts o instances order nodes values) nodes occurrenceIds;
+            inherit (full) nodes occurrenceIds;
             inherit (projectNodes true declaration facts o instances order nodes values) occurrenceGraph;
             # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
             # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without

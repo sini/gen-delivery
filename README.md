@@ -95,7 +95,8 @@ members, in declared order:
 - **Membership and delivery.** Reading `occurrenceGraph.<node>` uses `instances.byNode.<node>`
   and checks what that receiver reaches. Asking for an item's `eid` may also read peers to assign
   a canonical copy number. Exact evidence about an open holder can depend on other receivers
-  that reach it. Ordinary delivery (`nodes` and `occurrenceIds`) and the full instance maps check
+  that reach it. A nested function’s value can also depend on agreement among its readers.
+  Ordinary delivery (`nodes` and `occurrenceIds`) and the full instance maps check
   the fleet. A malformed unrelated list can stop those reads while a rooted traversal succeeds.
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the
