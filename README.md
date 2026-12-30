@@ -92,12 +92,6 @@ members, in declared order:
   since two packages with one output path compare equal. Content nested past gen-aspects' depth
   budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
-- **Membership and delivery.** Reading `occurrenceGraph.<node>` uses `instances.byNode.<node>`
-  and checks what that receiver reaches. Asking for an item's `eid` may also read peers to assign
-  a canonical copy number. Exact evidence about an open holder can depend on other receivers
-  that reach it. A nested function’s value can also depend on agreement among its readers.
-  Ordinary delivery (`nodes` and `occurrenceIds`) and the full instance maps check
-  the fleet. A malformed unrelated list can stop those reads while a rooted traversal succeeds.
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the
   node, the instances `reaches.<node>.<aspect>` lists; inside an instance, those the relation lists
@@ -196,7 +190,9 @@ for a node that reaches the bad include. The order is breadth-first by default, 
 reversible.
 
 **The delivery relation and its two orders.** `project` publishes, beside `occurrenceIds`, the graph
-each node's order walks, `occurrenceGraph.<node>`:
+each node's order walks, `occurrenceGraph.<node>`. Use it to enumerate contributions and deliver
+classes together. Both reads share the full traversal. The receiver's membership query,
+`membershipGraph.<node>`, has the same fields and adds `itemAt`.
 
 ```nix
 {
@@ -220,8 +216,24 @@ delivered item within this one record: it is no identity, so it is never stored,
 compared across nodes or evaluations, and no module `key`: two nodes' keys can be equal. **An id may repeat within a node** (as
 `{ id; copy; }` in `elementIds` and `eid`, as an equal string in `occurrenceIds` and `oid`), so a consumer that indexes, deduplicates or stamps a module `key` by id drops content:
 keep the list, or index by the item key inside one reading of the record, and wrap a delivered row
-without a key (gen-bind `wrapIdentity { isAnon = true; }`). The record is lazy: reading
-roots and successors forces no entry and no other node.
+without a key (gen-bind `wrapIdentity { isAnon = true; }`).
+
+**Which graph to read.** Ordinary delivery, `occurrenceIds`, `occurrenceGraph` and the full instance
+maps check the fleet. They share one full read. They pay no traversal per receiver for the separate
+membership query. Asking both ways can fire the same function twice.
+
+Use `g = projected.membershipGraph.${node}` to answer a question that may itself decide an include
+list. It opens the receiver's `instances.byNode` row. Follow keys from `g.roots` with `g.itemAt key`.
+A known item comes from the local table. On a miss the lookup consults the exact table and returns
+the item or `null`. That says only whether this key is in the table. Use `undecided` for a pending
+reach. Use `g.items` to enumerate every key.
+
+One undecided function beside a known include leaves the known edge available through
+`undecided.items.${key}.successors`. With two such functions another receiver may settle the
+holder and give the second position a content key. Listing the keys, looking up that position
+or reading that edge list can then need the peer. Roots and lookups of known items stay local.
+An `eid` can require peers to assign a copy number. Exact open evidence and the value of a
+nested function can also depend on other readers.
 
 **An aspect missing from `items` is not always absent.** A reached guard that the relation neither
 lists nor declined is undecided: the order refuses it by name, and so do the `roots` or the

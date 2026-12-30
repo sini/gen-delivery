@@ -359,7 +359,7 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    rooted: cnf: published: opts: instances: order: nodes: values:
+    rooted: exact: cnf: published: opts: instances: order: nodes: values:
     let
       # Per declaration, shared by the receiver queries. This part has no applied instance ids.
       declarations = builtins.listToAttrs (
@@ -520,16 +520,17 @@ let
           map (
             iid:
             let
-              view = if rooted then rows.${nodeName} else instances;
-              v = view.vertices.${iid};
+              v = (if rooted then rows.${nodeName} else instances).vertices.${iid};
             in
             if !builtins.isString iid then
               throw (edgeIdNotStringRefusal scope id iid)
-            else if !(view.vertices ? ${iid}) then
+            else if !((if rooted then rows.${nodeName} else instances).vertices ? ${iid}) then
               throw (edgeVertexRefusal scope iid)
             else if !(builtins.isAttrs v && builtins.isAttrs (v.entry or null)) then
               throw (vertexNotRecordRefusal iid)
-            else if (view.instantiates.${iid} or null) != [ id ] then
+            else if
+              ((if rooted then rows.${nodeName} else instances).instantiates.${iid} or null) != [ id ]
+            then
               throw (edgeAspectRefusal scope id iid)
             else if rooted then
               rootedItem nodeName iid
@@ -982,7 +983,7 @@ let
       # The query's answers, read as a SET: nothing orders over them (O orders), so any permutation
       # of M's answers gives byte-identical output.
       # Per receiver, computed once: the projection and the content items it names read one answer set.
-      # The same labelled reach, read through the receiver's index. Inline positions belong to
+      # Use the same four edge labels as lifted, here through the receiver's index. Inline positions belong to
       # their containing entry. A query follows their local exits without asking for a class id.
       membership =
         let
@@ -1826,6 +1827,38 @@ let
         guardAt id
         && (if rooted then (edges.${id} or [ ]) == [ ] else listed { at = edges.${id} or null; } == [ ])
         && !(edges != null && builtins.isList declined && builtins.elem id declined);
+      # A served second part leaves a content position behind. Only such holders can change the item domain.
+      variableParts = builtins.mapAttrs (
+        _: row:
+        let
+          parents =
+            pos: elems: sites:
+            builtins.concatLists (
+              prelude.imap0 (
+                i: site:
+                let
+                  e = builtins.elemAt elems i;
+                in
+                if site.kind == "sealed" && e ? __part then
+                  [ pos ]
+                else if site.kind == "content" then
+                  parents (pos ++ [ i ]) (e.includes or [ ]) site.sites
+                else
+                  [ ]
+              ) sites
+            );
+          later = builtins.mapAttrs (
+            id: _:
+            let
+              ps = parents [ ] (row.vertices.${id}.entry.includes or [ ]) row.sites.${id};
+            in
+            if ps == [ ] then [ ] else builtins.tail ps
+          ) row.openParts;
+        in
+        prelude.filterAttrs (_: ps: ps != [ ]) later
+      ) rows;
+      variableAt =
+        n: item: item.inst != null && builtins.elem item.pos (variableParts.${n}.${item.inst} or [ ]);
       # A node's undecided reaches over the published items: at its members (`roots`), and at each item
       # that holds one, the aspects it may lead to and the keys it does lead to. An item has a row too where
       # it holds a site the order refuses because no aspect of this tree can be named there (`blind`), and
@@ -1860,21 +1893,35 @@ let
               builtins.concatMap (id: if isOpen id then [ ] else reach nodeName null id) members
             );
           };
-          items = builtins.mapAttrs (_: item: {
-            aspects = map (s: s.target) (builtins.filter (openAt item) (evidenceSites item));
-            opaque = builtins.any blind (evidenceSites item);
-            successors = map rel.keyIn (
-              succ nodeName (
-                item
-                // {
-                  parts = (item.parts or { }) // {
-                    "" = [ ];
-                  };
-                  sites = map (s: if held item s then nowhere else s) (evidenceSites item);
-                }
-              )
-            );
-          }) (prelude.filterAttrs (_: item: builtins.any (held item) (evidenceSites item)) table);
+          items =
+            builtins.mapAttrs
+              (k: item: {
+                aspects = map (s: s.target) (builtins.filter (openAt item) (evidenceSites item));
+                opaque = builtins.any blind (evidenceSites item);
+                successors =
+                  if rooted && variableAt nodeName item then
+                    exact.${nodeName}.undecided.items.${k}.successors
+                  else
+                    map rel.keyIn (
+                      succ nodeName (
+                        item
+                        // {
+                          parts = (item.parts or { }) // {
+                            "" = [ ];
+                          };
+                          sites = map (s: if held item s then nowhere else s) (itemSites item);
+                        }
+                      )
+                    );
+              })
+              (
+                prelude.filterAttrs (
+                  _: item:
+                  builtins.any (held item) (
+                    if rooted && item.pos != [ ] && variableAt nodeName item then evidenceSites item else itemSites item
+                  )
+                ) table
+              );
           # A placed guard has no registry key. Retain the actual element until its evidence is read.
           targets =
             elems: sites:
@@ -2359,18 +2406,37 @@ let
               builtins.intersectAttrs (reachedIn rel) rel.table
             else
               rel.table;
-        in
-        {
-          roots = rel.startKeys;
-          items = builtins.mapAttrs (k: item: {
+          known = builtins.mapAttrs (k: item: {
             successors = rel.succOf.${k};
             # `orderOf`'s `reached` attribution, item for item.
             eid = eidOf item;
             oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
             entry = contentOf item;
           }) table;
-          undecided = undecidedOf nodeName rel table;
-        }
+        in
+        if rooted then
+          let
+            items = if variableParts.${nodeName} != { } then exact.${nodeName}.items else known;
+          in
+          {
+            roots = rel.startKeys;
+            inherit items;
+            itemAt =
+              k:
+              if !(known ? ${k}) then
+                items.${k} or null
+              else if variableAt nodeName table.${k} then
+                known.${k} // { successors = items.${k}.successors; }
+              else
+                known.${k};
+            undecided = undecidedOf nodeName rel table;
+          }
+        else
+          {
+            roots = rel.startKeys;
+            items = known;
+            undecided = undecidedOf nodeName rel table;
+          }
       ) nodes;
     };
 
@@ -2568,7 +2634,7 @@ let
             && builtins.all builtins.isAttrs (builtins.attrValues instances.declined)
           )
         then
-          projectNodes false declaration facts o instances order nodes values
+          projectNodes false null declaration facts o instances order nodes values
         else
           throw instancesShapeRefusal;
       # One facts record per `project` call, shared by the flat registry and the node projection: each
@@ -2604,8 +2670,11 @@ let
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
             # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            inherit (full) nodes occurrenceIds;
-            inherit (projectNodes true declaration facts o instances order nodes values) occurrenceGraph;
+            # Enumeration and class delivery share the same occurrence table.
+            inherit (full) nodes occurrenceIds occurrenceGraph;
+            membershipGraph =
+              (projectNodes true full.occurrenceGraph declaration facts o instances order nodes values)
+              .occurrenceGraph;
             # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
             # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
             # `instances`.

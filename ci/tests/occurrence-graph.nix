@@ -490,6 +490,42 @@ let
 in
 {
   flake.tests.occurrence-graph = {
+    test-a-list-can-ask-another-receiver-before-delivery =
+      let
+        observe =
+          present: lands:
+          let
+            r = run {
+              n = [ "north" ];
+              o = [ "south" ];
+              mods = [
+                {
+                  aspects = {
+                    north.includes = if present then [ "reader" ] else [ ];
+                    reader = guard (pred.has "user") { includes = [ "probe" ]; };
+                    probe = if lands then marked "probe" else { description = "probe"; };
+                    south.includes = if found then [ "marker" ] else [ ];
+                    marker = marked "yes";
+                  };
+                }
+              ];
+            };
+            found = builtins.any (i: i.eid == "probe") (builtins.attrValues r.p.membershipGraph.n.items);
+          in
+          map marksOfModule (r.p.nodes.o.classes.nixos or [ ]);
+      in
+      {
+        expr = [
+          (observe true true)
+          (observe true false)
+          (observe false false)
+        ];
+        expected = [
+          [ "yes" ]
+          [ "yes" ]
+          [ ]
+        ];
+      };
     test-pending-keeps-content-identities =
       let
         r = run {
@@ -512,7 +548,7 @@ in
             }
           ];
         };
-        behind = r.p.occurrenceGraph.n.undecided.behind;
+        behind = r.p.membershipGraph.n.undecided.behind;
         names = behind.y.aspects;
       in
       {
@@ -559,7 +595,7 @@ in
                 }
               ];
             };
-            g = r.p.occurrenceGraph.n;
+            g = r.p.membershipGraph.n;
             actual = map (i: [
               i.eid
               i.oid
@@ -602,7 +638,7 @@ in
             }
           ];
         };
-        g = r.p.occurrenceGraph.n;
+        g = r.p.membershipGraph.n;
         force = f: (builtins.tryEval (builtins.deepSeq (builtins.mapAttrs (_: f) g.items) true)).success;
       in
       {
@@ -629,7 +665,7 @@ in
         } cnf r.values;
       in
       {
-        expr = map marksOfModule p.nodes.n.classes.nixos;
+        expr = builtins.deepSeq p.occurrenceGraph.n.roots (map marksOfModule p.nodes.n.classes.nixos);
         expected = [ "here" ];
       };
     # ── THE RECORD ──
