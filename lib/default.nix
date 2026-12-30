@@ -1701,7 +1701,10 @@ let
               in
               map entry ([ item ] ++ contentTree item)
             else
-              map entry ([ (instItem x.v) ] ++ contentTree (instItem x.v // { inherit S; }))
+              let
+                item = instItem x.v;
+              in
+              map entry ([ item ] ++ contentTree (item // { inherit S; }))
           ) instancesOf
         );
       # The entries of the facts vertices S holds, in name order.
