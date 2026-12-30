@@ -198,10 +198,10 @@ let
                 able
                 unable
               ];
-              e = guard (pred.has "env") { nixos.marks = [ "e" ]; };
+              e = guard (pred.has "pet") { nixos.marks = [ "e" ]; };
               ${able} = guard (pred.all [
                 (pred.has "user")
-                (pred.has "env")
+                (pred.has "pet")
               ]) { includes = [ copy ]; };
               ${unable} = guard (pred.has "user") { includes = [ copy ]; };
             };
@@ -213,7 +213,7 @@ let
             suppliers = {
               ${src "h"}.host = "h";
               ${src "ann"}.user = "ann";
-              ${src "env"}.env = "prod";
+              ${src "rex"}.pet = "rex";
             };
             containment = {
               h = {
@@ -228,7 +228,14 @@ let
                 key = "user";
                 identity = src "ann";
                 marked = false;
-                bindings.env = src "env";
+                bindings = { };
+              };
+              rex = {
+                parent = "ann";
+                key = "pet";
+                identity = src "rex";
+                marked = false;
+                bindings = { };
               };
             };
           }
