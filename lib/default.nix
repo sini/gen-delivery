@@ -231,7 +231,7 @@ let
   vertexNotRecordRefusal =
     iid:
     "gen-delivery: project: the instance relation's vertex '${iid}' is not an attrset carrying an attrset `entry`";
-  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
+  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
   declinedNotListRefusal =
     scope: v:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${builtins.typeOf v}";
@@ -359,8 +359,67 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    cnf: facts: opts: instances: order: nodes: values:
+    rooted: cnf: published: opts: instances: order: nodes: values:
     let
+      # Per declaration, shared by the receiver queries. This part has no applied instance ids.
+      declarations = builtins.listToAttrs (
+        map (k: {
+          name = published.nodeIdOf.${k};
+          value = published.registry.${k};
+        }) (builtins.attrNames published.registry)
+      );
+      declarationSites = aspects.includeSitesOfInstance cnf (values.aspects or { }) {
+        vertices = builtins.mapAttrs (_: entry: { inherit entry; }) declarations;
+      };
+      facts =
+        if !rooted then
+          published
+        else
+          {
+            inherit (published) nodeIdOf;
+            nodeData = declarations;
+            includeSitesOf = builtins.mapAttrs (id: _: declarationSites id) declarations;
+            parentOf = { };
+          };
+      rows = builtins.mapAttrs (
+        n: _:
+        let
+          r = instances.byNode.${n} or null;
+        in
+        if r == null then
+          {
+            vertices = { };
+            instantiates = { };
+            sites = { };
+            reaches = { };
+            nestedAt = { };
+            declined = {
+              reaches = [ ];
+              nestedAt = { };
+            };
+            outranked = { };
+            openParts = { };
+          }
+        else if
+          builtins.isAttrs r
+          &&
+            builtins.attrNames r == [
+              "declined"
+              "instantiates"
+              "nestedAt"
+              "openParts"
+              "outranked"
+              "reaches"
+              "sites"
+              "vertices"
+            ]
+        then
+          r
+        else
+          throw instancesShapeRefusal
+      ) nodes;
+      guardAt =
+        id: if rooted && !(declarations ? ${id}) then true else aspects.isGuardLeaf facts.nodeData.${id};
       # ── ONE DECLARED KEY SET, ONE CONTENT DECISION PER (FACTS VERTEX, CLASS) ──
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       declaredClasses = declaredClassesOf cnf;
@@ -413,15 +472,31 @@ let
       # present entry refuses as undecided, and anything else by the no-instance door.
       # The nested edges a node reads are the relation's edges AT that node (gen-aspects `nestedAt`:
       # a nested include fans out at the meet of its vertex and the reading node).
-      nestedOf = nodeName: v: instances.nestedAt.${nodeName}.${v} or null;
+      nestedOf =
+        nodeName: v:
+        if rooted then
+          rows.${nodeName}.nestedAt.${v} or null
+        else
+          instances.nestedAt.${nodeName}.${v} or null;
       instancesAt =
         nodeName: inst: id:
         let
           scope = if inst == null then nodeName else inst;
-          edges = if inst == null then instances.reaches.${nodeName} or null else nestedOf nodeName inst;
+          edges =
+            if inst == null then
+              (if rooted then rows.${nodeName}.reaches else instances.reaches.${nodeName} or null)
+            else
+              nestedOf nodeName inst;
           ids = if edges == null then null else edges.${id} or null;
           declined =
-            if inst == null then
+            if rooted then
+              (
+                if inst == null then
+                  rows.${nodeName}.declined.reaches
+                else
+                  rows.${nodeName}.declined.nestedAt.${inst} or [ ]
+              )
+            else if inst == null then
               instances.declined.reaches.${nodeName} or [ ]
             else
               instances.declined.nestedAt.${nodeName}.${inst} or [ ];
@@ -435,7 +510,7 @@ let
             throw (declinedNotListRefusal scope declined)
           else if edges != null && builtins.elem id declined then
             [ ]
-          else if edges != null && facts.nodeData.${id} ? condition then
+          else if edges != null && facts.nodeData ? ${id} && facts.nodeData.${id} ? condition then
             throw (
               undecidedReachRefusal nodeName id inst (guardTerms.readCtxHeads facts.nodeData.${id}.condition)
             )
@@ -445,16 +520,19 @@ let
           map (
             iid:
             let
-              v = instances.vertices.${iid};
+              view = if rooted then rows.${nodeName} else instances;
+              v = view.vertices.${iid};
             in
             if !builtins.isString iid then
               throw (edgeIdNotStringRefusal scope id iid)
-            else if !(instances.vertices ? ${iid}) then
+            else if !(view.vertices ? ${iid}) then
               throw (edgeVertexRefusal scope iid)
             else if !(builtins.isAttrs v && builtins.isAttrs (v.entry or null)) then
               throw (vertexNotRecordRefusal iid)
-            else if (instances.instantiates.${iid} or null) != [ id ] then
+            else if (view.instantiates.${iid} or null) != [ id ] then
               throw (edgeAspectRefusal scope id iid)
+            else if rooted then
+              rootedItem nodeName iid
             else
               instItem iid
           ) ids;
@@ -466,12 +544,16 @@ let
       };
       # Every reach of a node routes here: a static node is an item at node scope, a parametric one
       # is its instances at the reaching scope, or a refusal.
+      rootedItem =
+        n: iid:
+        instItem iid
+        // {
+          sourceNode = n;
+          sites = rows.${n}.sites.${iid};
+        };
       reach =
         nodeName: inst: id:
-        if aspects.isGuardLeaf facts.nodeData.${id} then
-          instancesAt nodeName inst id
-        else
-          [ (nodeItem id) ];
+        if guardAt id then instancesAt nodeName inst id else [ (nodeItem id) ];
       # An item's coordinates. `anchor` is the node (or instance) whose value `pos` indexes into
       # (`contentOf`); `host` is the node or instance its content was written in, and `base` the
       # anchor's include path from there, so a refusal reads the position its author wrote.
@@ -519,7 +601,7 @@ let
           k2 =
             if !(site ? target) then
               null
-            else if item.inst == null then
+            else if item.inst == null && !rooted then
               (if isClass.${site.target} or false then k2OfId site.target else null)
             else
               (site.info or { }).k2 or null;
@@ -547,7 +629,7 @@ let
           # The places of the named copies this position is written inside, outermost first.
           within = (item.within or [ ]) ++ (if item ? k2 then [ (placeOf item) ] else [ ]);
         in
-        if item.inst == null && site ? target && facts.nodeData ? ${site.target} then
+        if !rooted && item.inst == null && site ? target && facts.nodeData ? ${site.target} then
           # A static anonymous declaration is a node: reached, and delivered, as one. A named one is
           # its class's node, delivered with the value written here.
           nodeItem site.target
@@ -568,7 +650,16 @@ let
           # node (no `target`: a named element, content past the depth budget), which keeps its
           # address and whose own sites refuse where read.
           let
-            nm = if lazy then addr else site.target or null;
+            nm =
+              if rooted && k2 != null then
+                builtins.toJSON [
+                  (anchorOf item)
+                  pos
+                ]
+              else if lazy then
+                addr
+              else
+                site.target or null;
           in
           {
             key = if site ? target then [ nm ] else [ (anchorOf item) ] ++ pos;
@@ -576,15 +667,21 @@ let
             cid = site.target or null;
             S = item.S or null;
             anchor = anchorOf item;
-            host = hostOf item;
+            host = if rooted && item.inst == null && k2 != null then site.target else hostOf item;
             base = baseOf item;
             inherit (item) inst;
             inherit pos;
             inherit (site) sites;
           }
+          // (if rooted then { sourceNode = item.sourceNode or null; } else { })
           // (if item ? src then { inherit src; } else { })
           // (
-            if !lazy && item.inst != null && site ? target && isClass.${nm} or false then
+            if rooted && k2 != null then
+              {
+                sighting = true;
+                digest = site.info.digest or null;
+              }
+            else if !lazy && item.inst != null && site ? target && isClass.${nm} or false then
               {
                 sighting = true;
                 inherit (site.info) digest;
@@ -625,16 +722,17 @@ let
             (
               builtins.genericClosure {
                 startSet = map (k: { key = memberId nodeName k; }) (nodes.${nodeName}.aspects or [ ]);
-                operator =
-                  x:
-                  if aspects.isGuardLeaf facts.nodeData.${x.key} then [ ] else map (k: { key = k; }) (edgesOf x.key);
+                operator = x: if guardAt x.key then [ ] else map (k: { key = k; }) (edgesOf x.key);
               }
             )
         )
       ) nodes;
       unboundPlaced =
         nodeName: inst: id:
-        inst == null && (facts.placedGuards or { }) ? ${id} && !(ownStatic.${nodeName} ? ${id});
+        inst == null
+        && id != ""
+        && (if rooted then !(declarations ? ${id}) else (facts.placedGuards or { }) ? ${id})
+        && !(ownStatic.${nodeName} ? ${id});
       # The ordered walk and shared reach must acknowledge or refuse the same site.
       siteRefusal =
         item: i: site:
@@ -714,7 +812,9 @@ let
         sites:
         builtins.concatMap (
           s:
-          if s.kind == "content" && s ? target && inClass.${s.target} or false then
+          if rooted && s.kind == "content" then
+            localTargets s.sites
+          else if s.kind == "content" && s ? target && inClass.${s.target} or false then
             [ s.target ] ++ localTargets s.sites
           else if s.kind == "local" || (s.kind == "content" && s ? target) then
             [ s.target ]
@@ -882,7 +982,91 @@ let
       # The query's answers, read as a SET: nothing orders over them (O orders), so any permutation
       # of M's answers gives byte-identical output.
       # Per receiver, computed once: the projection and the content items it names read one answer set.
-      reachedByOf = builtins.mapAttrs (n: _: reachedBy n) nodes;
+      # The same labelled reach, read through the receiver's index. Inline positions belong to
+      # their containing entry. A query follows their local exits without asking for a class id.
+      membership =
+        let
+          exits = builtins.concatMap (
+            s:
+            if s.kind == "local" then
+              [ s.target ]
+            else if s.kind == "content" then
+              exits s.sites
+            else
+              [ ]
+          );
+          vertex =
+            n: id:
+            builtins.toJSON [
+              n
+              id
+            ];
+          key = n: builtins.toJSON [ n ];
+          reader = {
+            node = id: {
+              inherit id;
+              parent = null;
+            };
+            get =
+              address: attr:
+              let
+                segments = builtins.fromJSON address;
+                n = builtins.head segments;
+                root = builtins.length segments == 1;
+                v = builtins.elemAt segments 1;
+                row = rows.${n};
+                links =
+                  edges:
+                  builtins.concatMap (
+                    xs:
+                    if builtins.isList xs then
+                      builtins.filter (id: builtins.isString id && row.vertices ? ${id}) xs
+                    else
+                      [ ]
+                  ) (builtins.attrValues edges);
+                applied = row.vertices ? ${v};
+                static = id: facts.nodeData ? ${id} && !(aspects.isGuardLeaf facts.nodeData.${id});
+                next =
+                  if applied then
+                    builtins.filter static (exits row.sites.${v})
+                  else if static v then
+                    exits facts.includeSitesOf.${v}
+                  else
+                    [ ];
+              in
+              if attr == "marks" then
+                [ ]
+              else
+                map (vertex n) (
+                  if root then
+                    if attr == "edges-members" then
+                      map (memberId n) (nodes.${n}.aspects or [ ])
+                    else if attr == "edges-reaches" then
+                      links row.reaches
+                    else
+                      [ ]
+                  else if attr == "edges-includes" then
+                    next
+                  else if attr == "edges-nested" && applied then
+                    links (row.nestedAt.${v} or { })
+                  else
+                    [ ]
+                );
+          };
+        in
+        n:
+        builtins.listToAttrs (
+          map
+            (answer: {
+              name = builtins.elemAt (builtins.fromJSON answer.node) 1;
+              value = false;
+            })
+            (scope.resolve {
+              inherit wf;
+              dataFilter = _: true;
+            } reader (key n)).answers
+        );
+      reachedByOf = builtins.mapAttrs (n: _: if rooted then membership n else reachedBy n) nodes;
       reachedBy =
         nodeName:
         let
@@ -977,7 +1161,7 @@ let
       tableFor =
         nodeName: S:
         let
-          base = baseFor S;
+          base = baseFor nodeName S;
         in
         if
           !(builtins.any (g: builtins.tail g != [ ]) (
@@ -1024,7 +1208,7 @@ let
                   name = (at j).place;
                   value = find j 0;
                 }) (builtins.length g)
-              ) (builtins.attrValues byId)
+              ) (builtins.attrValues candidates)
             );
             gone = i: builtins.any (p: fate.${p} != null) (i.within or [ ]);
             delivered = c: !(gone c.i) && fate.${c.place} == null;
@@ -1047,7 +1231,9 @@ let
                   )
               ) (builtins.attrValues byId)
             );
-            byId = builtins.groupBy (c: c.i.id) named;
+            # Matching is local to a written position. Only an explicit element id needs a class ordinal.
+            byId = builtins.groupBy (c: c.i.cid or c.i.id) named;
+            candidates = if rooted then builtins.groupBy (c: c.i.k2) named else byId;
             # The delivered copies of each name and position, counted in reading order.
             kept = builtins.concatLists (
               builtins.attrValues (
@@ -1066,7 +1252,9 @@ let
                             n
                           ];
                         }
-                        // (if copyAt ? ${c.place} then { copy = copyAt.${c.place}; } else { });
+                        // {
+                          copy = copyAt.${c.place} or null;
+                        };
                     }
                   )
                 ) (builtins.groupBy (c: c.i.k2) (builtins.filter delivered named))
@@ -1112,6 +1300,7 @@ let
                     partsIn (contentItem item i site)
                   else if
                     site.kind == "local"
+                    && facts.nodeData ? ${site.target}
                     && aspects.isGuardLeaf facts.nodeData.${site.target}
                     && !((facts.placedGuards or { }) ? ${site.target})
                   then
@@ -1127,15 +1316,19 @@ let
               );
             listedAt =
               inst: id:
-              (if inst == null then instances.reaches.${nodeName} or { } else nestedOf nodeName inst).${id}
-                or [ ];
+              (
+                if inst == null then
+                  (if rooted then rows.${nodeName}.reaches else instances.reaches.${nodeName} or { })
+                else
+                  nestedOf nodeName inst
+              ).${id} or [ ];
             # Where a repeat holds another list of parts than the item the kept copy delivers. Decided once per
             # kept copy: with no repeat in another instance, or no such include, there is nothing to compare. An
             # empty list may be a refusal, so it is never taken as equal.
             differing = builtins.concatMap (
               c:
               let
-                same = byId.${c.i.id};
+                same = candidates.${if rooted then c.i.k2 else c.i.id};
                 parts = partsIn c.i;
                 insts = map (r: r.i.inst) (
                   builtins.filter (r: fate.${r.place} == c.place && !(gone r.i) && r.i.inst != c.i.inst) same
@@ -1185,11 +1378,11 @@ let
                 atInstance = iid: {
                   key = iid;
                   inst = iid;
-                  sites = sitesOfInstance iid;
+                  sites = if rooted then rows.${nodeName}.sites.${iid} else sitesOfInstance iid;
                 };
                 atTarget =
                   inst: id:
-                  if aspects.isGuardLeaf facts.nodeData.${id} then
+                  if guardAt id then
                     map atInstance (listedAt inst id)
                   else
                     [
@@ -1301,7 +1494,10 @@ let
           id = item.cid or item.id;
           inherit (item) copy;
         in
-        if item ? copy then builtins.seq id (builtins.seq copy { inherit id copy; }) else id;
+        if (item.copy or null) != null then
+          builtins.seq id (builtins.seq copy { inherit id copy; })
+        else
+          id;
       placeOf =
         item:
         let
@@ -1314,7 +1510,8 @@ let
       # Two items of one receiver's table are the same copy: one id, and where a static class holds
       # them, gen-aspects' `sameCopy` over their sightings.
       sameItem =
-        a: b: a.id == b.id && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
+        a: b:
+        (rooted || a.id == b.id) && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
       sightingOf =
         item:
         let
@@ -1460,7 +1657,7 @@ let
       keyOf =
         alias: item: if alias == { } || !(item ? k2) then ik item else alias.${placeOf item} or (ik item);
       baseFor =
-        S:
+        nodeName: S:
         let
           names = builtins.attrNames S;
           # The instances S holds, by declaration, include positions compared as numbers: as text `10`
@@ -1469,12 +1666,14 @@ let
           instancesOf = builtins.sort before (
             builtins.concatMap (
               v:
-              if !(facts.nodeData ? ${v}) && isVertex v then
+              if
+                !(facts.nodeData ? ${v}) && (if rooted then rows.${nodeName}.vertices ? ${v} else isVertex v)
+              then
                 [
                   {
                     inherit v;
                     at = builtins.toJSON [
-                      (instances.instantiates.${v} or [ ])
+                      ((if rooted then rows.${nodeName} else instances).instantiates.${v} or [ ])
                       v
                     ];
                   }
@@ -1492,15 +1691,22 @@ let
         in
         # A value written both in a static declaration and in an applied body is read at the first.
         staticBase S names
-        ++ builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+        ++ builtins.filter (e: rooted || e.value.id == null || S ? ${e.value.id}) (
           builtins.concatMap (
-            x: map entry ([ (instItem x.v) ] ++ contentTree (instItem x.v // { inherit S; }))
+            x:
+            if rooted then
+              let
+                item = rootedItem nodeName x.v;
+              in
+              map entry ([ item ] ++ contentTree item)
+            else
+              map entry ([ (instItem x.v) ] ++ contentTree (instItem x.v // { inherit S; }))
           ) instancesOf
         );
       # The entries of the facts vertices S holds, in name order.
       staticBase =
         S: names:
-        builtins.filter (e: e.value.id == null || S ? ${e.value.id}) (
+        builtins.filter (e: rooted || e.value.id == null || S ? ${e.value.id}) (
           builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) names
         );
       rootK = builtins.toJSON [ ];
@@ -1599,15 +1805,26 @@ let
       undecidedAt =
         nodeName: inst: id:
         let
-          edges = if inst == null then instances.reaches.${nodeName} or null else nestedOf nodeName inst;
-          declined =
+          edges =
             if inst == null then
+              (if rooted then rows.${nodeName}.reaches else instances.reaches.${nodeName} or null)
+            else
+              nestedOf nodeName inst;
+          declined =
+            if rooted then
+              (
+                if inst == null then
+                  rows.${nodeName}.declined.reaches
+                else
+                  rows.${nodeName}.declined.nestedAt.${inst} or [ ]
+              )
+            else if inst == null then
               instances.declined.reaches.${nodeName} or [ ]
             else
               instances.declined.nestedAt.${nodeName}.${inst} or [ ];
         in
-        aspects.isGuardLeaf facts.nodeData.${id}
-        && listed { at = edges.${id} or null; } == [ ]
+        guardAt id
+        && (if rooted then (edges.${id} or [ ]) == [ ] else listed { at = edges.${id} or null; } == [ ])
         && !(edges != null && builtins.isList declined && builtins.elem id declined);
       # A node's undecided reaches over the published items: at its members (`roots`), and at each item
       # that holds one, the aspects it may lead to and the keys it does lead to. An item has a row too where
@@ -1651,45 +1868,93 @@ let
               )
             );
           }) (prelude.filterAttrs (_: item: builtins.any (held item) (itemSites item)) table);
+          # A placed guard has no registry key. Retain the actual element until its evidence is read.
+          targets =
+            elems: sites:
+            builtins.concatLists (
+              prelude.imap0 (
+                i: site:
+                let
+                  elem = builtins.elemAt elems i;
+                in
+                if site.kind == "local" then
+                  [
+                    {
+                      key = site.target;
+                      entry = elem;
+                    }
+                  ]
+                else if site.kind == "content" then
+                  targets (elem.includes or [ ]) site.sites
+                else
+                  [ ]
+              ) sites
+            );
+          pending =
+            k:
+            let
+              item = table.${k};
+            in
+            builtins.filter (x: builtins.elem x.key items.${k}.aspects) (
+              targets ((contentOf item).includes or [ ]) (itemSites item)
+            );
+          next =
+            x:
+            let
+              id = x.key;
+              declared = facts.nodeData ? ${id};
+              entry = if declared then facts.nodeData.${id} else x.entry;
+              sites =
+                if declared then
+                  facts.includeSitesOf.${id}
+                else
+                  aspects.includeSitesOfInstance cnf (values.aspects or { }) { vertices.${id}.entry = entry; } id;
+              links =
+                if declared && inClass.${id} && !(aspects.isGuardLeaf entry) then
+                  [ ]
+                else
+                  targets (entry.includes or [ ]) sites;
+            in
+            {
+              inherit id links sites;
+            };
         in
         {
           inherit roots items;
           behind = builtins.listToAttrs (
             map
-              (x: {
-                name = x.key;
-                value = behindOf.${x.key};
-              })
+              (
+                x:
+                let
+                  v = next x;
+                in
+                {
+                  name = x.key;
+                  value = {
+                    aspects = map (r: r.key) v.links;
+                    opaque = opaqueIn v.sites;
+                  };
+                }
+              )
               (
                 builtins.genericClosure {
-                  startSet = map (key: { inherit key; }) (
-                    roots.aspects ++ builtins.concatMap (i: i.aspects) (builtins.attrValues items)
-                  );
-                  operator = x: map (key: { inherit key; }) behindOf.${x.key}.aspects;
+                  startSet =
+                    (map (key: { inherit key; }) roots.aspects)
+                    ++ builtins.concatMap pending (builtins.attrNames items);
+                  operator = x: (next x).links;
                 }
               )
           );
         };
       # What a declaration includes, a guard's as if it fired: inline content opened (`localTargets`), and
       # whether an include in it is one that only a run, or another tree, could name.
-      behindOf = builtins.mapAttrs (
-        id: _:
-        let
-          sites = facts.includeSitesOf.${id};
-          opaqueIn = builtins.any (
-            s:
-            if s.kind == "content" then
-              opaqueIn s.sites
-            else
-              s.kind != "local" && !(s.kind == "element" && opts ? handledElements.${s.tag})
-          );
-        in
-        {
-          aspects =
-            if inClass.${id} && !(aspects.isGuardLeaf facts.nodeData.${id}) then [ ] else localTargets sites;
-          opaque = opaqueIn sites;
-        }
-      ) facts.nodeData;
+      opaqueIn = builtins.any (
+        s:
+        if s.kind == "content" then
+          opaqueIn s.sites
+        else
+          s.kind != "local" && !(s.kind == "element" && opts ? handledElements.${s.tag})
+      );
       # The requested order (`order = "preorder"`): first-occurrence depth-first order over the same
       # relation, one visited set across the roots, visit before descent (gen-graph `expandPreorder`).
       preordered =
@@ -1710,7 +1975,10 @@ let
           w = writtenAt item;
         in
         builtins.foldl' (e: i: builtins.elemAt e.includes i) (
-          if item.inst != null then instances.vertices.${item.inst}.entry else facts.nodeData.${w.anchor}
+          if item.inst != null then
+            (if rooted then rows.${item.sourceNode} else instances).vertices.${item.inst}.entry
+          else
+            facts.nodeData.${w.anchor}
         ) w.pos;
       # ── EACH LIST'S LENGTH IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
       # A node's key set is the declaration's, and each list's length is its element SET's, never
@@ -2020,7 +2288,7 @@ let
                 }
           ) (authoredBy nodeName);
       # Per node, shared by its entry and by `occurrenceIds`.
-      sharedOf = builtins.mapAttrs sharedReach nodes;
+      sharedOf = builtins.mapAttrs (if rooted then (_: _: null) else sharedReach) nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
       # Per node, the one relation its order and its `occurrenceGraph` read, over its O table.
       relsOf = builtins.mapAttrs (
@@ -2065,7 +2333,11 @@ let
           # An instance only a dropped copy holds is no item of the relation.
           held = if rel.dropped == [ ] then { } else heldBy nodeName rel.dropped;
           table =
-            if builtins.any isVertex (builtins.attrNames held) then
+            if
+              builtins.any (if rooted then (v: rows.${nodeName}.vertices ? ${v}) else isVertex) (
+                builtins.attrNames held
+              )
+            then
               builtins.intersectAttrs (reachedIn rel) rel.table
             else
               rel.table;
@@ -2076,7 +2348,7 @@ let
             successors = rel.succOf.${k};
             # `orderOf`'s `reached` attribution, item for item.
             eid = eidOf item;
-            oid = item.host or item.id;
+            oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
             entry = contentOf item;
           }) table;
           undecided = undecidedOf nodeName rel table;
@@ -2221,11 +2493,9 @@ let
           ) null (builtins.attrNames deliveryClasses);
       # gen-aspects' instance relation (`instancesFor`), the materialised view the include closure
       # reads a reached parametric node through. An absent field is the empty relation, so a caller
-      # passing none meets the no-instance door at every parametric reach. Forced at the root, beside
-      # the map: the record is the producer's whole output, so a partial one is refused rather than
-      # read as empty. COST: the seven fields are forced to WHNF, and gen-aspects forces every pass on
-      # any field read, so every `project` call carrying `instances` pays the whole relation, a
-      # `bindings` read included. The empty relation's `containment` and `innermost` are `null`, never
+      # passing none meets the no-instance door at every parametric reach. Check the relation's fields here.
+      # Opening its fleet maps would make a rooted question validate every peer.
+      # The empty relation's `containment` and `innermost` are `null`, never
       # `{ }`: an empty forest would read every subtree route as open (den-hoag-esbvg P3), and `forward`
       # refuses a subtree route over `null` by name.
       instances =
@@ -2234,6 +2504,7 @@ let
         in
         if !(o ? instances) then
           {
+            byNode = { };
             vertices = { };
             instantiates = { };
             reaches = { };
@@ -2250,6 +2521,7 @@ let
           &&
             # `outranked` may be absent: a relation made by hand need not say it
             builtins.attrNames (removeAttrs v [ "outranked" ]) == [
+              "byNode"
               "containment"
               "declined"
               "innermost"
@@ -2258,13 +2530,9 @@ let
               "reaches"
               "vertices"
             ]
-          && builtins.all builtins.isAttrs (builtins.attrValues v)
-          &&
-            builtins.attrNames v.declined == [
-              "nestedAt"
-              "reaches"
-            ]
-          && builtins.all builtins.isAttrs (builtins.attrValues v.declined)
+          && builtins.isAttrs v.byNode
+          && builtins.isAttrs v.containment
+          && builtins.isAttrs v.innermost
         then
           v
         else
@@ -2302,11 +2570,8 @@ let
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
             # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            inherit (projectNodes declaration facts o instances order nodes values)
-              nodes
-              occurrenceIds
-              occurrenceGraph
-              ;
+            inherit (projectNodes false declaration facts o instances order nodes values) nodes occurrenceIds;
+            inherit (projectNodes true declaration facts o instances order nodes values) occurrenceGraph;
             # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
             # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
             # `instances`.

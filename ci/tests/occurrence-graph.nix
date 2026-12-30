@@ -489,6 +489,109 @@ let
 in
 {
   flake.tests.occurrence-graph = {
+    test-rooted-copies-use-the-full-element-and-owner-ids =
+      let
+        record = x: {
+          name = "outer";
+          includes = [
+            {
+              name = "middle";
+              includes = [
+                {
+                  name = "inner";
+                  nixos.marks = [ x ];
+                }
+              ];
+            }
+          ];
+        };
+        check =
+          x: y:
+          let
+            r = run {
+              n = [ "north" ];
+              mods = [
+                {
+                  aspects.north.includes = [
+                    (record x)
+                    (record y)
+                  ];
+                }
+              ];
+            };
+            g = r.p.occurrenceGraph.n;
+            actual = map (i: [
+              i.eid
+              i.oid
+            ]) (builtins.filter (i: i.successors == [ ]) (builtins.attrValues g.items));
+            ids = r.p.nodes.n.elementIds.nixos;
+            full = builtins.genList (i: [
+              (builtins.elemAt ids i)
+              (builtins.elemAt r.p.occurrenceIds.n.nixos i)
+            ]) (builtins.length ids);
+            sorted = xs: builtins.sort builtins.lessThan (map builtins.toJSON xs);
+          in
+          actual != [ ] && sorted actual == sorted full;
+      in
+      {
+        expr = [
+          (check "a" "b")
+          (check 1 1.0)
+          (check 0.0 (-0.0))
+          (check 9007199254740992 9007199254740993)
+        ];
+        expected = [
+          true
+          true
+          true
+          true
+        ];
+      };
+    test-rooted-successors-before-canonical-copy-ids =
+      let
+        r = run {
+          n = [ "north" ];
+          o = [ "south" ];
+          mods = [
+            {
+              aspects.north.includes = [
+                ({ name = "inner"; } // marked "one")
+                ({ name = "inner"; } // marked "two")
+              ];
+              aspects.south.includes = throw "unrelated list";
+            }
+          ];
+        };
+        g = r.p.occurrenceGraph.n;
+        force = f: (builtins.tryEval (builtins.deepSeq (builtins.mapAttrs (_: f) g.items) true)).success;
+      in
+      {
+        expr = [
+          (force (i: i.successors))
+          (force (i: i.eid))
+        ];
+        expected = [
+          true
+          false
+        ];
+      };
+    test-class-delivery-does-not-open-the-membership-row =
+      let
+        r = run {
+          n = [ "north" ];
+          mods = [ { aspects.north = marked "here"; } ];
+        };
+        p = genDelivery.project {
+          selectNodes = v: v.hosts;
+          instances = r.instances // {
+            byNode.n = throw "membership";
+          };
+        } cnf r.values;
+      in
+      {
+        expr = map marksOfModule p.nodes.n.classes.nixos;
+        expected = [ "here" ];
+      };
     # ── THE RECORD ──
     # The domain is the reachable set: every item, and only items, reached from the roots, over static,
     # anonymous, instance and applied-body content.

@@ -92,6 +92,11 @@ members, in declared order:
   since two packages with one output path compare equal. Content nested past gen-aspects' depth
   budget is no node and stays a position;
 - a reference into a tree this one does not hold is **refused by name** (federate the trees first);
+- **Membership and delivery.** Reading `occurrenceGraph.<node>` uses `instances.byNode.<node>`
+  and checks what that receiver reaches. Asking for an item's `eid` may also read peers to assign
+  a canonical copy number. Exact evidence about an open holder can depend on other receivers
+  that reach it. Ordinary delivery (`nodes` and `occurrenceIds`) and the full instance maps check
+  the fleet. A malformed unrelated list can stop those reads while a rooted traversal succeeds.
 - a **parametric aspect** (a guard, or an aspect folded into a guard carrier) is delivered through
   its **instances**, read from `instances`, gen-aspects' instance relation (`instancesFor`): at the
   node, the instances `reaches.<node>.<aspect>` lists; inside an instance, those the relation lists
