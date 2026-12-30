@@ -231,7 +231,10 @@ reach. Use `g.items` to enumerate every key.
 One undecided function beside a known include leaves the known edge available through
 `undecided.items.${key}.successors`. With two such functions another receiver may settle the
 holder and give the second position a content key. Listing the keys, looking up that position
-or reading that edge list can then need the peer. Roots and lookups of known items stay local.
+or reading that edge list can then need the peer. If the parts have different parents, a
+pending row can disappear. Looking up any edge in `undecided.items` then needs that receiver’s
+complete set of pending keys, even for a separate holder with only one part. Roots and lookups
+of known items stay local.
 An `eid` can require peers to assign a copy number. Exact open evidence and the value of a
 nested function can also depend on other readers.
 

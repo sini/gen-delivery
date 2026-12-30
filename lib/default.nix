@@ -1850,18 +1850,20 @@ let
                   [ ]
               ) sites
             );
-          later = builtins.mapAttrs (
-            id: _:
-            let
-              ps = parents [ ] (row.vertices.${id}.entry.includes or [ ]) row.sites.${id};
-            in
-            if ps == [ ] then [ ] else builtins.tail ps
+          positions = builtins.mapAttrs (
+            id: _: parents [ ] (row.vertices.${id}.entry.includes or [ ]) row.sites.${id}
           ) row.openParts;
         in
-        prelude.filterAttrs (_: ps: ps != [ ]) later
+        prelude.filterAttrs (_: ps: builtins.length ps > 1) positions
       ) rows;
       variableAt =
-        n: item: item.inst != null && builtins.elem item.pos (variableParts.${n}.${item.inst} or [ ]);
+        n: item:
+        item.inst != null
+        && variableParts.${n} ? ${item.inst}
+        && builtins.elem item.pos (builtins.tail variableParts.${n}.${item.inst});
+      # The first depth-first part keeps its parent's row even when another receiver settles it.
+      variableRow =
+        n: item: variableAt n item && item.pos != builtins.head variableParts.${n}.${item.inst};
       # A node's undecided reaches over the published items: at its members (`roots`), and at each item
       # that holds one, the aspects it may lead to and the keys it does lead to. An item has a row too where
       # it holds a site the order refuses because no aspect of this tree can be named there (`blind`), and
@@ -1921,7 +1923,7 @@ let
                 prelude.filterAttrs (
                   _: item:
                   builtins.any (held item) (
-                    if rooted && item.pos != [ ] && variableAt nodeName item then evidenceSites item else itemSites item
+                    if rooted && variableRow nodeName item then evidenceSites item else itemSites item
                   )
                 ) table
               );
