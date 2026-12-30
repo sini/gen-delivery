@@ -792,20 +792,26 @@ in
         marks = [ "home" ];
       };
     };
-    # Under the OPEN world (no declared coordinate set) `has user` over a scope with no user is refused
-    # by the evaluator (R): the relation neither lists nor declines `hm`, so the reach refuses, as the
-    # omitted member does. RED (a producer that reads R as FALSE): `direct` and `nested` deliver.
+    # Under the OPEN world (no declared coordinate set) `has user` over a scope with no user is FALSE where
+    # another scope supplies `user`, so the include is no edge (`direct`, `nested`). A condition testing a
+    # name nobody supplies is refused (R): the relation neither lists nor declines the guard, so the reach
+    # refuses, as the omitted member does. RED (a producer that reads R as FALSE): `unsuppliedDirect` and
+    # `unsuppliedNested` deliver.
     test-empty-reach-in-a-handed-scope-refuses = {
       expr = {
-        direct = refuses (fx.mW "nh");
-        nested = refuses (fx.mW "nhe");
+        direct = fx.mW "nh";
+        nested = fx.mW "nhe";
+        unsuppliedDirect = refuses fx.unsupplied.direct;
+        unsuppliedNested = refuses fx.unsupplied.nested;
         omittedMember = refuses fx.withRel.nodes.nomit.classes;
         conditionTrue = fx.mW "nhu";
         memberHanded = fx.mW "nhanded";
       };
       expected = {
-        direct = true;
-        nested = true;
+        direct = [ "home" ];
+        nested = [ "eu" ];
+        unsuppliedDirect = true;
+        unsuppliedNested = true;
         omittedMember = true;
         conditionTrue = [
           "home"

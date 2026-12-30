@@ -109,6 +109,14 @@ let
         "w2"
       ]
   );
+  # A name nobody supplies, at the end of TWO's and SKIP's shapes. Placed in the open world only: a declared
+  # set refuses the name when the guard is checked.
+  unsuppliedDefs = {
+    pinX = guard (has "nobody") (reads "nobody");
+    pmidX = guard (has "user") { includes = [ "pinX" ]; };
+    pTWOX = guard (has "host") { includes = [ "pmidX" ]; };
+    pSKIPX = guard (has "host") { includes = [ "pinX" ]; };
+  };
   cnfOf =
     declared:
     {
@@ -131,7 +139,7 @@ let
     cnf:
     (genMerge.evalModuleTree { } [
       ((aspects.mkAspectSchema cnf).mkAspectModule { })
-      { aspects = defs; }
+      { aspects = defs // (if cnf ? nodeKinds then { } else unsuppliedDefs); }
     ]).config;
   src = n: "entity:${builtins.hashString "sha256" n}";
   key = {
@@ -300,15 +308,21 @@ in
         mu2 = [ "v-u2" ];
       };
     };
-    # TWO: no dots at the host (declined in the declared world, refused by name in the open one),
-    # each user's dot at its node. RED (`seed-own`): d1, d2 at the host; (S1): both dots at each user.
+    # TWO: no dots at the host (declined under a declared set, and in the open world, where other scopes
+    # supply `dot`), each user's dot at its node. A name nobody supplies is refused by name there. RED (`seed-own`): d1, d2 at the host; (S1): both dots at each user.
     test-two-levels-parity = {
       expr = {
         declared = valuesAt { shape = "pTWO"; };
-        hostOpenRefuses =
+        hostOpen =
+          (valuesAt {
+            shape = "pTWO";
+            nodes = [ "n" ];
+            declared = false;
+          }).n;
+        hostUnsuppliedRefuses =
           refuses
             (valuesAt {
-              shape = "pTWO";
+              shape = "pTWOX";
               nodes = [ "n" ];
               declared = false;
             }).n;
@@ -333,7 +347,8 @@ in
             "v-u2"
           ];
         };
-        hostOpenRefuses = true;
+        hostOpen = bothUsers;
+        hostUnsuppliedRefuses = true;
         usersOpen = {
           m = [
             "v-d1"
@@ -352,10 +367,16 @@ in
       expr = {
         direct = valuesAt { shape = "pSKIP"; };
         static = valuesAt { shape = "pSKIPS"; };
-        hostOpenRefuses =
+        hostOpen =
+          (valuesAt {
+            shape = "pSKIP";
+            nodes = [ "n" ];
+            declared = false;
+          }).n;
+        hostUnsuppliedRefuses =
           refuses
             (valuesAt {
-              shape = "pSKIP";
+              shape = "pSKIPX";
               nodes = [ "n" ];
               declared = false;
             }).n;
@@ -371,7 +392,8 @@ in
         {
           direct = v;
           static = v;
-          hostOpenRefuses = true;
+          hostOpen = [ ];
+          hostUnsuppliedRefuses = true;
         };
     };
     # UD: a co-destructured {user, dot} aspect fans over the pairs at the host.

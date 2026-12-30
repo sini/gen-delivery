@@ -188,17 +188,25 @@ let
     + "neither a reference to an aspect nor inline aspect content: a guard there is not a declared "
     + "aspect, so the instance relation can hold no instance of it (declare it as a named aspect and "
     + "include it by key), and any other value (a list, a number) is not an aspect";
+  # The algebra a guard's condition is a term of, read for the names a condition tests.
+  guardTerms = algebra.term identity.hashIdentity;
   # A reached parametric node is delivered through its instances (ADR-0010 section 4(a)), and is no
   # edge where the relation DECLINED it (its condition resolved FALSE there). A first-order guard the
   # relation neither lists nor declined in a handed scope is undecided there, and refuses.
+  # `tests`: the coordinates its condition tests, so that a misspelt name is read in the message.
   undecidedReachRefusal =
-    node: id: inst:
+    node: id: inst: tests:
     "gen-delivery: project: node '${node}' reaches parametric aspect '${id}'"
     + (if inst == null then "" else " inside instance '${inst}'")
     + ", and the instance relation neither lists an instance of it there nor declined it: either the "
     + "relation never walked it there (it was minted over other members or another tree than project "
-    + "reads), or its condition read a coordinate the scope does not supply under the open world "
-    + "(declare the coordinate set to make that absence FALSE)";
+    + "reads), or its condition tests a coordinate that no entry of the relation's `suppliers` supplies"
+    + (
+      if tests == [ ] then
+        ""
+      else
+        "; it tests `${builtins.concatStringsSep "`, `" tests}`: correct a misspelt name, or supply the one left out"
+    );
   noInstanceRefusal =
     node: id: inst:
     "gen-delivery: project: node '${node}' reaches parametric aspect '${id}'"
@@ -320,8 +328,8 @@ let
   #      indistinguishable from an edge that never existed;
   #   2. otherwise, a first-order guard (it has a `condition`): the undecided door. The relation
   #      neither decided it TRUE nor FALSE there: it never walked it (a scope handed without that
-  #      member, or a relation over another tree), or the evaluator refused its condition (R: `has`
-  #      over a coordinate the scope lacks under the open world);
+  #      member, or a relation over another tree), or its condition was refused (R: it tests a
+  #      coordinate that no supplier of the relation supplies);
   #   3. otherwise, and wherever the scope's entry is absent (no `instances`, a node missing from
   #      `reaches`, an instance missing from the node's `nestedAt`) or the id is a guard carrier (it admits every
   #      tuple): the no-instance door.
@@ -428,7 +436,9 @@ let
           else if edges != null && builtins.elem id declined then
             [ ]
           else if edges != null && facts.nodeData.${id} ? condition then
-            throw (undecidedReachRefusal nodeName id inst)
+            throw (
+              undecidedReachRefusal nodeName id inst (guardTerms.readCtxHeads facts.nodeData.${id}.condition)
+            )
           else
             throw (noInstanceRefusal nodeName id inst)
         else

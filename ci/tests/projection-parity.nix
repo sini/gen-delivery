@@ -88,10 +88,12 @@ in
     # `elementIds` entries `null` → `<iid>/includes/0`; with the ids removed both read `4862ef61…`.
     # Re-pinned for the guard carrier's declared-law fold (`03477108…` before): the only change is
     # `na`'s realized marks in both worlds, `[ha web q e guard attr p]` → `[ha guard attr web q e p]`,
-    # the order `include-closure.test-instances-vary-by-entity` pins.
+    # the order `include-closure.test-instances-vary-by-entity` pins. Re-pinned for the declared set the
+    # open world takes from the suppliers (`38587644…` before): the only change is `nh` and `nhe` in the open
+    # world, `REFUSED` → what the closed world gives.
     test-projection-equals-the-walk-only-projection = {
       expr = builtins.hashString "sha256" (builtins.toJSON (outputOf (fxWith scope)));
-      expected = "3858764463dfd733dd07aceedff44bbbea1fa20db8fa9a82c6fe5bf0725aff61";
+      expected = "18e926d21b9d44c63daa1be6cae0b72aa7db88d3574b053581cc4c4e797e1cd1";
     };
   };
 }

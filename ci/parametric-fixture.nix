@@ -77,7 +77,7 @@ let
           ];
         };
         # The empty reach in a handed scope: `hm` reached directly, and nested inside
-        # `eu`; declined under the closed world, refused (R) under the open world.
+        # `eu`; declined under both worlds, since other scopes supply `user`.
         hm = guard (pred.has "user") (marked "hm" // { description = "hm"; });
         home = marked "home" // {
           includes = [ "hm" ];
@@ -198,8 +198,8 @@ let
   };
 
   # The same tree and scopes under the CLOSED world (a declared coordinate set): an absent `user`
-  # resolves FALSE, so the relation declines the guard. Under the open world above
-  # the evaluator refuses it (R), so it is in neither set.
+  # resolves FALSE, so the relation declines the guard. Under the open world above it does so too,
+  # since other scopes supply `user`.
   cnfCw = cnf // {
     nodeKinds = {
       host = true;
@@ -289,8 +289,46 @@ let
       rel = r;
       marks = marksOf (projectOf v { instances = r; }) "n";
     };
+  # A condition testing a name nobody supplies (`usr`), beside one somebody supplies (`user`, on another
+  # scope): refused at a node directly and inside an instance.
+  unsupplied =
+    let
+      v = valuesOf [
+        {
+          aspects.typo = guard (pred.all [
+            (pred.has "user")
+            (pred.has "usr")
+          ]) (marked "typo");
+          aspects.outer = guard (pred.has "host") (marked "outer" // { includes = [ "typo" ]; });
+          hosts.n.aspects = [ "typo" ];
+          hosts.nn.aspects = [ "outer" ];
+        }
+      ];
+      r =
+        relationOf v
+          {
+            ${src "n"}.host = "n";
+            ${src "u1"}.user = "uA";
+          }
+          { }
+          {
+            n = host "n" // {
+              members = [ "typo" ];
+            };
+            nn = host "n" // {
+              members = [ "outer" ];
+            };
+          };
+      at = marksOf (projectOf v { instances = r; });
+    in
+    {
+      direct = at "n";
+      nested = at "nn";
+      outer = builtins.head r.reaches.nn.outer;
+    };
 in
 {
+  inherit unsupplied;
   # A named aspect's facts id, read from the facts and not from `project`'s output.
   factIdOf = k: (aspects.graphFacts cnf values.aspects).nodeIdOf.${k};
   inherit

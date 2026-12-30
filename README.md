@@ -105,9 +105,9 @@ members, in declared order:
   name**: a scope it was never handed (no `instances`, a node missing from `reaches`) and a guard
   carrier by the no-instance door; a first-order guard in a handed scope that the relation neither
   lists nor declined by the **undecided** door, which names its two causes: the relation never walked
-  it there (a member omitted from the scope, another tree), or its condition read a coordinate the
-  scope does not supply under the open world, which the evaluator refuses rather than calls FALSE
-  (declare the coordinate set to make that absence FALSE). `declined` decides only that choice, and
+  it there (a member omitted from the scope, another tree), or its condition tests a coordinate that no
+  entry of the relation's `suppliers` supplies, which is refused rather than called FALSE. The message
+  lists the coordinates the condition tests, so a misspelt name is read there. `declined` decides only that choice, and
   is never folded, counted or ordered;
 - a guard written at an include position is an **anonymous parametric declaration**, keyed at that
   position: gen-aspects publishes it as a node with an edge from its host, and it is delivered

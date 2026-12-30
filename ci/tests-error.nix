@@ -112,6 +112,8 @@ let
       nixos.marks = [ host.name ];
     };
   hostGuard = aspects.guard (aspects.pred.has "host") { nixos.marks = [ "host" ]; };
+  # The same body behind a name nobody supplies.
+  nobodyGuard = aspects.guard (aspects.pred.has "nobody") { nixos.marks = [ "nobody" ]; };
   # A guard placed at an include position is an anonymous parametric node (den-hoag-42j86), so the
   # shape that still reaches delivery's own sealed-include refusal at a static position is a guard
   # CARRIER placed by value: `place` writes `s`'s value (an attrset part beside a guard part) where
@@ -174,8 +176,9 @@ let
       expectedError.msg = exactly msg;
     };
   # A host `h` with the user `ann`, who has an `env`, under the OPEN world. Two guards hold an equal copy
-  # of `nv`, whose part `e` needs `env`: the guard named `able` runs where a user has one, so its
-  # instance decides `e`; the one named `unable` runs for a user alone, so its instance cannot. The cell
+  # of `nv`, whose part `e` needs `env` or `nobody`, which nobody supplies: the guard named `able` runs where
+  # a user has a `pet`, so its instance decides `e` before the second name is read; the one named `unable`
+  # runs for a user alone, so its instance cannot. The cell
   # expects the undecided door inside the instance of `unable`, whatever the two are called.
   undecidedRepeat =
     { able, unable }:
@@ -198,7 +201,10 @@ let
                 able
                 unable
               ];
-              e = guard (pred.has "pet") { nixos.marks = [ "e" ]; };
+              e = guard (pred.any [
+                (pred.has "pet")
+                (pred.has "nobody")
+              ]) { nixos.marks = [ "e" ]; };
               ${able} = guard (pred.all [
                 (pred.has "user")
                 (pred.has "pet")
@@ -254,7 +260,12 @@ let
             inherit instances;
           } cnf values).nodes.h.classes.nixos
           null;
-      expectedError.msg = exactly (undecided "h" "e" (builtins.head instances.reaches.h.${unable}));
+      expectedError.msg = exactly (
+        undecidedOver [
+          "pet"
+          "nobody"
+        ] "h" "e" (builtins.head instances.reaches.h.${unable})
+      );
     };
   # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
   # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
@@ -391,14 +402,16 @@ let
     "gen-delivery: project: node '${node}' reaches parametric aspect '${a}'"
     + (if inst == null then "" else " inside instance '${inst}'")
     + ", and the instance relation holds no instance of it there; project reads instances, it never mints them";
-  undecided =
-    node: a: inst:
+  undecided = undecidedOver [ "host" ];
+  # `tests`: the coordinates the guard's condition tests.
+  undecidedOver =
+    tests: node: a: inst:
     "gen-delivery: project: node '${node}' reaches parametric aspect '${a}'"
     + (if inst == null then "" else " inside instance '${inst}'")
     + ", and the instance relation neither lists an instance of it there nor declined it: either the "
     + "relation never walked it there (it was minted over other members or another tree than project "
-    + "reads), or its condition read a coordinate the scope does not supply under the open world "
-    + "(declare the coordinate set to make that absence FALSE)";
+    + "reads), or its condition tests a coordinate that no entry of the relation's `suppliers` supplies"
+    + "; it tests `${builtins.concatStringsSep "`, `" tests}`: correct a misspelt name, or supply the one left out";
   declinedNotList =
     scope: t:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${t}";
@@ -1028,16 +1041,26 @@ in
       expr = fx.mW "nmiss";
       expectedError.msg = exactly (noInstance "nmiss" "p" null);
     };
-    # The undecided door under the OPEN world: `has user` over a scope with no user is
-    # refused by the evaluator (R), so the relation neither lists nor declines `hm` (`nh`, `nhe`
-    # nested); `nomit`'s TRUE `p` was never walked, its member omitted from the scope.
+    # The undecided door under the OPEN world: a condition testing a name nobody supplies is refused (R),
+    # so the relation neither lists nor declines the guard, reached directly or nested, and the message
+    # names what it tests; `nomit`'s TRUE `p` was never walked, its member omitted from the scope.
     test-condition-false-reach-names-the-undecided-door = {
-      expr = fx.mW "nh";
-      expectedError.msg = exactly (undecided "nh" "hm" null);
+      expr = fx.unsupplied.direct;
+      expectedError.msg = exactly (
+        undecidedOver [
+          "user"
+          "usr"
+        ] "n" "typo" null
+      );
     };
     test-condition-false-nested-reach-names-the-undecided-door = {
-      expr = fx.mW "nhe";
-      expectedError.msg = exactly (undecided "nhe" "hm" (fx.iidOf "nhe" "eu"));
+      expr = fx.unsupplied.nested;
+      expectedError.msg = exactly (
+        undecidedOver [
+          "user"
+          "usr"
+        ] "nn" "typo" fx.unsupplied.outer
+      );
     };
     test-omitted-member-names-the-undecided-door = {
       expr = fx.mW "nomit";
@@ -1382,18 +1405,22 @@ in
     };
 
     # ── A GUARD PLACED AT AN INCLUDE, reached with an instance relation (den-hoag-42j86) ──
-    # Under the OPEN world `bare` (no host) neither lists nor declines the anonymous node, so the
+    # Under the OPEN world a name nobody supplies neither lists nor declines the anonymous node, so the
     # undecided door names it, as it names a named guard (CONTROL `…-named-guard-…`). A reached body
     # that throws is forced where the condition holds and refuses there, never dropped.
-    test-placed-guard-undecided-names-the-anonymous-node = placedRun { open = true; } [
-      { aspects.a.includes = [ hostGuard ]; }
-    ] "bare" (undecided "bare" "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0]" null);
+    test-placed-guard-undecided-names-the-anonymous-node =
+      placedRun { open = true; }
+        [
+          { aspects.a.includes = [ nobodyGuard ]; }
+        ]
+        "bare"
+        (undecidedOver [ "nobody" ] "bare" "a/includes/[\"a:3\",\"aspects\",\"a\",\"includes\",0]" null);
     test-placed-guard-undecided-control-names-the-named-guard = placedRun { open = true; } [
       {
         aspects.a.includes = [ "n" ];
-        aspects.n = hostGuard;
+        aspects.n = nobodyGuard;
       }
-    ] "bare" (undecided "bare" "n" null);
+    ] "bare" (undecidedOver [ "nobody" ] "bare" "n" null);
     test-placed-guard-forced-body-refuses-where-delivered = placedRun { } [
       {
         aspects.a.includes = [
