@@ -92,6 +92,31 @@ in
         later = "q2: ";
       };
       nestedApart.q = "q1: ";
+      nestedUnlike.q = "q3 2";
+      nestedEqual = { };
+      # the last `q` is refused by the name of what it waits for (`../tests-error.nix`)
+      laterNumber = {
+        first = "q0 0";
+        beside = [
+          "r1 0"
+          "r2 1"
+        ];
+      };
+      laterReversed = {
+        q = [
+          "q2 0"
+          "q0 2"
+        ];
+        beside = [
+          "r2 0"
+          "r1 1"
+        ];
+      };
+      laterTwoNames.q = "q2 2";
+      laterBoundOnce = {
+        q = "q2 2";
+        p = "p 0";
+      };
       # `q` in the second `p` alone: two `p` that include unlike lists are two
       inOne = {
         q = "q1: ";
@@ -117,6 +142,22 @@ in
   flake.tests.one-name-is-asked-alone.test-it-says-what-the-enumeration-says = {
     expr = every (name: _: agree (program name "readable"));
     expected = every (_: _: [ ]);
+  };
+
+  # The number that is refused while the two `p` cannot be compared, once they can: they are one, so what is
+  # written in the second does not count.
+  flake.tests.one-name-is-asked-alone.test-the-number-that-waited = {
+    expr = {
+      later = (answers "laterNumber" (program "laterNumber" "readable")).nth 3;
+      equal = (answers "nestedEqual" (program "nestedEqual" "readable")).nth 2;
+      # the `q` that the first `p` writes at another place is not asked
+      unread = (answers "unreadBeside" (program "unreadBeside" "readable")).nth 2;
+    };
+    expected = {
+      later = "q2 1";
+      equal = "q2 1";
+      unread = "q2 1";
+    };
   };
 
   # Two equal copies are one, and it leads on from either place: the first stands below what cuts `x0`, the

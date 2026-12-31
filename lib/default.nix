@@ -1708,7 +1708,12 @@ let
                   }) (builtins.length g)
               ) (builtins.attrValues candidates)
             );
-            gone = i: builtins.any (p: fate.${p} != null) (i.within or [ ]);
+            gone =
+              i:
+              if apart == { } then
+                builtins.any (p: fate.${p} != null) (i.within or [ ])
+              else
+                builtins.any (p: split.dropped p i) (i.within or [ ]);
             delivered = c: fate.${c.place} == null && !(gone c.i);
             # THE NAMES SET APART. Two copies in one instance, or two static ones, are compared by content, and
             # that may fail; copies in different instances are told apart by their digests. A name with such a
@@ -2097,11 +2102,20 @@ let
                 like = byPlace (
                   c:
                   let
-                    first = prelude.findFirst (
-                      k: k.place == c.place || (k.i.inst != c.i.inst && sameItem k.i c.i)
-                    ) c candidates.${c.i.k2};
+                    # An instance's copies stand together, so the search ends at the first of its own.
+                    find =
+                      n:
+                      let
+                        k = builtins.elemAt candidates.${c.i.k2} n;
+                      in
+                      if k.i.inst == c.i.inst then
+                        c.place
+                      else if sameItem k.i c.i then
+                        like.${k.place}
+                      else
+                        find (n + 1);
                   in
-                  if first.place == c.place then c.place else like.${first.place}
+                  find 0
                 );
                 firstHere = builtins.listToAttrs (
                   map
@@ -2392,6 +2406,63 @@ let
                   in
                   if (name.sure && p == h.place) || gone c.i then ik h.i else name.keys.${p}
                 );
+                # Whether the copy at `p` repeats another, asked for `i`, which is written in it. Where `p` is no
+                # copy's repeat for a reason that opens nothing of it, that settles it: it is the first here, or
+                # each earlier copy that could be its equal holds, where it holds `i`, another value by `i`'s
+                # own comparison. Else only comparing the two says it, and a failure passes through with the
+                # name whose number waits for it.
+                dropped =
+                  p: i:
+                  let
+                    c = copyOf.${p};
+                    w = writtenAt i;
+                    from = builtins.length (writtenAt c.i).pos;
+                    rest = builtins.genList (n: builtins.elemAt w.pos (from + n)) (builtins.length w.pos - from);
+                    unlike =
+                      k:
+                      let
+                        kw = writtenAt k.i;
+                        there =
+                          copyOf.${
+                            builtins.toJSON [
+                              kw.anchor
+                              (kw.pos ++ rest)
+                            ]
+                          } or null;
+                      in
+                      if k.i.inst != c.i.inst then
+                        !(sameItem k.i c.i)
+                      else
+                        shape.${k.place} != shape.${p}
+                        || (
+                          there != null
+                          && there.i.k2 == i.k2
+                          && (there.i.digest or null) != null
+                          && (i.digest or null) != null
+                          && !(aspects.sameCopy (sightingOf there.i // { applied = false; }) (
+                            sightingOf i // { applied = false; }
+                          ))
+                        );
+                    earlier =
+                      n:
+                      let
+                        k = builtins.elemAt candidates.${c.i.k2} n;
+                      in
+                      k.place == p || (unlike k && earlier (n + 1));
+                  in
+                  if !(apart ? ${c.i.k2}) then
+                    fate.${p} != null
+                  else if stays p || (i ? k2 && earlier 0) then
+                    false
+                  else
+                    let
+                      twin = (contentOf c.i).name;
+                    in
+                    builtins.addErrorContext (
+                      "gen-delivery: membershipGraph: node '${nodeName}': the number of a copy of '${(contentOf i).name}' depends "
+                      + "on whether two copies of '${twin}' are one, and comparing those failed. Bind the value of '${twin}' "
+                      + "once and include it twice, or give the two different names, or make what they hold readable."
+                    ) (fate.${p} != null);
                 # A digest is asked before what became of the earlier copy, and a shape before either.
                 fateOf =
                   g:

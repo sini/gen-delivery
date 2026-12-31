@@ -254,9 +254,16 @@ what the comparison decides, never a wrong count:
 - the second copy and what is written in it, and what no other way brings; a successor that is the second copy
   is refused where it is read, not the list;
 - what the first copy leads to, where a cut stops something at either of them;
-- the number, and so the key, of a later copy of another name `q`, where the second copy holds a `q` that the
-  first does not hold as the same item: one that differs, or one whose `name` is written at another place;
+- the number, and so the key, of a later copy of another name `q`, where whether the second copy's `q` counts
+  can be told by that comparison alone: the first copy writes its `q` at another place, or no digest tells the
+  two `q` apart. The first `q`, and every other name, keep their numbers. Where the two copies hold unlike `q`
+  under one place, or include unlike lists, they are two and nothing is refused;
 - `items`, a set, which has all its keys at once: `items ? key` and `attrNames items` need every count.
+
+None of these can be caught: only making the comparison says that it fails, so the failure passes through, as
+in `project`. Where a number waits for it, the error trace names both, the value compared and the one whose
+number depends on it. The ways out are to bind the compared value once and include it twice, to give the two
+different names, or to make what they hold readable.
 
 Copies held by different instances are told apart by their digests, and a digest that cannot be read can
 still refuse the whole node.

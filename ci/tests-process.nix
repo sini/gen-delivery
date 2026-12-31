@@ -634,9 +634,22 @@
           else
             grep -Fq 'abort-on-warn' "$TMPDIR/err" || die inspect-dead "unexpected abort"
           fi
+          # later-number: a copy's number waits for a comparison that fails. Nothing catches the failure, and the
+          # text beside it names both values and the ways out. Its control, one of them: with names of their own
+          # nothing is compared and the number is said.
+          cells=${./.}/tests-process-later-number.nix
+          evalCell later-number 0
+          [ "$rc" -ne 0 ] || die later-number "expected the comparison to fail, the read exited 0 with '$val'"
+          grep -qF "gen-delivery test: the leaf was compared" "$TMPDIR/err" \
+            || die later-number "it failed otherwise: $(grep error "$TMPDIR/err" | tail -1)"
+          grep -qF "gen-delivery: membershipGraph: node 'h': the number of a copy of 'q' depends on whether two copies of 'p' are one, and comparing those failed. Bind the value of 'p' once and include it twice, or give the two different names, or make what they hold readable." "$TMPDIR/err" \
+            || die later-number "the failure does not name what waits for it"
+          evalCell later-number-two-names 0
+          [ "$rc" -eq 0 ] && [ "$val" = '"q2 2"' ] || die later-number-two-names "expected q2 2, got $rc $val"
+          echo "later-number: the failure names both values; with two names the number is said"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "152" ] || die runner "expected 152 evaluations, ran $ran"
-          echo "tests-process: 42 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "154" ] || die runner "expected 154 evaluations, ran $ran"
+          echo "tests-process: 43 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

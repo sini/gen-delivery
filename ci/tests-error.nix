@@ -1776,6 +1776,26 @@ in
         msg = "gen-delivery test: the leaf was compared";
       };
     };
+    # The number of a later copy of another name waits for it too. What the failure is read beside names both
+    # (`ci/tests-process.nix`, `later-number`).
+    test-a-comparison-that-fails-refuses-the-number-that-waits-for-it = {
+      expr =
+        let
+          fixture = import ./asked-alone-fixture.nix {
+            inherit
+              aspects
+              doorOver
+              genDelivery
+              genMerge
+              ;
+          };
+        in
+        fixture.lastNumber;
+      expectedError = {
+        type = "Abort";
+        msg = "gen-delivery test: the leaf was compared";
+      };
+    };
     test-a-comparison-that-fails-refuses-what-a-cut-first-copy-leads-to = {
       expr =
         let
