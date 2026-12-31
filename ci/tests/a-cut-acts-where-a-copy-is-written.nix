@@ -289,10 +289,10 @@ in
         };
       };
     };
-    # The second `d` stands in the first and is delivered as it, so the `p` that only the second holds is no
-    # item, and opens no way to `x` for the `p` below the cut. RED where its place counts: `x` arrives in one
-    # list order and not in the other.
-    test-what-only-a-repeat-holds-opens-no-way = {
+    # A `p` in a `d` that is dropped is dropped with it, and yet `p` is an item of the host: the one below the cut.
+    # Where the dropped one stands nothing cuts `x`, so `x` is on the host by that way. RED
+    # where the way is thrown away with the `d`, and, for the two users, where one user's part is.
+    test-a-copy-dropped-with-another-still-opens-its-way = {
       expr =
         let
           program = held: o: {
@@ -333,6 +333,50 @@ in
               ]);
             defs = [ leaves ];
           });
+          # the same across two aspects, whichever `d` is read first
+          far = beside (
+            o:
+            o [
+              (p [ "x" ])
+              (d [ ])
+            ]
+          ) (_: [ (d [ (p [ "x" ]) ]) ]);
+          # a part for each of two users, cut above the kept `p`
+          users = both (o: {
+            scopes.h = o [
+              "a"
+              "g"
+            ];
+            fns.g =
+              { user, ... }:
+              inc (o [
+                (d [ ])
+                (d [ (p [ "w" ]) ])
+              ]);
+            defs = [
+              leaves
+              { a = cut [ "w" ] // inc [ (p [ "w" ]) ]; }
+            ];
+          });
+          # the dropped one is below the cut here: the kept one has its parts from its own place, and no reading asks for
+          # those of the other, which the relation never walked
+          beside = both (o: {
+            scopes.h = o [
+              "a"
+              "f"
+            ];
+            fns.f =
+              { host, ... }:
+              cut [ "w" ]
+              // inc (o [
+                (d [ ])
+                (d [ (named "m" [ "w" ]) ])
+              ]);
+            defs = [
+              leaves
+              { a = inc [ (named "m" [ "w" ]) ]; }
+            ];
+          });
           # a function's instance that only the second `d` leads to is no missing one
           instance = both (o: {
             scopes.h = o [
@@ -349,15 +393,63 @@ in
           });
         };
       expected = {
-        dropped = "d p";
+        dropped = "d p x";
         kept = "d p x";
-        deeper = "d p v";
+        deeper = "d p v x";
         other = {
-          written = "d p p";
+          written = "d p p x";
           reversed = "d p x";
         };
         instance = "d";
+        far = {
+          cutFirst = "d p x";
+          cutLast = "d p x";
+        };
+        users = "d d p w w";
+        beside = "d m w w";
       };
+    };
+    # Two `p` that list unlike things are two without a look at the rest, also where one is dropped with its `d`. RED
+    # where they are compared to find the places of the first: the leaf fails, and nothing catches that.
+    test-a-dropped-copy-that-lists-something-else-is-not-compared = {
+      expr =
+        let
+          unread = includes: p includes // { T.marks = [ { }.leaf ]; };
+          r = F.run {
+            scopes.h = [ "f" ];
+            fns.f =
+              { host, ... }:
+              inc [
+                (d [
+                  (d [
+                    (unread [
+                      "y"
+                      "x"
+                    ])
+                  ])
+                ])
+                (
+                  cut [ "x" ]
+                  // inc [
+                    (unread [
+                      "x"
+                      "z"
+                    ])
+                  ]
+                )
+              ];
+            defs = [ leaves ];
+          };
+          g = r.projected.membershipGraph.h;
+          keys = map (x: x.key) (
+            builtins.genericClosure {
+              startSet = map (key: { inherit key; }) g.roots;
+              operator = x: map (key: { inherit key; }) (g.itemAt x.key).successors;
+            }
+          );
+        in
+        builtins.length keys;
+      expected = 5;
     };
     # The second part of `v` cuts `x` itself, wherever `v` stands, so the include at its position is followed
     # nowhere, though the first part's is.

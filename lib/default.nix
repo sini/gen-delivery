@@ -2016,78 +2016,93 @@ let
               chainOf = i: (i.within or [ ]) ++ (if i ? k2 then [ (placeOf i) ] else [ ]);
 
               cutAt = builtins.any (p: stopped.${nodeName} ? ${p.place});
-              # The aspects a copy lists itself, each with the places it writes them at.
+              # The aspects a copy lists itself, each with the places it writes them at. The place is built on the way
+              # down, not read from each item, whose whole path it is.
               lists = builtins.mapAttrs (
                 _: c:
+                let
+                  listed =
+                    place: item:
+                    builtins.concatLists (
+                      prelude.imap0 (
+                        i: s:
+                        if s.kind == "local" then
+                          [
+                            {
+                              inherit (s) target;
+                              inherit place;
+                            }
+                          ]
+                        else if s.kind == "content" then
+                          let
+                            d = contentItem item i s;
+                          in
+                          if d ? k2 then [ ] else listed "${place}/includes/${toString i}" d
+                        else
+                          [ ]
+                      ) (itemSites item)
+                    );
+                in
                 builtins.mapAttrs (_: map (x: x.place)) (
-                  builtins.groupBy (x: x.target) (
-                    builtins.concatMap (
-                      i:
-                      map (s: {
-                        inherit (s) target;
-                        place = cutPlaceOf i;
-                      }) (builtins.filter (s: s.kind == "local") (itemSites i))
-                    ) (body c)
-                  )
+                  builtins.groupBy (x: x.target) (listed writtenPlace.${c.place} c.i)
                 )
               ) copyOf;
-              # The places an item stands at: its own, and that in every copy `r` for which `as k r` says that it is
-              # delivered as `k`, the copy that the item is or is written in. A named value inside a copy is a copy
-              # itself, so no place is derived from another derived one.
+              # Where each copy is written.
+              writtenPlace = builtins.mapAttrs (_: c: cutPlaceOf c.i) copyOf;
+              # The places an item stands at: its `own`, and `others`, that in every other copy of the name of `k`, the
+              # copy that the item is or is written in; `at as s` keeps those of the copies `r` for which `as k r`. A
+              # named value inside a copy is a copy itself, so no place is derived from another derived one.
               standing =
-                as: item:
+                item:
                 let
                   k = copyOf.${prelude.last (chainOf item)};
-                  below = builtins.substring (builtins.stringLength (cutPlaceOf k.i)) (-1) (cutPlaceOf item);
+                  own = placesOf item;
+                  below =
+                    builtins.substring (builtins.stringLength writtenPlace.${k.place}) (-1)
+                      (builtins.head own).place;
                 in
-                placesOf item
-                ++ builtins.concatMap (
-                  r:
-                  if r.place != k.place && as k r then
-                    [
-                      {
-                        place = cutPlaceOf r.i + below;
-                        inherit (r.i) inst;
-                        lists = lists.${r.place};
-                      }
-                    ]
-                  else
-                    [ ]
-                ) candidates.${if rooted then k.i.k2 else k.i.id};
-              # Whether what is delivered for the copies that `r` is written in holds an equal one. Values that are the
-              # same hold the same, but of a derivation `==` reads the output path alone.
-              stands =
-                r:
-                let
-                  around = i: prelude.last (i.within or [ null ]);
-                  p = copyOf.${around r.i};
-                  kept = fate.${p.place};
-                  to = c: if fate.${c.place} == null then c.place else fate.${c.place};
-                in
-                around r.i == null
-                ||
-                  stands p
-                  && (
-                    kept == null
-                    || !(contentOf p.i ? type)
-                    ||
-                      builtins.any (c: around c.i == kept && to c == to r)
-                        candidates.${if rooted then r.i.k2 else r.i.id}
-                  );
+                {
+                  inherit k own;
+                  others = builtins.concatMap (
+                    r:
+                    if r.place == k.place then
+                      [ ]
+                    else
+                      [
+                        {
+                          copy = r;
+                          place = writtenPlace.${r.place} + below;
+                          inherit (r.i) inst;
+                          lists = lists.${r.place};
+                        }
+                      ]
+                  ) candidates.${if rooted then k.i.k2 else k.i.id};
+                };
+              at = as: s: s.own ++ builtins.filter (p: as s.k p.copy) s.others;
+              # Whether the copy `r` counts for the delivered `k`: it repeats it, or it is the same and was dropped with
+              # the copy around it. Such a one repeats nothing where it is read before `k`, so it is compared here.
+              countsFor =
+                k: r:
+                fate.${r.place} == k.place
+                || (
+                  fate.${r.place} == null
+                  && gone r.i
+                  && (if apart ? ${k.i.k2} then split.alike k r else sameItem k.i r.i)
+                );
               # A copy that may stand for several says its places when asked.
               placed =
                 item:
-                if cutHere && cutAt (standing (_: _: true) item) then
+                if !cutHere then
                   item
-                  // {
-                    places =
-                      let
-                        places = standing (k: r: fate.${r.place} == k.place && stands r) item;
-                      in
-                      if cutAt places then places else null;
-                  }
                 else
-                  item;
+                  let
+                    s = standing item;
+                    places = at countsFor s;
+                  in
+                  if cutAt s.own || cutAt s.others then
+                    item // { places = if cutAt places then places else null; }
+                  else
+                    item;
             };
             droppedOf =
               cs:
@@ -2443,6 +2458,7 @@ let
                       shape.${k.place} == shape.${c.place} && fate.${k.place} == null && sameItem k.i c.i
                   )
                   && !(gone k.i);
+                alike = k: r: shape.${k.place} == shape.${r.place} && sameItem k.i r.i;
                 # For what the node reaches without its repeats: each copy is walked at its own place, and the one it
                 # is like. A copy like one in another instance leads to no part of its own, unless a cut makes the
                 # kept one lead on from every place.
@@ -2454,7 +2470,7 @@ let
                   i:
                   if
                     builtins.all (p: root p == p) (chainOf i)
-                    || (cutHere && cutAt (standing (k: r: root k.place == root r.place) i))
+                    || (cutHere && cutAt (copyPlaces.at (k: r: root k.place == root r.place) (standing i)))
                   then
                     succ nodeName i
                   else
