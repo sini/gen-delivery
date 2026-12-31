@@ -1716,10 +1716,7 @@ let
             );
             # Matching is local to a written position. Only an explicit element id needs a class ordinal.
             byId = builtins.groupBy (c: c.i.cid or c.i.id) named;
-            candidates = if rooted then builtins.groupBy candidateKey named else byId;
-            # The key `candidates` holds a copy under, read by the group and by every lookup: a lazy item's
-            # `id` is its address, and `byId` holds it under its class id (`cid`).
-            candidateKey = c: if rooted then c.i.k2 else c.i.cid or c.i.id;
+            candidates = if rooted then builtins.groupBy (c: c.i.k2) named else byId;
             # The delivered copies of each name and position, counted in reading order.
             kept = builtins.concatLists (
               builtins.attrValues (
@@ -1814,7 +1811,9 @@ let
             differing = builtins.concatMap (
               c:
               let
-                same = candidates.${candidateKey c};
+                # Looked up under the key its group was made under: a lazy item's `id` is its address,
+                # and `byId` holds it under its class id (`cid`).
+                same = candidates.${if rooted then c.i.k2 else c.i.cid or c.i.id};
                 parts = partsIn c.i;
                 insts = map (r: r.i.inst) (
                   builtins.filter (r: fate.${r.place} == c.place && !(gone r.i) && r.i.inst != c.i.inst) same
