@@ -62,20 +62,26 @@ rec {
     };
   };
   # `scopes.<name>`: its members, or `{ members; user ? ; host ? ; }`, a scope that binds ann too, or another
-  # scope of the host named. `fns`: the aspects that are functions of coordinates.
+  # scope of the host named. `fns`: the aspects that are functions of coordinates; `placed`: the functions that
+  # stand in a list, which are no aspects; `values`: what a host, or every user, is supplied as.
   run =
     {
       defs,
       scopes,
       fns ? { },
+      placed ? { },
+      values ? { },
       cuts ? { },
       nodeKinds ? null,
       # whether the cut key is declared at all
       keyed ? true,
       wrap ? (ref: ref),
     }:
+    let
+      supplied = values;
+    in
     rec {
-      door = doorOver fns;
+      door = doorOver (fns // placed);
       config = cnf // {
         inherit nodeKinds;
         keySemantics = if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ];
@@ -84,16 +90,16 @@ rec {
       values =
         (genMerge.evalModuleTree { } (
           [ ((aspects.mkAspectSchema config).mkAspectModule { }) ]
-          ++ map (d: { aspects = d; }) (defs ++ [ door.nodes ])
+          ++ map (d: { aspects = d; }) (defs ++ [ (removeAttrs door.nodes (attrNames placed)) ])
         )).config;
       hosts = filter (h: !(scopes.${h} ? host)) (attrNames scopes);
       membersOf = h: scopes.${h}.members or scopes.${h};
       instances =
         aspects.instancesFor config values.aspects
           {
-            suppliers = builtins.listToAttrs (map (h: entry (src h) { host = h; }) hosts) // {
-              ${src "ann"}.user = "ann";
-              ${src "bob"}.user = "bob";
+            suppliers = builtins.listToAttrs (map (h: entry (src h) { host = supplied.host or h; }) hosts) // {
+              ${src "ann"}.user = supplied.user or "ann";
+              ${src "bob"}.user = supplied.user or "bob";
             };
             containment = builtins.listToAttrs (map (h: entry h (entity null "host" h)) hosts) // {
               ann = entity "h" "user" "ann";

@@ -1160,10 +1160,11 @@ let
           why = if of == [ ] then null else whyUndecided nodeName item.inst (builtins.head of);
         in
         if why != null then throw why else refusal;
-      # A placed guard is delivered at node scope only where the node's OWN static closure reaches it
-      # (its members, through static nodes and inline content). Reached only from inside an instance
-      # body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site refuses as
-      # sealed, as before 42j86, and gen-aspects mints it on no vertex's account.
+      # A placed guard is delivered at node scope only where a way of the node's OWN reaches it: its static
+      # closure (its members, through static nodes and inline content), or one through instances that
+      # received only what the node holds, which the relation says (`unboundPlaced`). Reached only from inside
+      # another instance's body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site
+      # refuses as sealed, and gen-aspects mints it on no vertex's account.
       ownStatic = builtins.mapAttrs (
         nodeName: _:
         builtins.listToAttrs (
@@ -1197,7 +1198,13 @@ let
         inst == null
         && id != ""
         && (if rooted then !(declarations ? ${id}) else (facts.placedGuards or { }) ? ${id})
-        && !(ownStatic.${nodeName} ? ${id});
+        && !(ownStatic.${nodeName} ? ${id})
+        # or the relation decided it for the node, or says why it did not
+        && !((if rooted then rows.${nodeName}.reaches else instances.reaches.${nodeName} or { }) ? ${id})
+        && !(builtins.elem id (
+          if rooted then rows.${nodeName}.declined.reaches else instances.declined.reaches.${nodeName} or [ ]
+        ))
+        && whyUndecided nodeName null id == null;
       # The ordered walk and shared reach must acknowledge or refuse the same site.
       siteRefusal =
         item: i: site:

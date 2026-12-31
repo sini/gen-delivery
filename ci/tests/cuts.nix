@@ -442,7 +442,7 @@ in
     };
     # A scope walks as if nothing were cut until it meets its first cut. What it reached before stays reached,
     # and what a function leads to is asked whether it cuts: a static aspect, inline content, and a guard
-    # written in place, which is delivered through no function (the membership graph lists it for none).
+    # written in place, which is the host's own below a function of the host.
     test-the-first-cut-a-scope-meets = {
       expr = {
         reached-before = both (
@@ -479,7 +479,7 @@ in
               ];
           }) [ "f" ] (_: { })
         );
-        a-guard-in-place-below-a-function = inBoth (r: words (members r "h")) (
+        a-guard-in-place-below-a-function = both (
           withFns (_: { f = { host, ... }: through "f" "s" // cut [ "y" ]; }) [ "f" ] (o: {
             s =
               m "s"
@@ -499,7 +499,7 @@ in
         reached-before = "f g x";
         a-static-aspect-below-a-function = "f s y";
         inline-content-in-a-function = "f i y";
-        a-guard-in-place-below-a-function = "f s";
+        a-guard-in-place-below-a-function = "f placed s x";
       };
     };
     # Every 41st of the programs over two functions, a static aspect and a target: who lists what, who cuts the
