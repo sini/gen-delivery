@@ -647,9 +647,20 @@
           evalCell later-number-two-names 0
           [ "$rc" -eq 0 ] && [ "$val" = '"q2 2"' ] || die later-number-two-names "expected q2 2, got $rc $val"
           echo "later-number: the failure names both values; with two names the number is said"
+          # nested-repeat: n derivations of one output path, each inside the last, below a cut. The host has one,
+          # and each level costs what the last one did. A place derived for a repeat from another derived one
+          # has no end: the heap is bounded here, so that run fails instead of taking the memory of its host.
+          for k in 8 16 32; do
+            GC_MAXIMUM_HEAP_SIZE=1000000000 at nested-repeat "$k" 1
+            eval "nested$k=$thunks"
+          done
+          echo "nested-repeat: $nested8 / $nested16 / $nested32 thunks at 8 / 16 / 32 levels"
+          # shellcheck disable=SC2154
+          [ $((nested32 - nested16)) -le $((3 * (nested16 - nested8))) ] \
+            || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "154" ] || die runner "expected 154 evaluations, ran $ran"
-          echo "tests-process: 43 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "157" ] || die runner "expected 157 evaluations, ran $ran"
+          echo "tests-process: 44 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
