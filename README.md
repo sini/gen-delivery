@@ -147,6 +147,11 @@ along `successors` goes on through `s` to `x`, which only `b` brought.
 An aspect that lists something to cut is refused by name where `instances` is not handed, or does not know the
 node: its content would otherwise be delivered as if nothing were written.
 
+A relation written by hand says what was cut as gen-aspects does, for each node:
+`cut.<node> = { decided = { <place> = [ <aspect id> ]; }; pending = { <place> = [ <aspect id> ]; }; }`, with `{ }` for
+a map with nothing in it. A record of another shape is refused by name where it is read; the record of a node nobody
+asks for, and a map nobody needs, are not looked at.
+
 **Two queries produce the element list.** Both are receiver-rooted queries through the one
 resolution calculus, gen-scope's `resolve` in mode `reachable`, and both read the instance relation,
 the materialised projection gen-aspects publishes.

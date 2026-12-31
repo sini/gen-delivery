@@ -440,6 +440,134 @@ in
         not-listed = "f s";
       };
     };
+    # A scope walks as if nothing were cut until it meets its first cut. What it reached before stays reached,
+    # and what a function leads to is asked whether it cuts: a static aspect, inline content, and a guard
+    # written in place, which is delivered through no function (the membership graph lists it for none).
+    test-the-first-cut-a-scope-meets = {
+      expr = {
+        reached-before = both (
+          withFns (_: {
+            f = { host, ... }: through "f" "x";
+            g = { host, ... }: through "g" "f" // cut [ "x" ];
+          }) [ "f" "g" ] (_: { })
+        );
+        a-static-aspect-below-a-function = both (
+          withFns (_: { f = { host, ... }: through "f" "s"; }) [ "f" ] (o: {
+            s =
+              m "s"
+              // cut [ "x" ]
+              // inc (o [
+                "x"
+                "y"
+              ]);
+          })
+        );
+        inline-content-in-a-function = both (
+          withFns (o: {
+            f =
+              { host, ... }:
+              m "f"
+              // inc [
+                (
+                  m "i"
+                  // cut [ "x" ]
+                  // inc (o [
+                    "x"
+                    "y"
+                  ])
+                )
+              ];
+          }) [ "f" ] (_: { })
+        );
+        a-guard-in-place-below-a-function = inBoth (r: words (members r "h")) (
+          withFns (_: { f = { host, ... }: through "f" "s" // cut [ "y" ]; }) [ "f" ] (o: {
+            s =
+              m "s"
+              // inc [
+                (guard on (
+                  m "placed"
+                  // inc (o [
+                    "x"
+                    "y"
+                  ])
+                ))
+              ];
+          })
+        );
+      };
+      expected = {
+        reached-before = "f g x";
+        a-static-aspect-below-a-function = "f s y";
+        inline-content-in-a-function = "f i y";
+        a-guard-in-place-below-a-function = "f s";
+      };
+    };
+    # Every 41st of the programs over two functions, a static aspect and a target: who lists what, who cuts the
+    # target, `g` a function of the host or of each user. The answers in `../cuts-enumerated.json` come from a
+    # plain fixpoint over visits written apart from the library; a program that differs is shown.
+    test-enumerated-programs =
+      let
+        programs = builtins.fromJSON (builtins.readFile ../cuts-enumerated.json);
+        wrong =
+          i:
+          let
+            p = builtins.elemAt programs i;
+            named' =
+              n: u:
+              m (if u == null then n else "${n}@${u}")
+              // inc p.includes.${n}
+              // cut (if builtins.elem n p.cuts then [ "x" ] else [ ]);
+            r = run {
+              scopes.h = p.lists;
+              fns = {
+                f = { host, ... }: named' "f" null;
+                g = if p.perUser then ({ user, ... }: named' "g" user) else ({ host, ... }: named' "g" null);
+              };
+              defs = [
+                {
+                  s = named' "s" null;
+                  x = m "x";
+                }
+              ];
+            };
+            placeOf =
+              place:
+              let
+                user = r.instances.vertices.${place}.formals.user or null;
+                aspect = builtins.head r.instances.instantiates.${place};
+              in
+              if !(r.instances.instantiates ? ${place}) then
+                place
+              else if user == null then
+                aspect
+              else
+                "${aspect}@${if user == F.src "ann" then "ann" else "bob"}";
+            stopped = r.instances.cut.h.decided;
+            got = {
+              has = has r "h";
+              stopped = F.sort (
+                builtins.concatMap (place: map (id: "${placeOf place} ${id}") stopped.${place}) (
+                  builtins.attrNames stopped
+                )
+              );
+            };
+            want = {
+              has = words p.has;
+              inherit (p) stopped;
+            };
+          in
+          if got == want then [ ] else [ { inherit p got; } ];
+      in
+      {
+        expr = {
+          programs = builtins.length programs;
+          wrong = builtins.concatMap wrong (builtins.genList (i: i) (builtins.length programs));
+        };
+        expected = {
+          programs = 154;
+          wrong = [ ];
+        };
+      };
     test-routes-that-differ = {
       expr = {
         x-comes-by-a-route-that-cuts-y = routesDiffer [ ];
@@ -1346,6 +1474,160 @@ in
         };
       };
     };
+    # A record of what was cut can be written by hand. A right one is served; one of another shape is refused
+    # wherever it is read, on both roads, and nothing that is cut is delivered in its place.
+    test-a-record-written-by-hand =
+      let
+        r = run {
+          scopes = {
+            h = [ "a" ];
+            k = [ "y" ];
+          };
+          defs = [ (leaves // { a = a-cuts-x // inc [ "x" ]; }) ];
+        };
+        open' = run {
+          scopes.h = [ "a" ];
+          defs = [
+            (
+              leaves
+              // {
+                a = a-cuts-x // inc [ "g" ];
+                g = guard open (through "g" "x");
+              }
+            )
+          ];
+        };
+        with' =
+          r: h:
+          let
+            p = r.projectWith {
+              instances = r.instances // {
+                cut = r.instances.cut // {
+                  inherit h;
+                };
+              };
+            };
+            g = p.membershipGraph.h;
+            walked = builtins.genericClosure {
+              startSet = map (key: { inherit key; }) g.roots;
+              operator = x: map (key: { inherit key; }) (g.itemAt x.key).successors;
+            };
+          in
+          {
+            built = try (words (map (t: words (marksOf t)) p.nodes.h.classes.T));
+            asked = try (words (map (x: words (marksOf (g.itemAt x.key).entry.T)) walked));
+            behind = try (builtins.length (builtins.attrNames g.undecided.behind));
+          };
+        both' = row: { inherit (with' r row) built asked; };
+        full = decided: {
+          inherit decided;
+          pending = { };
+        };
+      in
+      {
+        expr = {
+          right = both' (full {
+            a = [ "x" ];
+          });
+          empty = both' (full { });
+          no-map = both' (full [ ]);
+          no-fields = both' { };
+          no-pending = both' { decided.a = [ "x" ]; };
+          no-record = both' [ ];
+          no-list = both' (full {
+            a = "x";
+          });
+          no-id = both' (full {
+            a = [ 1 ];
+          });
+          # what nobody reads is not judged: a peer's record, and the pending map where nothing is open
+          a-broken-peer =
+            let
+              p = r.projectWith {
+                instances = r.instances // {
+                  cut = {
+                    inherit (r.instances.cut) h;
+                    k = throw "opened";
+                  };
+                };
+              };
+            in
+            words (map (t: words (marksOf t)) p.nodes.h.classes.T);
+          a-malformed-peer = {
+            h = both' (r.instances.cut.h // { });
+            k =
+              let
+                p = r.projectWith {
+                  instances = r.instances // {
+                    cut = {
+                      h = [ ];
+                      inherit (r.instances.cut) k;
+                    };
+                  };
+                };
+              in
+              words (map (t: words (marksOf t)) p.nodes.k.classes.T);
+          };
+          pending-unread =
+            (with' r {
+              decided.a = [ "x" ];
+              pending = throw "opened";
+            }).built;
+          pending-read =
+            map
+              (
+                pending:
+                (with' open' {
+                  decided = { };
+                  inherit pending;
+                }).behind
+              )
+              [
+                { g = [ "x" ]; }
+                [ ]
+                { g = "x"; }
+                { g = [ 1 ]; }
+              ];
+        };
+        expected =
+          let
+            refused = {
+              built = "REFUSED";
+              asked = "REFUSED";
+            };
+          in
+          {
+            right = {
+              built = "a";
+              asked = "a";
+            };
+            empty = {
+              built = "a x";
+              asked = "a x";
+            };
+            no-map = refused;
+            no-fields = refused;
+            no-pending = refused;
+            no-record = refused;
+            no-list = refused;
+            no-id = refused;
+            a-broken-peer = "a";
+            a-malformed-peer = {
+              h = {
+                built = "a";
+                asked = "a";
+              };
+              k = "y";
+            };
+            pending-unread = "a";
+            pending-read = [
+              1
+              "REFUSED"
+              "REFUSED"
+              "REFUSED"
+            ];
+          };
+      };
     test-a-relation-without-the-field-is-refused = {
       expr =
         let

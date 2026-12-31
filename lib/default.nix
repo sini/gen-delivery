@@ -232,6 +232,11 @@ let
     iid:
     "gen-delivery: project: the instance relation's vertex '${iid}' is not an attrset carrying an attrset `entry`";
   instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; cut; }, each an attrset (`cut` is `null` when nothing is cut)";
+  # A record of what was cut, written by hand, is read as gen-aspects writes it or refused where it is read.
+  cutRecordRefusal =
+    node: what:
+    "gen-delivery: project: the instance relation's `cut.${node}` must be { decided = { <place> = [ <aspect id> ]; }; "
+    + "pending = { <place> = [ <aspect id> ]; }; }, `{ }` where nothing was stopped; ${what}";
   # A list of aspects not to visit is read by the relation alone. Where none says what it stopped, the
   # content would be delivered as if nothing were written.
   cutUnansweredRefusal =
@@ -461,24 +466,58 @@ let
         in
         r.success && r.value
       ) (builtins.attrNames (cnf.keySemantics or { }));
-      cutsAt =
+      # A node's record, and the two maps in it, each checked where it is first read: a peer's record, and a map
+      # nobody asks for, stay unread. An empty map is an answer.
+      cutRecord =
         nodeName:
-        if cutting && nodeName != null && instances.cut ? ${nodeName} then
-          instances.cut.${nodeName}
+        let
+          c = instances.cut.${nodeName};
+        in
+        if c ? decided && c ? pending then
+          c
         else
-          {
-            decided = { };
-            pending = { };
-          };
+          throw (
+            cutRecordRefusal nodeName (
+              if builtins.isAttrs c then
+                "it lacks `${if c ? decided then "pending" else "decided"}`"
+              else
+                "got ${builtins.typeOf c}"
+            )
+          );
+      cutMap =
+        nodeName: field: v:
+        if !(builtins.isAttrs v) then
+          throw (cutRecordRefusal nodeName "`${field}` is ${builtins.typeOf v}")
+        else
+          builtins.mapAttrs (
+            place: ids:
+            if builtins.isList ids && builtins.all builtins.isString ids then
+              ids
+            else
+              throw (
+                cutRecordRefusal nodeName "`${field}.\"${place}\"` is ${
+                  if builtins.isList ids then "a list that holds something other than an id" else builtins.typeOf ids
+                }"
+              )
+          ) v;
+      # Asked once per node: `null` where nothing was stopped, and every step below is the plain one.
+      stopped = builtins.mapAttrs (
+        n: c:
+        if c ? decided && c ? pending && c.decided == { } then
+          null
+        else
+          cutMap n "decided" (cutRecord n).decided
+      ) instances.cut;
+      stoppedBehind = builtins.mapAttrs (n: _: cutMap n "pending" (cutRecord n).pending) instances.cut;
+      hasCuts = nodeName: cutting && nodeName != null && stopped.${nodeName} or null != null;
+      hasCutsBehind =
+        nodeName: cutting && instances.cut ? ${nodeName} && (cutRecord nodeName).pending != { };
       isCut =
         nodeName: place: id:
-        builtins.elem id ((cutsAt nodeName).decided.${place} or [ ]);
+        hasCuts nodeName && builtins.elem id (stopped.${nodeName}.${place} or [ ]);
       isCutBehind =
         nodeName: place: id:
-        builtins.elem id ((cutsAt nodeName).pending.${place} or [ ]);
-      # Asked once per node: where nothing was stopped, every step below is the plain one.
-      stopped = builtins.mapAttrs (_: c: c.decided != { }) instances.cut;
-      hasCuts = nodeName: cutting && nodeName != null && stopped.${nodeName} or false;
+        builtins.elem id (stoppedBehind.${nodeName}.${place} or [ ]);
       # The place an item is written at, as the relation spells it: an id, and `/includes/<i>` per level of
       # inline content. A kept copy stands at its own place and at those of the copies it was found equal to.
       placeIn =
@@ -569,7 +608,7 @@ let
             let
               places = all item;
             in
-            if builtins.any (p: (cutsAt nodeName).decided ? ${p.place}) places then
+            if builtins.any (p: stopped.${nodeName} ? ${p.place}) places then
               item // { inherit places; }
             else
               item
@@ -2475,7 +2514,7 @@ let
         {
           inherit roots items;
           behind =
-            if cutting && (cutsAt nodeName).pending != { } then
+            if hasCutsBehind nodeName then
               behindUnder nodeName roots items table evidenceSites
             else
               builtins.listToAttrs (

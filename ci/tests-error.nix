@@ -706,6 +706,61 @@ in
       + "$";
   };
 
+  # What was cut is the relation's answer: refused by name where none answers, and where a record written by
+  # hand is not of gen-aspects' shape.
+  flake.testsError.cuts =
+    let
+      cuts = import ./cuts-fixture.nix {
+        inherit
+          aspects
+          doorOver
+          genDelivery
+          genMerge
+          ;
+      };
+      r = cuts.run {
+        scopes.h = [ "a" ];
+        defs = [
+          {
+            a = cuts.cut [ "x" ] // cuts.inc [ "x" ];
+            x = cuts.m "x";
+          }
+        ];
+      };
+      wants = "gen-delivery: project: the instance relation's `cut.h` must be { decided = { <place> = [ <aspect id> ]; }; pending = { <place> = [ <aspect id> ]; }; }, `{ }` where nothing was stopped; ";
+      by-hand = h: what: {
+        expr =
+          builtins.length
+            (r.projectWith {
+              instances = r.instances // {
+                cut = { inherit h; };
+              };
+            }).nodes.h.classes.T;
+        expectedError.msg = exactly "${wants}${what}";
+      };
+    in
+    {
+      # An aspect that cuts is refused where no relation says what that stops, never delivered whole.
+      test-a-cut-with-no-relation = {
+        expr = (r.projectWith { }).nodes.h.classes.T == [ ];
+        expectedError.msg = exactly "gen-delivery: project: aspect 'a' lists aspects under 'without', which are not to be visited below it, and no instance relation says what that stops: hand `instances`, gen-aspects' `instancesFor` over the same `cnf` and aspects, with this node among its scopes";
+      };
+      test-a-record-with-no-fields = by-hand { } "it lacks `decided`";
+      test-a-record-with-no-pending = by-hand { decided = { }; } "it lacks `pending`";
+      test-a-record-that-is-none = by-hand "x" "got string";
+      test-a-record-with-a-list-for-a-map = by-hand {
+        decided = [ ];
+        pending = { };
+      } "`decided` is list";
+      test-a-record-with-no-list-at-a-place = by-hand {
+        decided.a = "x";
+        pending = { };
+      } "`decided.\"a\"` is string";
+      test-a-record-with-no-id-in-a-list = by-hand {
+        decided.a = [ 1 ];
+        pending = { };
+      } "`decided.\"a\"` is a list that holds something other than an id";
+    };
   flake.testsError = {
     test-unhandled-element-at-source = {
       expr = (import ./element-fixture.nix { inherit aspects withAspects genMerge; }).count { } [ "a" ];
@@ -1635,31 +1690,6 @@ in
       expectedError.msg = exactly (
         builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
       );
-    };
-    # An aspect that cuts is refused where no relation says what that stops, never delivered whole.
-    test-a-cut-with-no-relation = {
-      expr =
-        let
-          cuts = import ./cuts-fixture.nix {
-            inherit
-              aspects
-              doorOver
-              genDelivery
-              genMerge
-              ;
-          };
-          r = cuts.run {
-            scopes.h = [ "a" ];
-            defs = [
-              {
-                a = cuts.cut [ "x" ] // cuts.inc [ "x" ];
-                x = cuts.m "x";
-              }
-            ];
-          };
-        in
-        (r.projectWith { }).nodes.h.classes.T == [ ];
-      expectedError.msg = exactly "gen-delivery: project: aspect 'a' lists aspects under 'without', which are not to be visited below it, and no instance relation says what that stops: hand `instances`, gen-aspects' `instancesFor` over the same `cnf` and aspects, with this node among its scopes";
     };
     # `order` is one of two disciplines, refused by name otherwise, at the projection's root.
     test-an-unknown-order-is-refused-by-name = {
