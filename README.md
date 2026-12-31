@@ -242,18 +242,35 @@ without a key (gen-bind `wrapIdentity { isAnon = true; }`).
 **One graph, two views.** `membershipGraph.<node>` is not a second record of who has what. It is the
 part of the same relation that this node reaches, and it reads another node only where the answer
 depends on it. Where both views answer, the answer is the same, and what is undecided in one is
-undecided in the other. Where two copies of a value have to be compared and the comparison itself fails (an
-`abort` or a missing attribute, not a `throw`), the node's membership is refused, as `project` refuses.
+undecided in the other.
+
+**A comparison that cannot be made.** Two copies of a named value that one instance holds, or that two static
+aspects write, are compared by their content. That can fail in a way nothing catches: an `abort` or a missing
+attribute in a leaf (a `throw` only makes them two). `project` then refuses the node. `membershipGraph` asks
+for a comparison where the question is about that name: `itemAt` answers for every other key, for the first
+copy, and says `null` for a key of no item; `roots`, `undecided` and the other nodes answer too. Refused is
+what the comparison decides, never a wrong count:
+
+- the second copy and what is written in it, and what no other way brings; a successor that is the second copy
+  is refused where it is read, not the list;
+- what the first copy leads to, where a cut stops something at either of them;
+- the number, and so the key, of a later copy of another name `q`, where the second copy holds a `q` that the
+  first does not hold as the same item: one that differs, or one whose `name` is written at another place;
+- `items`, a set, which has all its keys at once: `items ? key` and `attrNames items` need every count.
+
+Copies held by different instances are told apart by their digests, and a digest that cannot be read can
+still refuse the whole node.
 
 **Which graph to read.** Ordinary delivery, `occurrenceIds`, `occurrenceGraph` and the full instance
 maps check the fleet. They share one full read. They pay no traversal per receiver for the separate
 membership query. Asking both ways can fire the same function twice.
 
 Use `g = projected.membershipGraph.${node}` to answer a question that may itself decide an include
-list. It opens the receiver's `instances.byNode` row. Follow keys from `g.roots` with `g.itemAt key`.
-A known item comes from the local table. On a miss the lookup consults the exact table and returns
-the item or `null`. That says only whether this key is in the table. Use `undecided` for a pending
-reach. Use `g.items` to enumerate every key.
+list. It opens the receiver's `instances.byNode` row. Follow keys from `g.roots` with `g.itemAt key`: that
+compares only the names on the way. A known item comes from the local table. On a miss the lookup consults
+the exact table where two parts are pending in one holder, and returns the item or `null`. That says only
+whether this key is in the table. Use `undecided` for a pending reach. Use `g.items` to enumerate every key;
+it needs every comparison at the node, so ask it for a list and never for one answer.
 
 One undecided function beside a known include leaves the known edge available through
 `undecided.items.${key}.successors`. With two such functions another receiver may settle the

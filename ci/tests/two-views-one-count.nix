@@ -404,8 +404,8 @@ in
       };
   };
 
-  # A COMPARISON THAT CANNOT BE MADE takes the node's membership, and only there (the refusal itself is in
-  # `ci/tests-error.nix`). Host `h` lists `f` and `z`, host `k` lists `z` alone. CONTROL: a leaf that
+  # A COMPARISON THAT CANNOT BE MADE refuses `items` of its node and no other node's (the refusal itself is in
+  # `ci/tests-error.nix`, what `itemAt` still answers in `one-name-is-asked-alone.nix`). Host `h` lists `f` and `z`, host `k` lists `z` alone. CONTROL: a leaf that
   # throws catchably compares unequal, and everything is answered.
   flake.tests.two-views-one-count.test-the-other-node-and-a-catchable-leaf-answer =
     let

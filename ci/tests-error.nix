@@ -75,7 +75,8 @@ let
     + "class realizes only on declared content, so a does not realize there and the extras would be dropped";
 
   # one host whose function writes two copies of one value, each with a leaf that aborts when compared
-  comparisonFails =
+  comparing =
+    program:
     let
       F = import ./cuts-fixture.nix {
         inherit
@@ -87,26 +88,36 @@ let
       };
       # one function both copies hold, so the comparison goes on past it to the leaf
       shared = x: x;
-      v = leaf: {
-        name = "p";
-        T = {
-          marks = [ "p" ];
-          a = shared;
-          big = [ leaf ];
-        };
-      };
-      unreadable = _: v (abort "gen-delivery test: the leaf was compared");
+      unreadable =
+        extra:
+        {
+          name = "p";
+          T = {
+            marks = [ "p" ];
+            a = shared;
+            big = [ (abort "gen-delivery test: the leaf was compared") ];
+          };
+        }
+        // extra;
     in
     F.run {
       scopes.h = [ "f" ];
-      fns.f =
-        { host, ... }:
-        F.inc [
-          (unreadable 0)
-          (unreadable 1)
-        ];
-      defs = [ { } ];
+      fns.f = { host, ... }: F.inc (program F unreadable);
+      defs = [ { x0 = F.m "x0"; } ];
     };
+  comparisonFails = comparing (
+    _: p: [
+      (p { })
+      (p { })
+    ]
+  );
+  # the first copy stands below what cuts `x0`, the second does not
+  comparisonFailsUnderACut = comparing (
+    F: p: [
+      (F.cut [ "x0" ] // F.inc [ (p (F.inc [ "x0" ])) ])
+      (p (F.inc [ "x0" ]))
+    ]
+  );
 
   # ── THE INCLUDE CLOSURE'S REFUSALS ── one tree per refusal, over a raw `hosts` attrset so a member
   # can be written as something other than a string. The expression forces the node's populated
@@ -1746,6 +1757,34 @@ in
     # "One graph, two views").
     test-a-comparison-that-fails-refuses-the-membership-graph = {
       expr = builtins.attrNames comparisonFails.projected.membershipGraph.h.items;
+      expectedError = {
+        type = "Abort";
+        msg = "gen-delivery test: the leaf was compared";
+      };
+    };
+    # One item is asked alone (`ci/tests/one-name-is-asked-alone.nix`), and what depends on the comparison is
+    # refused there too: the second copy, and under a cut what the first one leads to, since a copy that stands
+    # for both leads on from either place.
+    test-a-comparison-that-fails-refuses-the-second-copy = {
+      expr =
+        let
+          g = comparisonFails.projected.membershipGraph.h;
+        in
+        g.itemAt (builtins.elemAt (g.itemAt (builtins.head g.roots)).successors 1);
+      expectedError = {
+        type = "Abort";
+        msg = "gen-delivery test: the leaf was compared";
+      };
+    };
+    test-a-comparison-that-fails-refuses-what-a-cut-first-copy-leads-to = {
+      expr =
+        let
+          g = comparisonFailsUnderACut.projected.membershipGraph.h;
+          under = k: builtins.head (g.itemAt k).successors;
+          first = g.itemAt (under (under (builtins.head g.roots)));
+        in
+        # the copy itself is an item
+        if first == null then "no item" else builtins.length first.successors;
       expectedError = {
         type = "Abort";
         msg = "gen-delivery test: the leaf was compared";

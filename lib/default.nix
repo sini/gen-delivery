@@ -533,12 +533,15 @@ let
           placeIn w.host (w.base ++ w.pos);
       placesOf =
         item:
-        item.places or [
-          {
-            place = cutPlaceOf item;
-            inherit (item) inst;
-          }
-        ];
+        if (item.places or null) != null then
+          item.places
+        else
+          [
+            {
+              place = cutPlaceOf item;
+              inherit (item) inst;
+            }
+          ];
       # The places of an item from which this include is followed. A part is its holder's own content and
       # names no aspect that could be cut.
       liveAt =
@@ -549,17 +552,36 @@ let
           builtins.filter (p: !(isCut nodeName p.place site.target)) (placesOf item);
       # The items of a node's table. One that stands for several copies, or is written in such a copy, has the
       # place of each where a cut stops something at any of them; every other item stays as it is.
-      withPlaces =
-        nodeName: named: fate: entries:
-        let
-          table = builtins.listToAttrs entries;
-          at = builtins.listToAttrs (
-            map (c: {
-              name = c.place;
-              value = placesOf c.i;
-            }) named
-          );
-          pairs = builtins.concatMap (
+      placing = rec {
+        withPlaces =
+          nodeName: named: fate: entries:
+          let
+            table = builtins.listToAttrs entries;
+            pairs = repeatPairs named fate;
+          in
+          if !(hasCuts nodeName) || pairs == [ ] then
+            table
+          else
+            builtins.mapAttrs (
+              _: item:
+              let
+                places = placesOver pairs item;
+              in
+              if stopsAt nodeName places then item // { inherit places; } else item
+            ) table;
+        stopsAt = nodeName: builtins.any (p: stopped.${nodeName} ? ${p.place});
+        # Each repeat's place beside the place of the copy delivered for it.
+        repeatPairs =
+          named: fate:
+          let
+            at = builtins.listToAttrs (
+              map (c: {
+                name = c.place;
+                value = placesOf c.i;
+              }) named
+            );
+          in
+          builtins.concatMap (
             c:
             if fate.${c.place} == null then
               [ ]
@@ -571,22 +593,25 @@ let
                 }
               ]
           ) named;
-          startsAt = p: q: q == p || builtins.substring 0 (builtins.stringLength p + 1) q == "${p}/";
-          all =
-            item:
-            map (x: { inherit (x) place inst; }) (
-              builtins.genericClosure {
-                startSet = map (p: p // { key = p.place; }) (placesOf item);
-                operator =
-                  x:
-                  builtins.concatMap (
-                    p:
-                    if startsAt p.kept.place x.place then
-                      let
-                        place =
-                          p.again.place
-                          + builtins.substring (builtins.stringLength p.kept.place) (builtins.stringLength x.place) x.place;
-                      in
+        startsAt = p: q: q == p || builtins.substring 0 (builtins.stringLength p + 1) q == "${p}/";
+        placesOver =
+          pairs: item:
+          map (x: { inherit (x) place inst; }) (
+            builtins.genericClosure {
+              startSet = map (p: p // { key = p.place; }) (placesOf item);
+              operator =
+                x:
+                builtins.concatMap (
+                  p:
+                  if startsAt p.kept.place x.place then
+                    let
+                      place =
+                        p.again.place
+                        + builtins.substring (builtins.stringLength p.kept.place) (builtins.stringLength x.place) x.place;
+                    in
+                    if p ? among && !(p.among ? ${place}) then
+                      [ ]
+                    else
                       [
                         {
                           key = place;
@@ -594,25 +619,12 @@ let
                           inherit (p.again) inst;
                         }
                       ]
-                    else
-                      [ ]
-                  ) pairs;
-              }
-            );
-        in
-        if !(hasCuts nodeName) || pairs == [ ] then
-          table
-        else
-          builtins.mapAttrs (
-            _: item:
-            let
-              places = all item;
-            in
-            if builtins.any (p: stopped.${nodeName} ? ${p.place}) places then
-              item // { inherit places; }
-            else
-              item
-          ) table;
+                  else
+                    [ ]
+                ) pairs;
+            }
+          );
+      };
       # What an element's sites hold at a node with cuts: the include targets not stopped at their place, and
       # its named content by `nameOf`, whose own sites are read here too.
       followedIn =
@@ -1122,7 +1134,7 @@ let
               siteRefusal item i (site // { kind = "sealed"; })
             else if site.kind == "local" then
               # what a kept copy leads to here, for all its copies (`tableFor`)
-              if cutting && item ? places && site.target != "" then
+              if cutting && (item.places or null) != null && site.target != "" then
                 reachFrom nodeName (liveAt nodeName item site) site.target
               else
                 item.parts.${site.target} or (reach nodeName item.inst site.target)
@@ -1682,7 +1694,12 @@ let
                     j: k:
                     if k == j then
                       null
-                    else if delivered (at k) && sameItem (at k).i (at j).i then
+                    else if
+                      if apart == { } || !(apart ? ${(at j).i.k2}) then
+                        fate.${(at k).place} == null && sameItem (at k).i (at j).i && !(gone (at k).i)
+                      else
+                        split.repeats (at k) (at j)
+                    then
                       (at k).place
                     else
                       find j (k + 1);
@@ -1694,55 +1711,107 @@ let
               ) (builtins.attrValues candidates)
             );
             gone = i: builtins.any (p: fate.${p} != null) (i.within or [ ]);
-            delivered = c: !(gone c.i) && fate.${c.place} == null;
+            delivered = c: fate.${c.place} == null && !(gone c.i);
+            # THE NAMES SET APART. Two copies in one instance, or two static ones, are compared by content, and
+            # that may fail; copies in different instances are told apart by their digests. A name with such a
+            # pair, and every name with a copy written inside a copy of one, has tables of its own (`split`), so
+            # its comparison is asked by a question about it and by no other. The written places say which
+            # names these are, and nothing is compared: a name's copies are read instance by instance. Only a
+            # rooted reader asks for one name.
+            apart =
+              let
+                next = last: c: if last == true || last == c.i.inst then true else c.i.inst;
+                twin =
+                  g:
+                  builtins.length g > 1
+                  && (
+                    (builtins.head g).i.inst == (builtins.elemAt g 1).i.inst
+                    || (builtins.length g > 2 && builtins.foldl' next false g == true)
+                  );
+                nameAt = builtins.listToAttrs (
+                  map (c: {
+                    name = c.place;
+                    value = c.i.k2;
+                  }) named
+                );
+                inside = builtins.groupBy (x: x.of) (
+                  builtins.concatMap (
+                    c:
+                    map (p: {
+                      of = nameAt.${p};
+                      key = c.i.k2;
+                    }) (c.i.within or [ ])
+                  ) named
+                );
+              in
+              if !rooted || !(builtins.any twin (builtins.attrValues candidates)) then
+                { }
+              else
+                builtins.listToAttrs (
+                  map
+                    (x: {
+                      name = x.key;
+                      value = null;
+                    })
+                    (
+                      builtins.genericClosure {
+                        startSet = map (key: { inherit key; }) (
+                          builtins.filter (k2: twin candidates.${k2}) (builtins.attrNames candidates)
+                        );
+                        operator = x: inside.${x.key} or [ ];
+                      }
+                    )
+                );
+            joint = if apart == { } then named else builtins.filter (c: !(apart ? ${c.i.k2})) named;
             # Where one id is delivered in several copies, how many of its earlier ones: the later copies'
             # `elementIds` entries say so (`eidOf`), and what is written in one carries its count.
-            copyAt = builtins.listToAttrs (
-              builtins.concatMap (
-                g:
-                let
-                  ds = builtins.filter delivered g;
-                in
-                if builtins.tail g == [ ] || ds == [ ] then
-                  [ ]
-                else
-                  builtins.tail (
-                    prelude.imap0 (n: c: {
-                      name = c.place;
-                      value = n;
-                    }) ds
-                  )
-              ) (builtins.attrValues byId)
-            );
+            copyAtOf =
+              ids:
+              builtins.listToAttrs (
+                builtins.concatMap (
+                  g:
+                  let
+                    ds = builtins.filter delivered g;
+                  in
+                  if builtins.tail g == [ ] || ds == [ ] then
+                    [ ]
+                  else
+                    builtins.tail (
+                      prelude.imap0 (n: c: {
+                        name = c.place;
+                        value = n;
+                      }) ds
+                    )
+                ) (builtins.attrValues ids)
+              );
             # Matching is local to a written position. Only an explicit element id needs a class ordinal.
             # Not rooted, `id` is the key `same` looks up. A lazy item's `id` is its address and it is alone
             # at its name; its class id (`cid`) would compute its content digest, which opens the whole value.
-            byId = builtins.groupBy (c: if rooted then c.i.cid or c.i.id else c.i.id) named;
+            idsOf = builtins.groupBy (c: if rooted then c.i.cid or c.i.id else c.i.id);
+            byId = idsOf joint;
             candidates = if rooted then builtins.groupBy (c: c.i.k2) named else byId;
             # The delivered copies of each name and position, counted in reading order.
+            numbered =
+              copyAt: k2:
+              prelude.imap0 (
+                n: c:
+                c
+                // {
+                  i = c.i // {
+                    key = [
+                      "@"
+                      k2
+                      n
+                    ];
+                    copy = copyAt.${c.place} or null;
+                  };
+                }
+              );
             kept = builtins.concatLists (
               builtins.attrValues (
-                builtins.mapAttrs (
-                  k2:
-                  prelude.imap0 (
-                    n: c:
-                    c
-                    // {
-                      i =
-                        c.i
-                        // {
-                          key = [
-                            "@"
-                            k2
-                            n
-                          ];
-                        }
-                        // {
-                          copy = copyAt.${c.place} or null;
-                        };
-                    }
-                  )
-                ) (builtins.groupBy (c: c.i.k2) (builtins.filter delivered named))
+                builtins.mapAttrs (numbered (copyAtOf byId)) (
+                  builtins.groupBy (c: c.i.k2) (builtins.filter delivered joint)
+                )
               )
             );
             keyAt = builtins.listToAttrs (
@@ -1765,24 +1834,30 @@ let
                         value = keyAt.${fate.${c.place}};
                       }
                     ]
-                ) named
-              );
-            keptAt = builtins.listToAttrs (
+                ) joint
+              )
+              // (if apart == { } then { } else split.alias);
+            # The copies a repeat can stand for, by place.
+            copyOf = builtins.listToAttrs (
               map (c: {
                 name = c.place;
-                value = c.i;
-              }) kept
+                value = c;
+              }) (if apart == { } then kept else named)
             );
-            again = c: c.i.inst != keptAt.${fate.${c.place}}.inst;
+            again = c: c.i.inst != copyOf.${fate.${c.place}}.i.inst;
             # What a kept copy includes for the instance it sits in: the target, and the key of the item it
-            # hangs on. Equal copies name the same targets at the same positions.
+            # hangs on. Equal copies name the same targets at the same positions. `deep` goes on into the named
+            # values written in the copy, but not into a name set apart, which asks for its own content alone.
             partsIn =
-              item:
+              deep: item:
               builtins.concatLists (
                 prelude.imap0 (
                   i: site:
                   if site.kind == "content" then
-                    partsIn (contentItem item i site)
+                    let
+                      c = contentItem item i site;
+                    in
+                    if !(c ? k2) || (deep && !(apart ? ${c.k2})) then partsIn deep c else [ ]
                   else if
                     site.kind == "local"
                     && facts.nodeData ? ${site.target}
@@ -1792,7 +1867,7 @@ let
                     [
                       {
                         inherit (site) target;
-                        on = keyOf alias item;
+                        on = if deep then keyOf alias item else ik item;
                       }
                     ]
                   else
@@ -1809,14 +1884,20 @@ let
               ).${id} or [ ];
             # Where a repeat holds another list of parts than the item the kept copy delivers. Decided once per
             # kept copy: with no repeat in another instance, or no such include, there is nothing to compare. An
-            # empty list may be a refusal, so it is never taken as equal.
-            differing = builtins.concatMap (
-              c:
+            # empty list may be a refusal, so it is never taken as equal. `on` is the copy whose parts are read,
+            # `by` the one whose repeats are: the same, or for a name set apart one it is written in.
+            differing =
+              own: deep: on: by:
               let
-                same = candidates.${if rooted then c.i.k2 else c.i.id};
-                parts = partsIn c.i;
+                same = candidates.${if rooted then by.i.k2 else by.i.id};
+                parts = partsIn deep on.i;
                 insts = map (r: r.i.inst) (
-                  builtins.filter (r: fate.${r.place} == c.place && !(gone r.i) && r.i.inst != c.i.inst) same
+                  builtins.filter (
+                    r:
+                    (if apart ? ${r.i.k2} then split.like.${r.place} else fate.${r.place}) == by.place
+                    && r.i.inst != by.i.inst
+                    && (apart != { } || !(gone r.i))
+                  ) same
                 );
               in
               if builtins.tail same == [ ] || insts == [ ] || parts == [ ] then
@@ -1828,23 +1909,20 @@ let
                     has = listedAt own.${p.on}.inst p.target;
                   in
                   # under a cut the item's places say what it leads to (`reachFrom`)
-                  if cutting && own.${p.on} ? places then
+                  if cutting && (own.${p.on}.places or null) != null then
                     [ ]
                   else if has != [ ] && builtins.all (inst: listedAt inst p.target == has) insts then
                     [ ]
                   else
                     map (inst: p // { inherit inst; }) insts
-                ) parts
-            ) kept;
+                ) parts;
             members = builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (
               nodes.${nodeName}.aspects or [ ]
             );
             # What the node reaches without the repeats: a part found here is not lost.
             there =
               let
-                keys = map (i: {
-                  key = keyOf alias i;
-                });
+                visit = i: if apart ? ${i.k2 or i.under or ""} then split.visit i else [ { key = keyOf alias i; } ];
               in
               builtins.listToAttrs (
                 map
@@ -1854,8 +1932,15 @@ let
                   })
                   (
                     builtins.genericClosure {
-                      startSet = keys members;
-                      operator = x: if own ? ${x.key} then keys (succ nodeName own.${x.key}) else [ ];
+                      startSet = builtins.concatMap visit members;
+                      operator =
+                        x:
+                        if x ? i then
+                          builtins.concatMap visit (split.follow x.i)
+                        else if own ? ${x.key} then
+                          builtins.concatMap visit (succ nodeName own.${x.key})
+                        else
+                          [ ];
                     }
                   )
               );
@@ -1907,15 +1992,17 @@ let
                     );
                 }
               );
-            lost = builtins.concatMap (
+            lostOf = builtins.concatMap (
               d:
               map (part: d // { inherit part; }) (
                 builtins.filter (part: !(there ? ${ik part})) (instancesAt nodeName d.inst d.target)
               )
-            ) differing;
+            );
+            lost = lostOf (builtins.concatMap (c: differing own true c c) kept);
             # Per item and target: the kept copy's parts and the lost ones, read off in the order their
             # instances are reached, never by an instance id.
             partsAt =
+              inOrderOf: own: lost:
               let
                 byItem = ps: builtins.mapAttrs (_: builtins.groupBy (p: p.target)) (builtins.groupBy (p: p.on) ps);
                 holders = byItem lost;
@@ -1937,7 +2024,7 @@ let
                   ) (builtins.attrNames holders.${on})
                 ) (builtins.attrNames holders);
                 byInst = builtins.groupBy (p: toString p.inst) (keptParts ++ lost);
-                inOrder = builtins.concatMap (k: byInst.${k} or [ ]) ([ "" ] ++ reached);
+                inOrder = builtins.concatMap (k: byInst.${k} or [ ]) (inOrderOf byInst);
               in
               builtins.mapAttrs (
                 _:
@@ -1954,22 +2041,433 @@ let
                   )
                 )
               ) (byItem inOrder);
-            own = (if cutting then withPlaces nodeName named fate else builtins.listToAttrs) (
-              builtins.filter (e: !(e.value ? k2 || e.value ? under)) base
-              ++ builtins.concatMap (c: map entry ([ c.i ] ++ unnamedBelow c.i)) kept
-            );
-          in
-          {
-            dropped = map (c: if again c then c.i // { repeats = true; } else c.i) (
-              builtins.filter (c: fate.${c.place} != null && !(gone c.i)) named
-            );
-            inherit alias;
-            table =
+            withParts =
+              inOrderOf: own: lost:
               if lost == [ ] then
                 own
               else
-                own // builtins.mapAttrs (k: parts: own.${k} // { inherit parts; }) partsAt;
-          };
+                own // builtins.mapAttrs (k: parts: own.${k} // { inherit parts; }) (partsAt inOrderOf own lost);
+            own = (if cutting then placing.withPlaces nodeName joint fate else builtins.listToAttrs) (
+              builtins.filter (e: !(e.value ? k2 || e.value ? under)) base
+              ++ builtins.concatMap (c: map entry ([ c.i ] ++ unnamedBelow c.i)) kept
+            );
+            droppedOf =
+              cs:
+              map (c: if again c then c.i // { repeats = true; } else c.i) (
+                builtins.filter (c: fate.${c.place} != null && !(gone c.i)) cs
+              );
+            table = withParts (_: [ "" ] ++ reached) own lost;
+            # Each question asks for the comparisons of the names it reads: `at key` is the item under a key or
+            # null, `having` the items a predicate holds for, and `whole` every item, which asks for all.
+            split =
+              let
+                copies = builtins.filter (c: apart ? ${c.i.k2}) named;
+                nameOf = i: i.k2 or i.under or "";
+                body = c: [ c.i ] ++ unnamedBelow c.i;
+                # The copy an item is, or is written in, and all it is written in.
+                chainOf = i: (i.within or [ ]) ++ (if i ? k2 then [ (placeOf i) ] else [ ]);
+                byPlace =
+                  f:
+                  builtins.listToAttrs (
+                    map (c: {
+                      name = c.place;
+                      value = f c;
+                    }) copies
+                  );
+                # ── WHAT IS KNOWN WITHOUT COMPARING BY CONTENT ──
+                # What a copy includes, as far as it was read to place it: how many elements, and the names of the
+                # named ones. Copies of one instance that differ in this are different.
+                shape = byPlace (
+                  c:
+                  let
+                    of =
+                      elem:
+                      prelude.imap0 (
+                        i: site:
+                        let
+                          e = builtins.elemAt elem.includes i;
+                        in
+                        if site.kind == "content" && !(e ? __part) then
+                          [ (if (site.info or { }) ? k2 then e.name or null else null) ] ++ of e site.sites
+                        else
+                          null
+                      );
+                  in
+                  builtins.toJSON (of (contentOf c.i) (itemSites c.i))
+                );
+                alikeInShape =
+                  a: b:
+                  builtins.length (itemSites a) == builtins.length (itemSites b)
+                  && (itemSites a == [ ] || shape.${placeOf a} == shape.${placeOf b});
+                # The copy in another instance that this one repeats, or itself.
+                like = byPlace (
+                  c:
+                  let
+                    first = prelude.findFirst (
+                      k: k.place == c.place || (k.i.inst != c.i.inst && sameItem k.i c.i)
+                    ) c candidates.${c.i.k2};
+                  in
+                  if first.place == c.place then c.place else like.${first.place}
+                );
+                firstHere = builtins.listToAttrs (
+                  map
+                    (h: {
+                      name = (builtins.head h).place;
+                      value = null;
+                    })
+                    (
+                      builtins.attrValues (
+                        builtins.groupBy (
+                          c:
+                          builtins.toJSON [
+                            c.i.k2
+                            c.i.inst
+                            shape.${c.place}
+                          ]
+                        ) copies
+                      )
+                    )
+                );
+                # Delivered whatever a comparison says, though its number may depend on one.
+                stays =
+                  place:
+                  builtins.all (
+                    p: if apart ? ${copyOf.${p}.i.k2} then firstHere ? ${p} && like.${p} == p else fate.${p} == null
+                  ) (chainOf copyOf.${place}.i);
+
+                # ── CUTS ──
+                flip =
+                  ps:
+                  ps
+                  ++ map (p: {
+                    kept = p.again;
+                    again = p.kept;
+                  }) ps;
+                likePairs = flip (
+                  placing.repeatPairs copies (builtins.mapAttrs (p: k: if k == p then null else k) like)
+                );
+                # As if all copies of a name were one: every written place a cut could count at.
+                loosePairs = map (p: p // { among = written; }) (
+                  flip (
+                    placing.repeatPairs copies (
+                      byPlace (
+                        c:
+                        let
+                          first = (builtins.head candidates.${c.i.k2}).place;
+                        in
+                        if first == c.place then null else first
+                      )
+                    )
+                  )
+                );
+                written = builtins.listToAttrs (
+                  builtins.concatMap (
+                    c:
+                    map (i: {
+                      name = cutPlaceOf i;
+                      value = null;
+                    }) (body c)
+                  ) copies
+                );
+                # A name and the names its copies are written in.
+                around =
+                  k2:
+                  builtins.genericClosure {
+                    startSet = [ { key = k2; } ];
+                    operator =
+                      x:
+                      builtins.concatMap (
+                        c: map (p: { key = copyOf.${p}.i.k2; }) (c.i.within or [ ])
+                      ) candidates.${x.key};
+                  };
+                # A copy that may stand for several says its places when asked.
+                placed =
+                  pairs: item:
+                  if cutting && hasCuts nodeName && placing.stopsAt nodeName (placing.placesOver loosePairs item) then
+                    item
+                    // {
+                      places =
+                        let
+                          places = placing.placesOver pairs item;
+                        in
+                        if placing.stopsAt nodeName places then places else null;
+                    }
+                  else
+                    item;
+
+                # ── A NAME'S TABLES ──
+                # The instances of a name's parts in the order the node reaches them, reading those alone.
+                rank = builtins.listToAttrs (
+                  prelude.imap0 (value: name: { inherit name value; }) ([ "" ] ++ reached)
+                );
+                byRank =
+                  insts:
+                  builtins.sort (a: b: rank.${a} < rank.${b}) (
+                    builtins.attrNames (builtins.intersectAttrs rank insts)
+                  );
+                names = builtins.mapAttrs (
+                  k2: _:
+                  let
+                    g = candidates.${k2};
+                    h = builtins.head g;
+                    pairs = placing.repeatPairs (builtins.concatMap (x: candidates.${x.key}) (around k2)) fate;
+                    over =
+                      ks:
+                      let
+                        own = builtins.listToAttrs (builtins.concatMap (c: map (i: entry (placed pairs i)) (body c)) ks);
+                      in
+                      withParts byRank own (
+                        lostOf (
+                          builtins.concatMap (c: builtins.concatMap (p: differing own false c copyOf.${p}) (chainOf c.i)) ks
+                        )
+                      );
+                    numbers = numbered (copyAtOf (idsOf g)) k2 (builtins.filter delivered g);
+                  in
+                  rec {
+                    # The first copy written, where it stays: number 0 whatever the others are.
+                    sure = stays h.place;
+                    first = if sure then copy.${h.place} else { };
+                    all = over numbers;
+                    # Each copy as written, before it has a number.
+                    copy = builtins.listToAttrs (
+                      map (c: {
+                        name = c.place;
+                        value = over [ c ];
+                      }) g
+                    );
+                    keys = builtins.listToAttrs (
+                      map (c: {
+                        name = c.place;
+                        value = ik c.i;
+                      }) numbers
+                    );
+                    # The copies a comparison decides.
+                    open = if sure then builtins.tail g else g;
+                    counts = builtins.listToAttrs (
+                      builtins.genList (n: {
+                        name = toString n;
+                        value = null;
+                      }) (builtins.length g)
+                    );
+                    openKeys = builtins.listToAttrs (builtins.concatMap (c: map entry (body c)) open);
+                  }
+                ) apart;
+
+                # A key of a name ends its string at the last quote; the count and the path follow.
+                heads = builtins.listToAttrs (
+                  map (
+                    k2:
+                    let
+                      t = builtins.toJSON [
+                        "@"
+                        k2
+                      ];
+                    in
+                    {
+                      name = builtins.substring 0 (builtins.stringLength t - 1) t;
+                      value = names.${k2};
+                    }
+                  ) (builtins.attrNames names)
+                );
+                find =
+                  k:
+                  if table ? ${k} then
+                    table.${k}
+                  else
+                    let
+                      pieces = builtins.split "\"" k;
+                      end = builtins.elemAt pieces (builtins.length pieces - 1);
+                      head = builtins.substring 0 (builtins.stringLength k - builtins.stringLength end) k;
+                      parts = builtins.split "[],]" end;
+                      n = if builtins.length parts > 2 then builtins.elemAt parts 2 else "";
+                      below = builtins.substring (1 + builtins.stringLength n) (builtins.stringLength end) end;
+                      name = heads.${head};
+                    in
+                    if !(heads ? ${head}) then
+                      null
+                    else if name.sure && n == "0" then
+                      name.first.${k} or null
+                    # a number no copy could have, or a path none holds, is no key
+                    else if name.counts ? ${n} && name.openKeys ? "${head},0${below}" then
+                      name.all.${k} or null
+                    else
+                      null;
+
+                # ── WHAT THE NODE REACHES ──
+                closed =
+                  visit: start:
+                  builtins.listToAttrs (
+                    map
+                      (x: {
+                        name = x.key;
+                        value = null;
+                      })
+                      (
+                        builtins.genericClosure {
+                          startSet = builtins.concatMap visit start;
+                          operator = x: builtins.concatMap visit (succ nodeName x.i);
+                        }
+                      )
+                  );
+                plain =
+                  t:
+                  let
+                    key = keyOf alias t;
+                  in
+                  [
+                    {
+                      inherit key;
+                      i = table.${key};
+                    }
+                  ];
+                at = i: [
+                  {
+                    key = placeOf i;
+                    inherit i;
+                  }
+                ];
+                # A copy that stays is followed from its own place. One that a comparison decides is followed where
+                # `ask` names its place, as the copy delivered for it.
+                followed =
+                  ask:
+                  closed (
+                    t:
+                    let
+                      place = prelude.last (chainOf t);
+                      kept = if ask ? ${place} && fate.${place} != null then fate.${place} else place;
+                      i = names.${nameOf t}.copy.${kept}.${ik (if t ? k2 then copyOf.${kept}.i else t)};
+                    in
+                    if !(names ? ${nameOf t}) then
+                      plain t
+                    else if t ? k2 && (if ask ? ${place} then gone t else !(stays place)) then
+                      [ ]
+                    else
+                      at (if ask ? ${place} then i else i // { places = null; })
+                  ) members;
+                staying = followed { };
+                # What a copy leads to, as written.
+                below = byPlace (c: closed (t: if names ? ${nameOf t} then at t else plain t) [ c.i ]);
+                # An instance that only a dropped copy holds is no item, nor is what it holds.
+                holdsInstance =
+                  ds: builtins.any (v: rows.${nodeName}.vertices ? ${v}) (builtins.attrNames (heldBy nodeName ds));
+                mayDrop = holdsInstance (
+                  droppedOf joint ++ map (c: c.i) (builtins.concatMap (n: n.open) (builtins.attrValues names))
+                );
+                present =
+                  k: item:
+                  !mayDrop
+                  || (
+                    let
+                      id = if names ? ${nameOf item} then placeOf item else k;
+                      # The copies that lead to it, those with a digest first: they can be compared.
+                      asked = builtins.partition (c: (c.i.digest or null) != null) (
+                        builtins.filter (c: below.${c.place} ? ${id}) copies
+                      );
+                      all = asked.right ++ asked.wrong;
+                      through =
+                        cs:
+                        followed (
+                          builtins.listToAttrs (
+                            map (name: {
+                              inherit name;
+                              value = null;
+                            }) (builtins.concatMap (c: chainOf c.i) cs)
+                          )
+                        )
+                        ? ${id};
+                    in
+                    staying ? ${id}
+                    || builtins.any (c: through [ c ]) all
+                    || through all
+                    # a part that a repeat brings hangs on a copy that does not lead to it as written
+                    || through (builtins.concatMap (c: candidates.${c.i.k2}) all)
+                    || !(
+                      holdsInstance (droppedOf joint) || holdsInstance (droppedOf all) || holdsInstance (droppedOf named)
+                    )
+                  );
+              in
+              {
+                inherit like;
+                whole = builtins.foldl' (a: n: a // n.all) table (builtins.attrValues names);
+                alias = byPlace (
+                  c:
+                  let
+                    name = names.${c.i.k2};
+                    p = if fate.${c.place} == null then c.place else fate.${c.place};
+                    h = builtins.head candidates.${c.i.k2};
+                  in
+                  if (name.sure && p == h.place) || gone c.i then ik h.i else name.keys.${p}
+                );
+                # A digest is asked before what became of the earlier copy, and a shape before either.
+                repeats =
+                  k: j:
+                  (
+                    if k.i.inst != j.i.inst then
+                      sameItem k.i j.i && fate.${k.place} == null
+                    else
+                      alikeInShape k.i j.i && fate.${k.place} == null && sameItem k.i j.i
+                  )
+                  && !(gone k.i);
+                # For what the node reaches without its repeats: each copy is walked at its own place, and the one it
+                # is like. A copy like one in another instance leads to no part of its own, unless a cut makes the
+                # kept one lead on from every place.
+                visit =
+                  i:
+                  at i
+                  ++ (if i ? k2 && like.${placeOf i} != placeOf i then at copyOf.${like.${placeOf i}}.i else [ ]);
+                follow =
+                  i:
+                  if
+                    builtins.all (p: (if apart ? ${copyOf.${p}.i.k2} then like.${p} == p else fate.${p} == null)) (
+                      chainOf i
+                    )
+                    || (cutting && hasCuts nodeName && placing.stopsAt nodeName (placing.placesOver likePairs i))
+                  then
+                    succ nodeName i
+                  else
+                    builtins.filter (t: t.pos != [ ]) (succ nodeName i);
+                has = item: k: names ? ${nameOf item} || table ? ${k};
+                at =
+                  k:
+                  let
+                    item = find k;
+                  in
+                  if item != null && present k item then item else null;
+                having =
+                  holds:
+                  prelude.filterAttrs present (
+                    builtins.foldl' (
+                      acc: k2:
+                      let
+                        name = names.${k2};
+                        opened = c: builtins.filter holds (body c);
+                      in
+                      acc
+                      // (
+                        if builtins.any (c: opened c != [ ]) name.open then
+                          prelude.filterAttrs (_: holds) name.all
+                        else if name.sure then
+                          builtins.intersectAttrs (builtins.listToAttrs (
+                            map entry (opened (builtins.head candidates.${k2}))
+                          )) name.first
+                        else
+                          { }
+                      )
+                    ) (prelude.filterAttrs (_: holds) table) (builtins.attrNames names)
+                  );
+              };
+          in
+          if apart == { } then
+            {
+              dropped = droppedOf named;
+              inherit alias table;
+            }
+          else
+            {
+              dropped = droppedOf named;
+              inherit alias split;
+              table = split.whole;
+            };
       # A table no copy repeats in: the empty fields, shared so a reach pays nothing for them.
       noAlias = { };
       noDropped = [ ];
@@ -2313,6 +2811,7 @@ let
           table,
           alias,
           dropped,
+          split ? null,
           ...
         }:
         let
@@ -2321,13 +2820,18 @@ let
             let
               k = keyOf alias item;
             in
-            if table ? ${k} then
+            if (if split != null then split.has item k else table ? ${k}) then
               k
             else
               throw (projectionParityRefusal nodeName (if item.id != null then item.id else k) false);
         in
         {
-          inherit table dropped keyIn;
+          inherit
+            table
+            dropped
+            keyIn
+            split
+            ;
           startKeys = map keyIn (
             builtins.concatMap (k: reach nodeName null (memberId nodeName k)) (inst.aspects or [ ])
           );
@@ -2438,35 +2942,34 @@ let
               builtins.concatMap (id: if isOpen id then [ ] else reach nodeName null id) members
             );
           };
-          items =
-            builtins.mapAttrs
-              (k: item: {
-                aspects = map (s: s.target) (builtins.filter (openAt item) (evidenceSites item));
-                opaque = builtins.any blind (evidenceSites item);
-                successors =
-                  if rooted && variableAt nodeName item then
-                    exact.${nodeName}.undecided.items.${k}.successors
-                  else
-                    map rel.keyIn (
-                      succ nodeName (
-                        item
-                        // {
-                          parts = (item.parts or { }) // {
-                            "" = [ ];
-                          };
-                          sites = map (s: if held item s then nowhere else s) (itemSites item);
-                        }
-                      )
-                    );
-              })
-              (
-                prelude.filterAttrs (
-                  _: item:
-                  builtins.any (held item) (
-                    if rooted && variableRow nodeName item then evidenceSites item else itemSites item
+          opened =
+            let
+              holds =
+                item:
+                builtins.any (held item) (
+                  if rooted && variableRow nodeName item then evidenceSites item else itemSites item
+                );
+            in
+            if rel.split != null then rel.split.having holds else prelude.filterAttrs (_: holds) table;
+          items = builtins.mapAttrs (k: item: {
+            aspects = map (s: s.target) (builtins.filter (openAt item) (evidenceSites item));
+            opaque = builtins.any blind (evidenceSites item);
+            successors =
+              if rooted && variableAt nodeName item then
+                exact.${nodeName}.undecided.items.${k}.successors
+              else
+                map rel.keyIn (
+                  succ nodeName (
+                    item
+                    // {
+                      parts = (item.parts or { }) // {
+                        "" = [ ];
+                      };
+                      sites = map (s: if held item s then nowhere else s) (itemSites item);
+                    }
                   )
-                ) table
-              );
+                );
+          }) opened;
           # A placed guard has no registry key. Retain the actual element until its evidence is read.
           targets =
             elems: sites:
@@ -2501,7 +3004,7 @@ let
           pending =
             k:
             let
-              item = table.${k};
+              item = opened.${k};
             in
             builtins.filter (x: builtins.elem x.key items.${k}.aspects) (
               targets ((contentOf item).includes or [ ]) (evidenceSites item)
@@ -2533,7 +3036,7 @@ let
           inherit roots items;
           behind =
             if hasCutsBehind nodeName then
-              behindUnder nodeName roots items table evidenceSites
+              behindUnder nodeName roots items opened evidenceSites
             else
               builtins.listToAttrs (
                 map
@@ -2974,7 +3477,21 @@ let
             inherit items;
             itemAt =
               k:
-              if !(known ? ${k}) then
+              if rel.split != null then
+                let
+                  item = rel.split.at k;
+                in
+                if item == null then
+                  (if variableParts.${nodeName} != { } then items.${k} or null else null)
+                else
+                  {
+                    successors =
+                      if variableAt nodeName item then items.${k}.successors else map rel.keyIn (succ nodeName item);
+                    eid = eidOf item;
+                    oid = if item.inst == null && item ? k2 then item.cid else item.host or item.id;
+                    entry = contentOf item;
+                  }
+              else if !(known ? ${k}) then
                 items.${k} or null
               else if variableAt nodeName table.${k} then
                 known.${k} // { successors = items.${k}.successors; }
