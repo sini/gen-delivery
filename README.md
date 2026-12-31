@@ -218,6 +218,10 @@ compared across nodes or evaluations, and no module `key`: two nodes' keys can b
 keep the list, or index by the item key inside one reading of the record, and wrap a delivered row
 without a key (gen-bind `wrapIdentity { isAnon = true; }`).
 
+**One graph, two views.** `membershipGraph.<node>` is not a second record of who has what. It is the
+part of the same relation that this node reaches, read without the rest of the fleet. Where both
+views answer, the answer is the same, and what is undecided in one is undecided in the other.
+
 **Which graph to read.** Ordinary delivery, `occurrenceIds`, `occurrenceGraph` and the full instance
 maps check the fleet. They share one full read. They pay no traversal per receiver for the separate
 membership query. Asking both ways can fire the same function twice.
