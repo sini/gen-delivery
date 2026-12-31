@@ -451,6 +451,81 @@ in
         builtins.length keys;
       expected = 5;
     };
+    # Two `v` hold a leaf that cannot be read, so nothing can say whether they are one. Each holds a `p` unlike the
+    # first, which stands below a cut, so the first `p` waits for neither, and `z` beside it holds no `v` at all. RED
+    # where the `v` are asked about before the `p`: the leaf fails, and nothing catches that.
+    test-a-copy-below-a-cut-waits-for-its-own-name-alone = {
+      expr =
+        let
+          of = mark: { name = "p"; } // m mark // inc [ "x" ];
+          unread = includes: v includes // { T.marks = [ { }.leaf ]; };
+          read =
+            list:
+            let
+              g =
+                (F.run {
+                  scopes.h = [ "f" ];
+                  fns.f = { host, ... }: inc list;
+                  defs = [ leaves ];
+                }).projected.membershipGraph.h;
+              f = g.itemAt (builtins.head g.roots);
+              name = k: words (marksOf ((g.itemAt k).entry.T or null));
+              part = g.itemAt (builtins.head f.successors);
+              first = builtins.head part.successors;
+            in
+            {
+              p = name first;
+              leads = map name (g.itemAt first).successors;
+              z = name (builtins.elemAt f.successors 1);
+            };
+          program = around: [
+            (cut [ "x" ] // inc [ (of "p0") ])
+            "z"
+            (around [ (of "p1") ])
+            (around [ (of "p2") ])
+          ];
+        in
+        {
+          unread = read (program unread);
+          # CONTROLS: `v` that can be read, and a first `p` that the second `v` holds too, uncut there
+          read = read (program v);
+          equal = read [
+            (cut [ "x" ] // inc [ (of "p0") ])
+            "z"
+            (unread [ (of "p1") ])
+            (unread [ (of "p0") ])
+          ];
+          # nothing is cut for the first `p`, nor where the one that cannot be read stands
+          uncut = read [
+            (inc [ (of "p0") ])
+            "z"
+            (cut [ "x" ] // inc [ (of "p1") ])
+            (inc [ (of "p2" // { T.marks = [ { }.leaf ]; }) ])
+          ];
+        };
+      expected = {
+        unread = {
+          p = "p0";
+          leads = [ ];
+          z = "z";
+        };
+        read = {
+          p = "p0";
+          leads = [ ];
+          z = "z";
+        };
+        equal = {
+          p = "p0";
+          leads = [ "x" ];
+          z = "z";
+        };
+        uncut = {
+          p = "p0";
+          leads = [ "x" ];
+          z = "z";
+        };
+      };
+    };
     # The second part of `v` cuts `x` itself, wherever `v` stands, so the include at its position is followed
     # nowhere, though the first part's is.
     test-an-include-is-followed-at-its-own-position = {

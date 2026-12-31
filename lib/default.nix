@@ -2079,14 +2079,19 @@ let
                   ) candidates.${if rooted then k.i.k2 else k.i.id};
                 };
               at = as: s: s.own ++ builtins.filter (p: as s.k p.copy) s.others;
+              # Whether something is cut at one of those places. A place is looked up before a copy is compared.
+              cutIn =
+                as: s: cutAt s.own || builtins.any (p: stopped.${nodeName} ? ${p.place} && as s.k p.copy) s.others;
               # Whether the copy `r` counts for the delivered `k`: it repeats it, or it is the same and was dropped with
-              # the copy around it. Such a one repeats nothing where it is read before `k`, so it is compared here.
+              # the copy around it. Such a one repeats nothing where it is read before `k`, so it is compared here. That
+              # it was dropped is not asked: of two that are the same and stay, the later would repeat the earlier. To ask
+              # would compare the copies around it, which are another name's.
               countsFor =
                 k: r:
                 fate.${r.place} == k.place
                 || (
                   fate.${r.place} == null
-                  && gone r.i
+                  && r.i ? within
                   && (if apart ? ${k.i.k2} then split.alike k r else sameItem k.i r.i)
                 );
               # A copy that may stand for several says its places when asked.
@@ -2097,10 +2102,9 @@ let
                 else
                   let
                     s = standing item;
-                    places = at countsFor s;
                   in
                   if cutAt s.own || cutAt s.others then
-                    item // { places = if cutAt places then places else null; }
+                    item // { places = if cutIn countsFor s then at countsFor s else null; }
                   else
                     item;
             };
@@ -2118,7 +2122,6 @@ let
                 inherit (copyPlaces)
                   body
                   chainOf
-                  cutAt
                   placed
                   standing
                   ;
@@ -2470,7 +2473,7 @@ let
                   i:
                   if
                     builtins.all (p: root p == p) (chainOf i)
-                    || (cutHere && cutAt (copyPlaces.at (k: r: root k.place == root r.place) (standing i)))
+                    || (cutHere && copyPlaces.cutIn (k: r: root k.place == root r.place) (standing i))
                   then
                     succ nodeName i
                   else
