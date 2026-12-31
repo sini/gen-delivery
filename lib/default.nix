@@ -377,7 +377,7 @@ let
         else
           builtins.mapAttrs (
             n: inst:
-            if inst ? aspects then
+            if inst ? aspects && hasCuts n then
               inst // { aspects = builtins.filter (k: !(isCut n "" (memberId n k))) inst.aspects; }
             else
               inst
@@ -461,19 +461,24 @@ let
         in
         r.success && r.value
       ) (builtins.attrNames (cnf.keySemantics or { }));
-      noCuts = {
-        decided = { };
-        pending = { };
-      };
       cutsAt =
-        nodeName: if cutting && nodeName != null then instances.cut.${nodeName} or noCuts else noCuts;
+        nodeName:
+        if cutting && nodeName != null && instances.cut ? ${nodeName} then
+          instances.cut.${nodeName}
+        else
+          {
+            decided = { };
+            pending = { };
+          };
       isCut =
         nodeName: place: id:
         builtins.elem id ((cutsAt nodeName).decided.${place} or [ ]);
       isCutBehind =
         nodeName: place: id:
         builtins.elem id ((cutsAt nodeName).pending.${place} or [ ]);
-      hasCuts = nodeName: (cutsAt nodeName).decided != { };
+      # Asked once per node: where nothing was stopped, every step below is the plain one.
+      stopped = builtins.mapAttrs (_: c: c.decided != { }) instances.cut;
+      hasCuts = nodeName: cutting && nodeName != null && stopped.${nodeName} or false;
       # The place an item is written at, as the relation spells it: an id, and `/includes/<i>` per level of
       # inline content. A kept copy stands at its own place and at those of the copies it was found equal to.
       placeIn =
@@ -1072,7 +1077,7 @@ let
         builtins.concatLists (
           prelude.imap0 (
             i: site:
-            if cutting && site.kind == "local" && liveAt nodeName item site == [ ] then
+            if cutting && site.kind == "local" && hasCuts nodeName && liveAt nodeName item site == [ ] then
               [ ]
             else if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
               siteRefusal item i (site // { kind = "sealed"; })
@@ -1135,7 +1140,7 @@ let
                   x:
                   if guardAt x.key then
                     [ ]
-                  else if cutting then
+                  else if cutting && hasCuts nodeName then
                     map (k: { key = k; }) (
                       if rooted then
                         followedIn nodeName (_: _: [ ]) x.key facts.includeSitesOf.${x.key}
@@ -1448,7 +1453,7 @@ let
                 applied = row.vertices ? ${v};
                 static = id: facts.nodeData ? ${id} && !(aspects.isGuardLeaf facts.nodeData.${id});
                 next =
-                  if cutting then
+                  if cutting && hasCuts n then
                     if applied then
                       builtins.filter static (followedIn n (_: _: [ ]) v row.sites.${v})
                     else if static v then
@@ -2353,7 +2358,7 @@ let
             item: s:
             s.kind == "local"
             && (
-              if cutting && s.target != "" then
+              if cutting && s.target != "" && hasCuts nodeName then
                 builtins.any (p: undecidedAt nodeName p.inst s.target) (liveAt nodeName item s)
               else
                 undecidedAt nodeName item.inst s.target
@@ -2470,7 +2475,7 @@ let
         {
           inherit roots items;
           behind =
-            if cutting then
+            if cutting && (cutsAt nodeName).pending != { } then
               behindUnder nodeName roots items table evidenceSites
             else
               builtins.listToAttrs (

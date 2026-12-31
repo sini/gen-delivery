@@ -713,7 +713,8 @@ in
         x-is-listed-too = "f x y";
       };
     };
-    # The edge to a part names its holder's aspect, and no cut of that aspect is meant by it.
+    # The edge to a part names its holder's aspect, and no cut of that aspect is meant by it: the part stands,
+    # and leads on to what it includes.
     test-a-holder-keeps-its-own-parts = {
       expr =
         let
@@ -721,7 +722,10 @@ in
             more:
             both (
               withFns (o: {
-                f = { host, ... }: m "f" // cut [ "f" ] // inc (o ([ ({ user, ... }: m "own-${user}") ] ++ more));
+                t = { host, ... }: m "t";
+                f =
+                  { host, ... }:
+                  m "f" // cut [ "f" ] // inc (o ([ ({ user, ... }: through "own-${user}" "t") ] ++ more));
               }) [ "f" ] (_: { })
             );
         in
@@ -730,8 +734,8 @@ in
           beside-a-reference-to-itself = with' [ "f" ];
         };
       expected = {
-        alone = "f own-ann own-bob";
-        beside-a-reference-to-itself = "f own-ann own-bob";
+        alone = "f own-ann own-bob t";
+        beside-a-reference-to-itself = "f own-ann own-bob t";
       };
     };
     test-nothing-is-asked-behind-a-cut = {
@@ -992,6 +996,29 @@ in
         the-cutting-way-alone = both (twoWays {
           h = [ "a" ];
         });
+        # f is reached first where t is cut, a pass later where u is: it leads to both
+        each-cuts-another = both (
+          withFns
+            (_: {
+              f =
+                { host, ... }:
+                m "f"
+                // inc [
+                  "t"
+                  "u"
+                ];
+              e = { host, ... }: m "e" // cut [ "u" ] // inc [ "f" ];
+              t = { host, ... }: m "t";
+              u = { host, ... }: m "u";
+            })
+            [
+              "a"
+              "e"
+            ]
+            (_: {
+              a = m "a" // cut [ "t" ] // inc [ "f" ];
+            })
+        );
         delivered-once =
           let
             r = run (twoWays { } (xs: xs));
@@ -1004,6 +1031,7 @@ in
         one-is-later = "a b e f part x";
         another-scope-first = "a b f part x";
         the-cutting-way-alone = "a f part";
+        each-cuts-another = "a e f t u";
         delivered-once = "a b f part x";
       };
     };
