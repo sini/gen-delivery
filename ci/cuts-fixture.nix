@@ -70,12 +70,15 @@ rec {
       fns ? { },
       cuts ? { },
       nodeKinds ? null,
+      # whether the cut key is declared at all
+      keyed ? true,
       wrap ? (ref: ref),
     }:
     rec {
       door = doorOver fns;
       config = cnf // {
         inherit nodeKinds;
+        keySemantics = if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ];
         ref = wrap door.ref;
       };
       values =

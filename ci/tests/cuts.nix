@@ -612,6 +612,114 @@ in
         ];
       };
     };
+    # Declaring the key moves nothing where nothing uses it: not what a node has, not its order, not an id, not
+    # one edge of the graph, in either order and through either reading.
+    test-a-key-nobody-uses-moves-nothing = {
+      expr =
+        let
+          program = keyed: {
+            inherit keyed;
+            scopes = {
+              h = [
+                "g"
+                "a"
+                "b"
+                "off"
+              ];
+              k = [
+                "a"
+                "f"
+              ];
+            };
+            fns = {
+              g = { user, ... }: through "g-${user}" "f";
+              f =
+                { host, ... }:
+                m "f"
+                // inc [
+                  ({ user, ... }: through "part-${user}" "s")
+                  (named (inc [ "x" ]))
+                  "s"
+                ];
+            };
+            defs = [
+              (
+                leaves
+                // {
+                  a =
+                    m "a"
+                    // inc [
+                      "s"
+                      "f"
+                    ];
+                  b =
+                    m "b"
+                    // inc [
+                      "y"
+                      (m "inline" // inc [ "z" ])
+                    ];
+                  s =
+                    m "s"
+                    // inc [
+                      "y"
+                      "x"
+                    ];
+                  off = guard off (m "off");
+                }
+              )
+            ];
+          };
+          read =
+            keyed:
+            let
+              r = run (program keyed);
+              of = instances: h: {
+                order = map (t: builtins.concatStringsSep "+" (marksOf t)) instances.nodes.${h}.classes.T;
+                inherit (instances.nodes.${h}) elementIds;
+                occurrences = instances.occurrenceIds.${h};
+                graph = {
+                  inherit (instances.occurrenceGraph.${h}) roots undecided;
+                  edges = builtins.mapAttrs (_: i: i.successors) instances.occurrenceGraph.${h}.items;
+                };
+                asked = {
+                  inherit (instances.membershipGraph.${h}) roots undecided;
+                  edges = builtins.mapAttrs (_: i: i.successors) instances.membershipGraph.${h}.items;
+                };
+              };
+              both' = options: {
+                h = of (r.projectWith ({ inherit (r) instances; } // options)) "h";
+                k = of (r.projectWith ({ inherit (r) instances; } // options)) "k";
+              };
+            in
+            {
+              shortlex = both' { };
+              preorder = both' { order = "preorder"; };
+            };
+          with' = read true;
+        in
+        {
+          same = with' == read false;
+          order = with'.shortlex.h.order;
+        };
+      expected = {
+        same = true;
+        order = [
+          "g-ann"
+          "g-bob"
+          "a"
+          "b"
+          "f"
+          "s"
+          "y"
+          "inline"
+          "part-ann"
+          "part-bob"
+          "n"
+          "x"
+          "z"
+        ];
+      };
+    };
     test-the-list-is-part-of-a-values-identity = {
       expr =
         let
