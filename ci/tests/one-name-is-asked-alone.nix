@@ -29,7 +29,7 @@ let
     program
     programs
     ;
-  every = f: builtins.mapAttrs f programs;
+  every = f: builtins.mapAttrs f (removeAttrs programs [ "lateMember" ]);
   # what `f`, `y`, `z`, what `z` includes, `x0` and the first `p` answer
   beside = {
     f = "f";
@@ -55,6 +55,7 @@ in
         undecided =
           {
             undecided = [ [ "late" ] ];
+            lateInSecond = [ [ "late" ] ];
             # two rows that name no aspect
             twoParts = [
               [ ]
@@ -92,7 +93,19 @@ in
         later = "q2: ";
       };
       nestedApart.q = "q1: ";
-      nestedUnlike.q = "q3 2";
+      nestedUnlike = { };
+      listsUnlike = {
+        only = "only";
+        second = "p 1";
+      };
+      lateInSecond.n = [
+        "n1 0"
+        "n2 1"
+      ];
+      cutBeside = { };
+      partsOrder.s = "s: ann bob";
+      askOrder.only = "only";
+      repeatHoldsOnly = { };
       nestedEqual = { };
       # the last `q` is refused by the name of what it waits for (`../tests-error.nix`)
       laterNumber = {
@@ -133,9 +146,17 @@ in
   # where a miss asks the whole fleet, as README says.
   flake.tests.one-name-is-asked-alone.test-no-item-stands-under-another-key = {
     expr = builtins.mapAttrs (name: _: (answers name (program name "unreadable")).none) (
-      removeAttrs programs [ "twoParts" ]
+      removeAttrs programs [
+        "lateMember"
+        "twoParts"
+      ]
     );
-    expected = builtins.mapAttrs (_: _: [ ]) (removeAttrs programs [ "twoParts" ]);
+    expected = builtins.mapAttrs (_: _: [ ]) (
+      removeAttrs programs [
+        "lateMember"
+        "twoParts"
+      ]
+    );
   };
 
   # The same programs with a leaf that can be read: `itemAt` is `items`, key for key.
@@ -144,19 +165,24 @@ in
     expected = every (_: _: [ ]);
   };
 
+  # An undecided member refuses the roots, and no other question.
+  flake.tests.one-name-is-asked-alone.test-an-undecided-member-stops-its-own-reach = {
+    expr = (answers "lateMember" (program "lateMember" "unreadable")).other;
+    expected = beside;
+  };
+
   # The number that is refused while the two `p` cannot be compared, once they can: they are one, so what is
   # written in the second does not count.
   flake.tests.one-name-is-asked-alone.test-the-number-that-waited = {
     expr = {
       later = (answers "laterNumber" (program "laterNumber" "readable")).nth 3;
       equal = (answers "nestedEqual" (program "nestedEqual" "readable")).nth 2;
-      # the `q` that the first `p` writes at another place is not asked
-      unread = (answers "unreadBeside" (program "unreadBeside" "readable")).nth 2;
+      unlike = (answers "nestedUnlike" (program "nestedUnlike" "readable")).nth 2;
     };
     expected = {
       later = "q2 1";
       equal = "q2 1";
-      unread = "q2 1";
+      unlike = "q3 2";
     };
   };
 

@@ -52,6 +52,15 @@ let
   s = named "s" "s";
   q = named "q";
   perUser = xs: { user, ... }: inc xs;
+  derived =
+    includes:
+    m "d"
+    // {
+      name = "d";
+      type = "derivation";
+      outPath = "/d";
+      inherit includes;
+    };
   holding =
     x:
     q "q1" {
@@ -151,19 +160,128 @@ rec {
       q = a.leads (a.key 2);
       later = a.leads (a.key 3);
     };
-    # unlike `q` in the two `p`, and a third after them: the two `q` say that the two `p` differ
+    # unlike `q` in the two `p`, and a third after them, whose number waits: a third `p` could be the same as
+    # both, so unlike values in two copies do not say that they are two
     nestedUnlike.f = p: [
       (p (inc [ (q "q1" { }) ]))
       (p (inc [ (q "q2" { }) ]))
       (q "q3" { })
     ];
-    nestedUnlike.own = a: { q = a.numbered (a.key 2); };
-    # the two `q` are one by `==`, a number's form aside, so they do not say that the two `p` differ
+    # two numbers that `==` joins
     nestedEqual.f = p: [
       (p (inc [ (holding 1) ]))
       (p (inc [ (holding 1.0) ]))
       (q "q2" { })
     ];
+    # each `p` starts with a value that cannot be compared; then one lists one aspect and the second another
+    listsUnlike.f =
+      p:
+      let
+        first = _: p { name = "u"; };
+      in
+      [
+        (perUser [
+          (p (inc [
+            (first 0)
+            "whose"
+          ]))
+          (p (inc [
+            (first 1)
+            "only"
+          ]))
+        ])
+      ];
+    listsUnlike.own = a: {
+      only = a.id "only";
+      second = a.numbered (a.nth 1 (a.key 1));
+    };
+    # a member that nothing decides
+    lateMember = {
+      f = p: [
+        (p { })
+        (p (inc [ "w" ]))
+        (p (inc [ "w" ]))
+      ];
+      members = [ "late" ];
+    };
+    # an unlike value whose second copy includes a guard that nothing decides
+    lateInSecond.f = p: [
+      (p { })
+      (p { })
+      (named "n" "n1" { })
+      (named "n" "n2" (inc [
+        "late"
+        "w"
+      ]))
+    ];
+    lateInSecond.own = a: {
+      n = map (n: a.numbered (a.key n)) [
+        2
+        3
+      ];
+    };
+    # a `q` with a part, below a cut at each user and in the two `p`: where it stands waits for them
+    cutBeside.f =
+      p:
+      let
+        held = q "q1" (inc [
+          "w"
+          "x0"
+        ]);
+      in
+      [
+        (p (inc [ held ]))
+        (p (inc [ held ]))
+        ({ user, ... }: cut [ "x0" ] // inc [ held ])
+      ];
+    # each user's part, in the order of the users, whichever copy is kept
+    partsOrder.f = p: [
+      (p { })
+      (p { })
+      (perUser [
+        (s (inc [ "whose" ]))
+        (s (inc [ "whose" ]))
+      ])
+    ];
+    partsOrder.own = a: { s = a.leads (a.nth 0 (a.key 2)); };
+    # one derivation by its output path, so the second repeats the first, and it alone includes `only`
+    repeatHoldsOnly.f = p: [
+      (p { })
+      (p { })
+      (derived [ ])
+      (derived [ "only" ])
+      (named "n" "n1" { })
+      (named "n" "n2" (inc [ "w" ]))
+    ];
+    # `a` cuts `only`, so it hangs on the second `p` and on the second `s`; the two `s` can be compared
+    askOrder =
+      let
+        # built anew for each aspect, since one value is the same as itself unread
+        write =
+          p: _:
+          inc [
+            (p (inc [
+              "w"
+              "only"
+            ]))
+            (s (inc [
+              "w"
+              "only"
+            ]))
+          ];
+      in
+      {
+        f = _: [ ];
+        defs = p: {
+          a = write p 0 // cut [ "only" ];
+          b = write p 1;
+        };
+        top = [
+          "a"
+          "b"
+        ];
+        own = a: { only = a.id "only"; };
+      };
     # `q` first and last, and one in the second `p` that the first writes at another place: the number of the
     # last waits for the comparison. `r` stands beside, twice and unlike.
     laterNumber.f = p: around (p (inc [ elsewhere ])) (p (inc [ (q "q1" { }) ]));
@@ -248,18 +366,10 @@ rec {
     ];
   };
 
-  # Two `p` that differ before anything of the `q` in the first is read, which aborts: beside `programs`, since
-  # reading every id opens it.
-  unreadBeside.f = p: [
-    (p (inc [ (elsewhere // { T.leaf = [ (abort "gen-delivery test: the other q was read") ]; }) ]))
-    (p (inc [ (q "q1" { }) ] // { early = true; }))
-    (q "q2" { })
-  ];
-
   program =
     name: leaf:
     let
-      it = programs.${name} or unreadBeside;
+      it = programs.${name};
       unread = what: if leaf == "readable" then 1 else abort "gen-delivery test: ${what}";
       p =
         extra:
@@ -278,10 +388,14 @@ rec {
         h = [
           "top"
           "z"
-        ];
+        ]
+        ++ it.members or [ ];
         k = [ "z" ];
       };
-      fns.f = { host, ... }: m "f" // inc (it.f p);
+      fns = {
+        f = { host, ... }: m "f" // inc (it.f p);
+        whose = { user, ... }: m user;
+      };
       defs = [
         (
           (it.defs or (_: { })) p
@@ -299,6 +413,7 @@ rec {
             x0 = m "x0";
             z = m "z" // inc [ "zz" ];
             zz = m "zz";
+            only = m "only";
             w = guard (pred.has "user") (m "w");
             late = guard (pred.has "absent") (m "late");
           }
@@ -315,13 +430,15 @@ rec {
       inherit (r.instances.byNode.h) reaches vertices;
       asked = i: if i == null then null else marks (i.entry.T or null);
       text = k: asked (g.itemAt k);
-      of = id: text (builtins.toJSON [ id ]);
+      id = i: text (builtins.toJSON [ i ]);
       f = builtins.toJSON reaches.f;
       key = builtins.elemAt (g.itemAt f).successors;
       nth = n: k: builtins.elemAt (g.itemAt k).successors n;
       # `p`'s first copy
       p =
         {
+          askOrder = nth 0 (builtins.toJSON [ "a" ]);
+          listsUnlike = nth 0 (key 1);
           static = nth 0 (builtins.toJSON [ "a" ]);
           cutAboveOne = nth 0 (key 0);
           # number 0 is bob's: the instances are read in the order of their ids
@@ -341,10 +458,10 @@ rec {
       other = {
         f = text f;
         p = text p;
-        x0 = of "x0";
-        y = of "y";
-        z = of "z";
-        zz = of "zz";
+        x0 = id "x0";
+        y = id "y";
+        z = id "z";
+        zz = id "zz";
       };
       node = {
         roots = builtins.length g.roots;
@@ -353,8 +470,9 @@ rec {
       };
       first = leads p;
       nth = n: numbered (key n);
-      own = ((programs.${name} or unreadBeside).own or (_: { })) {
+      own = (programs.${name}.own or (_: { })) {
         inherit
+          id
           key
           leads
           nth
@@ -364,7 +482,7 @@ rec {
           mark:
           F.words (
             builtins.filter (t: t != null) (
-              map of (
+              map id (
                 builtins.filter (v: marks (vertices.${v}.entry.T or null) == mark) (builtins.attrNames vertices)
               )
             )
@@ -379,7 +497,7 @@ rec {
         "[\"@\",\"x\"]"
         "[\"@\",\"x\",0]"
         "[\"zz\",0]"
-        "${stem}7]"
+        "${stem}77]"
         "${stem}01]"
         "${stem}1,9]"
         "${stem}0,9]"

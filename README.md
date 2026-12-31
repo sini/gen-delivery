@@ -255,10 +255,10 @@ what the comparison decides, never a wrong count:
   is refused where it is read, not the list;
 - what the first copy leads to, where a cut stops something at either of them;
 - the number, and so the key, of a later copy of another name `q`, where whether the second copy's `q` counts
-  can be told by that comparison alone: the first copy writes its `q` at another place, or no digest tells the
-  two `q` apart. A `q` written before the second copy, and every other name, keep their numbers; a `q` that is
-  first written in the second copy waits for it as a later one does. Where the two copies hold unlike `q`
-  under one place, or include unlike lists, they are two and nothing is refused;
+  depends on the comparison. A `q` written before the second copy, and every other name, keep their numbers; a
+  `q` that is first written in the second copy waits for it as a later one does. Two copies that include
+  unlike lists are two, and nothing waits: another number of elements, other names, other aspects. What the
+  elements hold does not say it, since a third copy can be the same as both;
 - `items`, a set, which has all its keys at once: `items ? key` and `attrNames items` need every count.
 
 None of these can be caught: only making the comparison says that it fails, so the failure passes through, as

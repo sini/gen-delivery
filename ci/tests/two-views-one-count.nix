@@ -356,6 +356,73 @@ in
     };
   };
 
+  # What is written in a repeat does not count, and copies are one class by a chain: the float equals both
+  # integers, so the three `p` are one though the first two differ. A derivation is compared by its output path
+  # alone, so nothing else in it says that two are two. RED where unlike values, or unlike lists, inside two
+  # copies are taken to prove it: the graph holds a `q` more than `project`.
+  flake.tests.two-views-one-count.test-what-a-repeat-holds-does-not-count = {
+    expr =
+      let
+        q = x: named "q" x { };
+        p = xs: named "p" shared { includes = xs; };
+        drv =
+          xs:
+          m "d"
+          // {
+            name = "d";
+            type = "derivation";
+            outPath = "/d";
+            includes = xs;
+          };
+        low = 9007199254740992;
+        high = 9007199254740993;
+        float = 9007199254740992.0;
+      in
+      {
+        chain = alone [
+          (p [ (q low) ])
+          (p [ (q high) ])
+          (p [ (q float) ])
+          (q 7)
+        ];
+        values = alone [
+          (drv [ (q 1) ])
+          (drv [ (q 2) ])
+          (q 7)
+        ];
+        lists = alone [
+          (drv [ (q 1) ])
+          (drv [ ])
+          (q 7)
+        ];
+        inside = alone [
+          (p [ (drv [ (q 1) ]) ])
+          (p [ (drv [ ]) ])
+          (q 7)
+        ];
+        # CONTROL: no third copy joins the two
+        two = alone [
+          (p [ (q low) ])
+          (p [ (q high) ])
+          (q 7)
+        ];
+      };
+    # of two derivations with one output path the first written counts, with what it holds
+    expected = {
+      chain = "f p q q";
+      values = "d f q q";
+      lists = {
+        written = "d f q q";
+        reversed = "d f q";
+      };
+      inside = {
+        written = "d f p q q";
+        reversed = "d f p q";
+      };
+      two = "f p p q q q";
+    };
+  };
+
   # The value's list is never read: the function sorts before it, so no digest reaches it, and the copies
   # are one value, so comparing them opens no element. CONTROL: the same value written once.
   flake.tests.two-views-one-count.test-an-unread-leaf-stays-unread = {
