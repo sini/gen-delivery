@@ -175,6 +175,63 @@ let
           null;
       expectedError.msg = exactly msg;
     };
+  # A host `h` that lists one aspect under the OPEN world, where nobody supplies `nobody`, and a relation that
+  # says why a reach is undecided (gen-aspects `undecided`). `where`: the reasons, given the instance `h` reaches.
+  # `outer` holds the undecided `low`; `holder` holds an element that is neither a reference nor content.
+  saidBy =
+    member: where:
+    let
+      inherit (aspects) guard pred;
+      cnf.keySemantics.nixos.category = "class";
+      source = "entity:${builtins.hashString "sha256" "h"}";
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            aspects = {
+              low = guard (pred.has "nobody") { nixos.marks = [ "low" ]; };
+              outer = guard (pred.has "host") { includes = [ "low" ]; };
+              holder = guard (pred.has "host") { includes = [ (term.readCtx "host" [ ]) ]; };
+            };
+          }
+        ]).config;
+      relation =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers.${source}.host = 1;
+            containment.h = {
+              parent = null;
+              key = "host";
+              identity = source;
+              marked = false;
+              bindings = { };
+            };
+          }
+          {
+            h = {
+              members = [ member ];
+              sources.host = source;
+            };
+          };
+      reached = builtins.head (builtins.attrNames relation.instantiates);
+      instances = relation // {
+        undecided = {
+          reaches.h = { };
+          nestedAt.h = { };
+        }
+        // where reached;
+      };
+    in
+    {
+      expr =
+        builtins.deepSeq
+          (genDelivery.project {
+            selectNodes = _: { h.aspects = [ member ]; };
+            inherit instances;
+          } cnf values).nodes.h.classes
+          null;
+      expectedError.msg = exactly "WHY";
+    };
   # A host `h` with the user `ann`, who has an `env`, under the OPEN world. Two guards hold an equal copy
   # of `nv`, whose part `e` needs `env` or `nobody`, which nobody supplies: the guard named `able` runs where
   # a user has a `pet`, so its instance decides `e` before the second name is read; the one named `unable`
@@ -1428,6 +1485,19 @@ in
         ];
       }
     ] "box" "BODY-FORCED";
+
+    # ── AN UNDECIDED REACH THE RELATION EXPLAINS is refused in the relation's words ──
+    # At the node, inside an instance, and at a part of the instance itself, whose declaration names it. RED (the
+    # reason unread): the undecided door twice, then the sealed one.
+    test-an-explained-undecided-member = saidBy "low" (_: {
+      reaches.h.low = "WHY";
+    });
+    test-an-explained-undecided-include = saidBy "outer" (iid: {
+      nestedAt.h.${iid}.low = "WHY";
+    });
+    test-an-explained-undecided-part = saidBy "holder" (iid: {
+      nestedAt.h.${iid}.holder = "WHY";
+    });
 
     # ── A REPEATED NAMED COPY whose part ONE instance cannot decide ──
     # Refused under both namings of the two guards. RED where the answer follows which copy is kept, and so

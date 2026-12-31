@@ -414,6 +414,14 @@ let
       # The nested edges a node reads are the relation's edges AT that node (gen-aspects `nestedAt`:
       # a nested include fans out at the meet of its vertex and the reading node).
       nestedOf = nodeName: v: instances.nestedAt.${nodeName}.${v} or null;
+      # The relation's own words for a reach it did not decide, where it has any (gen-aspects
+      # `undecided`): read by a refusal alone, to say why.
+      whyUndecided =
+        nodeName: inst: id:
+        if inst == null then
+          instances.undecided.reaches.${nodeName}.${id} or null
+        else
+          instances.undecided.nestedAt.${nodeName}.${inst}.${id} or null;
       instancesAt =
         nodeName: inst: id:
         let
@@ -435,6 +443,8 @@ let
             throw (declinedNotListRefusal scope declined)
           else if edges != null && builtins.elem id declined then
             [ ]
+          else if whyUndecided nodeName inst id != null then
+            throw (whyUndecided nodeName inst id)
           else if edges != null && facts.nodeData.${id} ? condition then
             throw (
               undecidedReachRefusal nodeName id inst (guardTerms.readCtxHeads facts.nodeData.${id}.condition)
@@ -606,10 +616,21 @@ let
               item.parts.${site.target} or (reach nodeName item.inst site.target)
             else if site.kind == "content" then
               [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
+            else if site.kind == "sealed" then
+              undecidedPart nodeName item (siteRefusal item i site)
             else
               siteRefusal item i site
           ) (itemSites item)
         );
+      # A part the relation left undecided in an applied body is refused in the relation's words. `instantiates`
+      # names the declaration the part is an instance of.
+      undecidedPart =
+        nodeName: item: refusal:
+        let
+          of = if item.inst == null then [ ] else instances.instantiates.${item.inst} or [ ];
+          why = if of == [ ] then null else whyUndecided nodeName item.inst (builtins.head of);
+        in
+        if why != null then throw why else refusal;
       # A placed guard is delivered at node scope only where the node's OWN static closure reaches it
       # (its members, through static nodes and inline content). Reached only from inside an instance
       # body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site refuses as
@@ -2248,8 +2269,13 @@ let
         else if
           builtins.isAttrs v
           &&
-            # `outranked` may be absent: a relation made by hand need not say it
-            builtins.attrNames (removeAttrs v [ "outranked" ]) == [
+            # `outranked` and `undecided` may be absent: a relation made by hand need not say them
+            builtins.attrNames (
+              removeAttrs v [
+                "outranked"
+                "undecided"
+              ]
+            ) == [
               "containment"
               "declined"
               "innermost"

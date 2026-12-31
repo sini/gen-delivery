@@ -107,7 +107,8 @@ members, in declared order:
   lists nor declined by the **undecided** door, which names its two causes: the relation never walked
   it there (a member omitted from the scope, another tree), or its condition tests a coordinate that no
   entry of the relation's `suppliers` supplies, which is refused rather than called FALSE. The message
-  lists the coordinates the condition tests, so a misspelt name is read there. `declined` decides only that choice, and
+  lists the coordinates the condition tests, so a misspelt name is read there. Where the relation says why
+  it left a reach undecided (`undecided`), that text is the refusal. `declined` decides only that choice, and
   is never folded, counted or ordered;
 - a guard written at an include position is an **anonymous parametric declaration**, keyed at that
   position: gen-aspects publishes it as a node with an edge from its host, and it is delivered
