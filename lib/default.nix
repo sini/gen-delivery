@@ -1670,6 +1670,65 @@ let
               else
                 [ ]
             ) base;
+            # Content the mint refuses has no digest, so `sameCopy` cannot say for two applied copies of it. It
+            # is one class within its instance: a component of the rung over that instance's refused
+            # sightings at the key (gen-aspects `classing`), and `project` reads it as the item's id. Rooted, the
+            # id is the written position, so the component is taken here, over the receiver's own copies: no
+            # other node is read. `sameCopy` compares two sightings by the rung alone where neither is
+            # applied. Two copies the rung identifies are one; the components are built only for two it
+            # does not, since above 2^53 a third copy can still join them.
+            refused = c: rooted && c.i.inst != null && c.i ? sighting && c.i.digest == null;
+            sightAt = builtins.listToAttrs (
+              map (c: {
+                name = c.place;
+                value = sightingOf c.i // {
+                  applied = false;
+                };
+              }) named
+            );
+            rung = a: b: a.i.inst == b.i.inst && aspects.sameCopy sightAt.${a.place} sightAt.${b.place};
+            # Per name and position, per place: the first place of its component.
+            classOf = builtins.mapAttrs (
+              _: g:
+              let
+                rs = builtins.filter refused g;
+              in
+              builtins.foldl' (
+                acc: c:
+                if acc ? ${c.place} then
+                  acc
+                else
+                  acc
+                  // builtins.listToAttrs (
+                    map
+                      (x: {
+                        name = x.key;
+                        value = c.place;
+                      })
+                      (
+                        builtins.genericClosure {
+                          startSet = [
+                            {
+                              key = c.place;
+                              inherit c;
+                            }
+                          ];
+                          operator =
+                            x:
+                            map (r: {
+                              key = r.place;
+                              c = r;
+                            }) (builtins.filter (r: !(acc ? ${r.place}) && rung x.c r) rs);
+                        }
+                      )
+                  )
+              ) { } rs
+            ) candidates;
+            oneClass =
+              a: b:
+              refused a
+              && refused b
+              && (rung a b || classOf.${a.i.k2}.${a.place} == classOf.${a.i.k2}.${b.place});
             # A copy can only be the same as one with its id, so each is looked up among those alone, in
             # reading order. Per place: the place of the delivered copy it repeats, or null. It reads
             # earlier copies only: those of its id, and those it is written inside.
@@ -1682,7 +1741,7 @@ let
                     j: k:
                     if k == j then
                       null
-                    else if delivered (at k) && sameItem (at k).i (at j).i then
+                    else if delivered (at k) && (sameItem (at k).i (at j).i || oneClass (at k) (at j)) then
                       (at k).place
                     else
                       find j (k + 1);
@@ -1996,7 +2055,7 @@ let
           w.pos
         ];
       # Two items of one receiver's table are the same copy: one id, and where a static class holds
-      # them, gen-aspects' `sameCopy` over their sightings.
+      # them, gen-aspects' `sameCopy` over their sightings. Refused content of one instance: `oneClass`.
       sameItem =
         a: b:
         (rooted || a.id == b.id) && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
