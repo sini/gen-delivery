@@ -87,6 +87,7 @@ let
             containment =
               lib.genAttrs hosts (h: entity null "host" (src "host" h))
               // builtins.mapAttrs (u: h: entity h "user" (src "user" u)) hostOf;
+            cuts = { };
           }
           (
             lib.genAttrs [ "h1" "ann" "bob" ] (n: {

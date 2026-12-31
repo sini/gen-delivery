@@ -64,6 +64,7 @@ let
               }) (builtins.attrNames values.hosts)
             );
             containment = { };
+            cuts = { };
           }
           (
             builtins.mapAttrs (h: v: {
@@ -82,6 +83,7 @@ let
       instances = aspects.instancesFor cnf values.aspects {
         suppliers = { };
         containment = { };
+        cuts = { };
       } { };
       selectNodes = _: values.hosts;
     } cnf values;

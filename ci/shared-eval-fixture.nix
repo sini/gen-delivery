@@ -130,6 +130,7 @@ let
     aspects.instancesFor cnf v.aspects {
       inherit suppliers;
       inherit containment;
+      cuts = { };
     } sc;
   rel = relOf values scopes;
   dc = {

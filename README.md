@@ -128,9 +128,24 @@ another tree that walks the same id: one that decides it FALSE delivers nothing,
 an instance delivers that tree's content, both at rc 0. Every `project` call carrying `instances`
 forces the whole relation at its root, a `bindings` read included.
 
-`instances` refuses by name when it is not the five-field record `{ vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; }` of attrsets (a relation from an older gen-aspects, `nested` keyed by vertex alone, is refused, never read as nothing declined), and where the order query's edges read it: an edge set, edge list or declined list of the wrong
+`instances` refuses by name when it is not the record `{ byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; cut; }` of attrsets (`cut` is `null` when nothing is cut; a relation from an older gen-aspects, which says nothing of cuts, is refused, never read as nothing cut), and where the order query's edges read it: an edge set, edge list or declined list of the wrong
 type, an id that is not a string, an id with no vertex, a vertex without an attrset `entry`, and an
 instance listed under an aspect its `instantiates` edge does not name.
+
+**What is cut is not delivered.** An aspect can list others that are not to be visited below it, under a key
+your `cnf` declares with `category = "cut"`, and a scope can list some for itself (gen-aspects, "Cutting an
+aspect out of a subgraph"). `instances.cut` states what was cut; no reader applies it again. A cut target is no
+item, no successor and no pending aspect of the place it is cut at, and nothing behind it is asked: an undecided
+guard, a function that throws or a reference into another tree there refuses nothing. Another way to the same
+aspect still delivers it. Where several equal copies of a named value arrive as one, the copy leads on to what any
+of them still reaches. Ids do not change, and no item says that something was cut above it.
+
+*Successors are the union of all routes.* Following them from the roots gives what the node has. No answer about a
+single route is promised: with `a` cutting `x` above a shared `s`, and `b` listing `s` too, a walk from `a`'s item
+along `successors` goes on through `s` to `x`, which only `b` brought.
+
+An aspect that lists something to cut is refused by name where `instances` is not handed, or does not know the
+node: its content would otherwise be delivered as if nothing were written.
 
 **Two queries produce the element list.** Both are receiver-rooted queries through the one
 resolution calculus, gen-scope's `resolve` in mode `reachable`, and both read the instance relation,
@@ -256,10 +271,8 @@ walk that takes these in place of the record's own reaches every item and meets 
 content followed through its own includes; `opaque` says that it also holds an include that only a run,
 or another tree, could name. Asked whether a node has an aspect, a reader answers yes if an item stands
 for it, refuses if it is in `behind` or anything there, or any item's row, is `opaque`, and answers no
-otherwise. An item that is an instance stands for the aspect gen-aspects' `instantiates` gives for its
-`eid`, and a guard written inline has an id in `behind` that `project.aspects` does not hold. Excludes
-are the reader's: it drops an excluded aspect from both walks, `successors` and `behind`, and what only
-that aspect led to goes with it. Two limits, both refusals: a guard in `behind` is followed though its
+otherwise. What a cut stops whatever the guards turn out to be is not in `behind`, so the answer for it is no. An item that is an instance stands for the aspect gen-aspects' `instantiates` gives for its
+`eid`, and a guard written inline has an id in `behind` that `project.aspects` does not hold. Two limits, both refusals: a guard in `behind` is followed though its
 own condition may be false, and where a node drops a repeated named copy whose parts it must compare,
 one undecided reach still refuses its whole `items`.
 

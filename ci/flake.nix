@@ -135,6 +135,11 @@
           nixpkgs
           prelude
           ;
+        # gen-aspects' stub of a framework's door, for aspects written as functions of coordinates.
+        doorOver = import "${gen-aspects}/ci/fixtures/closure-door.nix" {
+          inherit aspects;
+          T = gen-aspects.inputs.gen-algebra.lib.term gen-aspects.inputs.gen-identity.lib.hashIdentity;
+        };
         # gen-aspects' own term formers, minted by its own gen-identity, for a guard body that reads
         # the context (a term crosses into gen-aspects' guard, so it is built by that pin's algebra).
         term =

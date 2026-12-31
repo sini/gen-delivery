@@ -28,6 +28,7 @@
   scope,
   lib,
   aspects,
+  doorOver,
   genMerge,
   genSchema,
   term,
@@ -153,6 +154,7 @@ let
           {
             suppliers.${src "box"}.host = "hbox";
             containment = { };
+            cuts = { };
           }
           {
             box = {
@@ -214,6 +216,7 @@ let
               marked = false;
               bindings = { };
             };
+            cuts = { };
           }
           {
             h = {
@@ -312,6 +315,7 @@ let
                 bindings = { };
               };
             };
+            cuts = { };
           }
           {
             h = {
@@ -407,6 +411,7 @@ let
               u1 = rec0 "a" "user" "u1";
               u2 = rec0 "a" "user" "u2";
             };
+            cuts = { };
           }
           {
             n = {
@@ -443,7 +448,7 @@ let
     "^"
     + lib.escapeRegex "gen-aspects: aspect `${loc}`: a context closure reached a gen-aspects-typed position. ";
 
-  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
+  instancesShape = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; cut; }, each an attrset (`cut` is `null` when nothing is cut)";
   memberUnknown = "gen-delivery: project: node 'server' names aspect 'ghost' as a member, and no aspect has that key";
   memberNotIdentifier =
     "gen-delivery: project: node 'server' lists a member that is not an aspect identifier (a set); "
@@ -1245,6 +1250,11 @@ in
         }).nodes;
       expectedError.msg = exactly instancesShape;
     };
+    # An earlier gen-aspects says nothing of cuts, and would take a scope's own list without a word.
+    test-a-relation-that-says-nothing-of-cuts = {
+      expr = (fx.projectWith { instances = removeAttrs fx.rel [ "cut" ]; }).nodes;
+      expectedError.msg = exactly instancesShape;
+    };
     test-bad-instantiates-refuses-when-delivery-opens-the-full-relation = {
       expr =
         (fx.projectWith {
@@ -1625,6 +1635,31 @@ in
       expectedError.msg = exactly (
         builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
       );
+    };
+    # An aspect that cuts is refused where no relation says what that stops, never delivered whole.
+    test-a-cut-with-no-relation = {
+      expr =
+        let
+          cuts = import ./cuts-fixture.nix {
+            inherit
+              aspects
+              doorOver
+              genDelivery
+              genMerge
+              ;
+          };
+          r = cuts.run {
+            scopes.h = [ "a" ];
+            defs = [
+              {
+                a = cuts.cut [ "x" ] // cuts.inc [ "x" ];
+                x = cuts.m "x";
+              }
+            ];
+          };
+        in
+        (r.projectWith { }).nodes.h.classes.T == [ ];
+      expectedError.msg = exactly "gen-delivery: project: aspect 'a' lists aspects under 'without', which are not to be visited below it, and no instance relation says what that stops: hand `instances`, gen-aspects' `instancesFor` over the same `cnf` and aspects, with this node among its scopes";
     };
     # `order` is one of two disciplines, refused by name otherwise, at the projection's root.
     test-an-unknown-order-is-refused-by-name = {

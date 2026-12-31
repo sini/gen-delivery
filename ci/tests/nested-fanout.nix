@@ -219,6 +219,7 @@ let
           {
             inherit suppliers;
             containment = cEdit containment;
+            cuts = { };
           }
           (
             builtins.listToAttrs (

@@ -68,6 +68,7 @@ let
               ann = at "h" "user" "ann";
               bob = at "h" "user" "bob";
             };
+            cuts = { };
           }
           {
             h = {

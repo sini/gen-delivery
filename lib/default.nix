@@ -231,7 +231,16 @@ let
   vertexNotRecordRefusal =
     iid:
     "gen-delivery: project: the instance relation's vertex '${iid}' is not an attrset carrying an attrset `entry`";
-  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; }, each an attrset";
+  instancesShapeRefusal = "gen-delivery: project: instances must be gen-aspects' instance relation { byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; cut; }, each an attrset (`cut` is `null` when nothing is cut)";
+  # A list of aspects not to visit is read by the relation alone. Where none says what it stopped, the
+  # content would be delivered as if nothing were written.
+  cutUnansweredRefusal =
+    node: id: k:
+    "gen-delivery: project: ${
+      if node == null then "" else "node '${node}': "
+    }aspect '${id}' lists aspects under '${k}', which are not to "
+    + "be visited below it, and no instance relation says what that stops: hand `instances`, gen-aspects' "
+    + "`instancesFor` over the same `cnf` and aspects, with this node among its scopes";
   declinedNotListRefusal =
     scope: v:
     "gen-delivery: project: the instance relation's declined aspects at '${scope}' must be a list of aspect ids, got ${builtins.typeOf v}";
@@ -359,8 +368,20 @@ let
   # (`resolve`), read here and never re-run. A member is an identifier, resolved through the
   # facts' key→id relation (`nodeIdOf`), never by re-rendering the id.
   projectNodes =
-    rooted: exact: cnf: published: opts: instances: order: nodes: values:
+    rooted: exact: cnf: published: opts: instances: order: handed: values:
     let
+      # A member the scope itself cuts is none.
+      nodes =
+        if !cutting then
+          handed
+        else
+          builtins.mapAttrs (
+            n: inst:
+            if inst ? aspects then
+              inst // { aspects = builtins.filter (k: !(isCut n "" (memberId n k))) inst.aspects; }
+            else
+              inst
+          ) handed;
       # Per declaration, shared by the receiver queries. This part has no applied instance ids.
       declarations = builtins.listToAttrs (
         map (k: {
@@ -426,6 +447,340 @@ let
       # ── ONE DECLARED KEY SET, ONE CONTENT DECISION PER (FACTS VERTEX, CLASS) ──
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       declaredClasses = declaredClassesOf cnf;
+      # ── WHAT IS CUT IS THE RELATION'S ANSWER ──
+      # An aspect that is not to be visited below another is stopped by gen-aspects' walk, which knows the way
+      # to each place. The relation says per scope and place which targets no visit followed (`decided`), and
+      # which of them none would follow behind a guard that nothing decided (`pending`); here they are read,
+      # before any instance is asked for, and never computed again. Whether anything is cut at all is asked
+      # once per projection (`cutting`), so a tree without cuts takes the same steps as before.
+      cutting = instances.cut != null;
+      cutKeys = builtins.filter (
+        k:
+        let
+          r = builtins.tryEval (cnf.keySemantics.${k}.category or null == "cut");
+        in
+        r.success && r.value
+      ) (builtins.attrNames (cnf.keySemantics or { }));
+      noCuts = {
+        decided = { };
+        pending = { };
+      };
+      cutsAt =
+        nodeName: if cutting && nodeName != null then instances.cut.${nodeName} or noCuts else noCuts;
+      isCut =
+        nodeName: place: id:
+        builtins.elem id ((cutsAt nodeName).decided.${place} or [ ]);
+      isCutBehind =
+        nodeName: place: id:
+        builtins.elem id ((cutsAt nodeName).pending.${place} or [ ]);
+      hasCuts = nodeName: (cutsAt nodeName).decided != { };
+      # The place an item is written at, as the relation spells it: an id, and `/includes/<i>` per level of
+      # inline content. A kept copy stands at its own place and at those of the copies it was found equal to.
+      placeIn =
+        anchor: pos: anchor + builtins.concatStringsSep "" (map (i: "/includes/${toString i}") pos);
+      cutPlaceOf =
+        item:
+        let
+          w = writtenAt item;
+        in
+        if rooted || item.inst != null then
+          placeIn (anchorOf item) item.pos
+        else
+          placeIn w.host (w.base ++ w.pos);
+      placesOf =
+        item:
+        item.places or [
+          {
+            place = cutPlaceOf item;
+            inherit (item) inst;
+          }
+        ];
+      # The places of an item from which this include is followed. A part is its holder's own content and
+      # names no aspect that could be cut.
+      liveAt =
+        nodeName: item: site:
+        if site.part or false then
+          placesOf item
+        else
+          builtins.filter (p: !(isCut nodeName p.place site.target)) (placesOf item);
+      # The items of a node's table. One that stands for several copies, or is written in such a copy, has the
+      # place of each where a cut stops something at any of them; every other item stays as it is.
+      withPlaces =
+        nodeName: named: fate: entries:
+        let
+          table = builtins.listToAttrs entries;
+          at = builtins.listToAttrs (
+            map (c: {
+              name = c.place;
+              value = placesOf c.i;
+            }) named
+          );
+          pairs = builtins.concatMap (
+            c:
+            if fate.${c.place} == null then
+              [ ]
+            else
+              [
+                {
+                  kept = builtins.head at.${fate.${c.place}};
+                  again = builtins.head at.${c.place};
+                }
+              ]
+          ) named;
+          startsAt = p: q: q == p || builtins.substring 0 (builtins.stringLength p + 1) q == "${p}/";
+          all =
+            item:
+            map (x: { inherit (x) place inst; }) (
+              builtins.genericClosure {
+                startSet = map (p: p // { key = p.place; }) (placesOf item);
+                operator =
+                  x:
+                  builtins.concatMap (
+                    p:
+                    if startsAt p.kept.place x.place then
+                      let
+                        place =
+                          p.again.place
+                          + builtins.substring (builtins.stringLength p.kept.place) (builtins.stringLength x.place) x.place;
+                      in
+                      [
+                        {
+                          key = place;
+                          inherit place;
+                          inherit (p.again) inst;
+                        }
+                      ]
+                    else
+                      [ ]
+                  ) pairs;
+              }
+            );
+        in
+        if !(hasCuts nodeName) || pairs == [ ] then
+          table
+        else
+          builtins.mapAttrs (
+            _: item:
+            let
+              places = all item;
+            in
+            if builtins.any (p: (cutsAt nodeName).decided ? ${p.place}) places then
+              item // { inherit places; }
+            else
+              item
+          ) table;
+      # What an element's sites hold at a node with cuts: the include targets not stopped at their place, and
+      # its named content by `nameOf`, whose own sites are read here too.
+      followedIn =
+        nodeName: nameOf: place: sites:
+        builtins.concatLists (
+          prelude.imap0 (
+            i: s:
+            let
+              inside = "${place}/includes/${toString i}";
+            in
+            if s.kind == "local" then
+              if !(s.part or false) && isCut nodeName place s.target then [ ] else [ s.target ]
+            else if s.kind == "content" then
+              nameOf inside s ++ followedIn nodeName nameOf inside s.sites
+            else
+              [ ]
+          ) sites
+        );
+      staticFollowed =
+        nodeName: v:
+        if !(facts.nodeData ? ${v}) || inClass.${v} || isAnon.${v} then
+          [ ]
+        else
+          followedIn nodeName (_: s: if s ? target then [ s.target ] else [ ]) v facts.includeSitesOf.${v};
+      # The membership query at a node with cuts: the lifted graph's names and labels, its edges read at each
+      # place, so its answers name what `lifted`'s do.
+      membersUnder =
+        nodeName:
+        (scope.resolve
+          {
+            inherit wf;
+            dataFilter = _: true;
+          }
+          {
+            node = id: {
+              inherit id;
+              parent = null;
+            };
+            get =
+              v: attr:
+              if attr == "marks" then
+                [ ]
+              else if v == rid nodeName then
+                if attr == "edges-members" then
+                  map (memberId nodeName) (nodes.${nodeName}.aspects or [ ])
+                else if attr == "edges-reaches" then
+                  map (occ nodeName) (listed (instances.reaches.${nodeName} or null))
+                else
+                  [ ]
+              else if occs ? ${v} then
+                if attr == "edges-includes" then
+                  staticTargets (
+                    followedIn nodeName (at: s: if s ? target then [ at ] else [ ]) occs.${v}.iid (
+                      sitesOfInstance occs.${v}.iid
+                    )
+                  )
+                else if attr == "edges-nested" then
+                  map (occ nodeName) (listed (nestedOf nodeName occs.${v}.iid))
+                else
+                  [ ]
+              else if
+                attr == "edges-includes" && facts.nodeData ? ${v} && !(aspects.isGuardLeaf facts.nodeData.${v})
+              then
+                staticFollowed nodeName v
+              else
+                [ ];
+          }
+          (rid nodeName)
+        ).answers;
+      # `undecided.behind` where something is cut: the closure over the undecided aspects, less what would be
+      # stopped there although every function ran. A guard's place is its own for all that it writes.
+      behindUnder =
+        nodeName: roots: items: table: sitesHere:
+        let
+          targets =
+            place: elems: sites:
+            builtins.concatLists (
+              prelude.imap0 (
+                i: site:
+                let
+                  elem = builtins.elemAt elems i;
+                  inside = place // {
+                    ${if place.fixed then null else "at"} = "${place.at}/includes/${toString i}";
+                  };
+                in
+                if site.kind == "local" then
+                  if place.all or false || !(isCutBehind nodeName place.at site.target) then
+                    [
+                      {
+                        key = site.target;
+                        entry = elem;
+                      }
+                    ]
+                  else
+                    [ ]
+                else if site.kind == "content" && site ? target then
+                  [
+                    {
+                      key = site.target;
+                      entry = elem;
+                      inherit (site) sites;
+                      place = inside;
+                    }
+                  ]
+                  ++ (if k2OfId site.target != null then targets inside (elem.includes or [ ]) site.sites else [ ])
+                else if site.kind == "content" then
+                  targets inside (elem.includes or [ ]) site.sites
+                else
+                  [ ]
+              ) sites
+            );
+          open =
+            k:
+            builtins.filter (x: builtins.elem x.key items.${k}.aspects) (
+              targets {
+                at = "";
+                fixed = true;
+                all = true;
+              } ((contentOf table.${k}).includes or [ ]) (sitesHere table.${k})
+            );
+          next =
+            x:
+            let
+              id = x.key;
+              declared = facts.nodeData ? ${id};
+              entry = if declared then facts.nodeData.${id} else x.entry;
+              sites =
+                if x ? sites then
+                  x.sites
+                else if declared then
+                  facts.includeSitesOf.${id}
+                else
+                  aspects.includeSitesOfInstance cnf (values.aspects or { }) { vertices.${id}.entry = entry; } id;
+              isGuard = aspects.isGuardLeaf entry;
+            in
+            {
+              inherit sites;
+              links =
+                if k2OfId id != null && !isGuard then
+                  [ ]
+                else
+                  targets (x.place or {
+                    at = id;
+                    fixed = isGuard;
+                  }
+                  ) (entry.includes or [ ]) sites;
+            };
+        in
+        builtins.listToAttrs (
+          map
+            (
+              x:
+              let
+                v = next x;
+              in
+              {
+                name = x.key;
+                value = {
+                  aspects = map (r: r.key) v.links;
+                  opaque = opaqueIn v.sites;
+                };
+              }
+            )
+            (
+              builtins.genericClosure {
+                startSet =
+                  (map (key: { inherit key; }) roots.aspects) ++ builtins.concatMap open (builtins.attrNames items);
+                operator = x: (next x).links;
+              }
+            )
+        );
+      # A holder's list where no record answers it. `null` where there is none.
+      unanswered =
+        entry:
+        let
+          ks = builtins.filter (k: builtins.isAttrs entry && (entry.${k} or [ ]) != [ ]) cutKeys;
+        in
+        if ks == [ ] then null else builtins.head ks;
+      # The first list below a declaration, or in an instance's body, that is not empty: `{ at; key; }`.
+      listAt =
+        item:
+        prelude.findFirst (x: x.key != null) null (
+          map (i: {
+            at = if i.id == null then anchorOf i else i.id;
+            key = unanswered (contentOf i);
+          }) ([ item ] ++ contentTree item)
+        );
+      staticListAt = builtins.mapAttrs (
+        v: _: if aspects.isGuardLeaf facts.nodeData.${v} then null else listAt (nodeItem v)
+      ) facts.nodeData;
+      # What a node reaches, refused where something in it cuts and no record says what that stops.
+      answeredAt =
+        nodeName: reached:
+        if cutting && nodeName != null && instances.cut ? ${nodeName} then
+          reached
+        else
+          let
+            found = prelude.findFirst (x: x != null) null (
+              map (
+                v:
+                if facts.nodeData ? ${v} then
+                  staticListAt.${v}
+                else if rooted && rows.${nodeName}.vertices ? ${v} then
+                  listAt (rootedItem nodeName v)
+                else if !rooted && isVertex v then
+                  listAt (instItem v)
+                else
+                  null
+              ) (builtins.attrNames reached)
+            );
+          in
+          if found == null then reached else throw (cutUnansweredRefusal nodeName found.at found.key);
       declaredSet = prelude.genAttrs declaredClasses (_: null);
       # An entry's content decision per declared class it carries (limb 2): each a thunk, decided
       # only when that class is asked. A record of a facts vertex is shared by every node and table
@@ -717,11 +1072,16 @@ let
         builtins.concatLists (
           prelude.imap0 (
             i: site:
-            if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
+            if cutting && site.kind == "local" && liveAt nodeName item site == [ ] then
+              [ ]
+            else if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
               siteRefusal item i (site // { kind = "sealed"; })
             else if site.kind == "local" then
               # what a kept copy leads to here, for all its copies (`tableFor`)
-              item.parts.${site.target} or (reach nodeName item.inst site.target)
+              if cutting && item ? places && site.target != "" then
+                reachFrom nodeName (liveAt nodeName item site) site.target
+              else
+                item.parts.${site.target} or (reach nodeName item.inst site.target)
             else if site.kind == "content" then
               [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
             else if site.kind == "sealed" then
@@ -729,6 +1089,19 @@ let
             else
               siteRefusal item i site
           ) (itemSites item)
+        );
+      # What a copy that stands for several leads to under cuts: what each place that follows the include
+      # leads to there, once.
+      reachFrom =
+        nodeName: places: id:
+        map (x: x.i) (
+          builtins.genericClosure {
+            startSet = map (i: {
+              key = i.id;
+              inherit i;
+            }) (builtins.concatMap (p: reach nodeName p.inst id) places);
+            operator = _: [ ];
+          }
         );
       # A part the relation left undecided in an applied body is refused in the relation's words. `instantiates`
       # names the declaration the part is an instance of.
@@ -758,7 +1131,19 @@ let
             (
               builtins.genericClosure {
                 startSet = map (k: { key = memberId nodeName k; }) (nodes.${nodeName}.aspects or [ ]);
-                operator = x: if guardAt x.key then [ ] else map (k: { key = k; }) (edgesOf x.key);
+                operator =
+                  x:
+                  if guardAt x.key then
+                    [ ]
+                  else if cutting then
+                    map (k: { key = k; }) (
+                      if rooted then
+                        followedIn nodeName (_: _: [ ]) x.key facts.includeSitesOf.${x.key}
+                      else
+                        staticFollowed nodeName x.key
+                    )
+                  else
+                    map (k: { key = k; }) (edgesOf x.key);
               }
             )
         )
@@ -1063,7 +1448,14 @@ let
                 applied = row.vertices ? ${v};
                 static = id: facts.nodeData ? ${id} && !(aspects.isGuardLeaf facts.nodeData.${id});
                 next =
-                  if applied then
+                  if cutting then
+                    if applied then
+                      builtins.filter static (followedIn n (_: _: [ ]) v row.sites.${v})
+                    else if static v then
+                      followedIn n (_: _: [ ]) v facts.includeSitesOf.${v}
+                    else
+                      [ ]
+                  else if applied then
                     builtins.filter static (exits row.sites.${v})
                   else if static v then
                     exits facts.includeSitesOf.${v}
@@ -1102,15 +1494,26 @@ let
               dataFilter = _: true;
             } reader (key n)).answers
         );
-      reachedByOf = builtins.mapAttrs (n: _: if rooted then membership n else reachedBy n) nodes;
+      reachedByOf = builtins.mapAttrs (
+        n: _:
+        if cutKeys != [ ] then
+          answeredAt n (if rooted then membership n else reachedBy n)
+        else if rooted then
+          membership n
+        else
+          reachedBy n
+      ) nodes;
       reachedBy =
         nodeName:
         let
           answers =
-            (scope.resolve {
-              inherit wf;
-              dataFilter = _: true;
-            } lifted (rid nodeName)).answers;
+            if cutting && hasCuts nodeName then
+              membersUnder nodeName
+            else
+              (scope.resolve {
+                inherit wf;
+                dataFilter = _: true;
+              } lifted (rid nodeName)).answers;
           # The §2 keys this receiver holds: an applied content answer's (`k2`, read without its id)
           # and a static named class's (its id's §2 segment). An applied named answer alone at its key
           # is named by its address (a lazy id); one beside another sighting at its key, by its class id.
@@ -1378,7 +1781,10 @@ let
                   let
                     has = listedAt own.${p.on}.inst p.target;
                   in
-                  if has != [ ] && builtins.all (inst: listedAt inst p.target == has) insts then
+                  # under a cut the item's places say what it leads to (`reachFrom`)
+                  if cutting && own.${p.on} ? places then
+                    [ ]
+                  else if has != [ ] && builtins.all (inst: listedAt inst p.target == has) insts then
                     [ ]
                   else
                     map (inst: p // { inherit inst; }) insts
@@ -1502,7 +1908,7 @@ let
                   )
                 )
               ) (byItem inOrder);
-            own = builtins.listToAttrs (
+            own = (if cutting then withPlaces nodeName named fate else builtins.listToAttrs) (
               builtins.filter (e: !(e.value ? k2 || e.value ? under)) base
               ++ builtins.concatMap (c: map entry ([ c.i ] ++ unnamedBelow c.i)) kept
             );
@@ -1671,12 +2077,41 @@ let
             item:
             let
               w = writtenAt item;
+              under =
+                live: sites:
+                builtins.concatLists (
+                  prelude.imap0 (
+                    i: s:
+                    let
+                      inside = map (p: p // { place = "${p.place}/includes/${toString i}"; }) live;
+                      on = builtins.filter (p: s.part or false || !(isCut nodeName p.place s.target)) live;
+                    in
+                    if s.kind == "local" then
+                      builtins.concatMap (p: reachIds p.inst s.target) on
+                    else if s.kind != "content" then
+                      [ ]
+                    else if s ? target then
+                      let
+                        a = (builtins.head inside).place;
+                      in
+                      [ (if item.inst != null && inQuery ? ${a} then a else s.target) ]
+                    else
+                      under inside s.sites
+                  ) sites
+                );
             in
-            holds item.inst (builtins.foldl' (a: i: "${a}/includes/${toString i}") w.anchor w.pos) (
-              builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
-                if item.inst != null then sitesOfInstance item.inst else facts.includeSitesOf.${w.anchor}
-              ) w.pos
-            );
+            if cutting && hasCuts nodeName then
+              under (placesOf item) (
+                builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
+                  if item.inst != null then sitesOfInstance item.inst else facts.includeSitesOf.${w.anchor}
+                ) w.pos
+              )
+            else
+              holds item.inst (builtins.foldl' (a: i: "${a}/includes/${toString i}") w.anchor w.pos) (
+                builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
+                  if item.inst != null then sitesOfInstance item.inst else facts.includeSitesOf.${w.anchor}
+                ) w.pos
+              );
         in
         builtins.listToAttrs (
           map
@@ -1914,7 +2349,15 @@ let
               builtins.foldl' (xs: i: (builtins.elemAt xs i).sites) (sitesOfInstance item.inst) item.pos
             else
               itemSites item;
-          openAt = item: s: s.kind == "local" && undecidedAt nodeName item.inst s.target;
+          openAt =
+            item: s:
+            s.kind == "local"
+            && (
+              if cutting && s.target != "" then
+                builtins.any (p: undecidedAt nodeName p.inst s.target) (liveAt nodeName item s)
+              else
+                undecidedAt nodeName item.inst s.target
+            );
           blind =
             s:
             s.kind != "local"
@@ -2026,30 +2469,34 @@ let
         in
         {
           inherit roots items;
-          behind = builtins.listToAttrs (
-            map
-              (
-                x:
-                let
-                  v = next x;
-                in
-                {
-                  name = x.key;
-                  value = {
-                    aspects = map (r: r.key) v.links;
-                    opaque = opaqueIn v.sites;
-                  };
-                }
-              )
-              (
-                builtins.genericClosure {
-                  startSet =
-                    (map (key: { inherit key; }) roots.aspects)
-                    ++ builtins.concatMap pending (builtins.attrNames items);
-                  operator = x: (next x).links;
-                }
-              )
-          );
+          behind =
+            if cutting then
+              behindUnder nodeName roots items table evidenceSites
+            else
+              builtins.listToAttrs (
+                map
+                  (
+                    x:
+                    let
+                      v = next x;
+                    in
+                    {
+                      name = x.key;
+                      value = {
+                        aspects = map (r: r.key) v.links;
+                        opaque = opaqueIn v.sites;
+                      };
+                    }
+                  )
+                  (
+                    builtins.genericClosure {
+                      startSet =
+                        (map (key: { inherit key; }) roots.aspects)
+                        ++ builtins.concatMap pending (builtins.attrNames items);
+                      operator = x: (next x).links;
+                    }
+                  )
+              );
         };
       # What a declaration includes, a guard's as if it fired: inline content opened (`localTargets`), and
       # whether an include in it is one that only a run, or another tree, could name.
@@ -2164,7 +2611,9 @@ let
         let
           names = builtins.attrNames S;
         in
-        if builtins.any (v: aspects.isGuardLeaf facts.nodeData.${v}) names then
+        if cutKeys != [ ] && builtins.seq (answeredAt null S) false then
+          null
+        else if builtins.any (v: aspects.isGuardLeaf facts.nodeData.${v}) names then
           null
         else if builtins.any (v: inClass.${v}) names then
           let
@@ -2409,7 +2858,7 @@ let
     {
       nodes = builtins.mapAttrs (nodeName: inst: {
         bindings = {
-          node = inst;
+          node = if cutting then handed.${nodeName} else inst;
         };
         classes =
           if sharedOf.${nodeName} == null then
@@ -2639,6 +3088,7 @@ let
             };
             containment = null;
             innermost = null;
+            cut = null;
           }
         else if
           builtins.isAttrs v
@@ -2652,6 +3102,7 @@ let
             ) == [
               "byNode"
               "containment"
+              "cut"
               "declined"
               "innermost"
               "instantiates"
@@ -2662,6 +3113,7 @@ let
           && builtins.isAttrs v.byNode
           && builtins.isAttrs v.containment
           && builtins.isAttrs v.innermost
+          && (v.cut == null || builtins.isAttrs v.cut)
         then
           v
         else
@@ -2670,7 +3122,7 @@ let
         if
           !(o ? instances)
           || (
-            builtins.all builtins.isAttrs (builtins.attrValues instances)
+            builtins.all builtins.isAttrs (builtins.attrValues (removeAttrs instances [ "cut" ]))
             &&
               builtins.attrNames instances.declined == [
                 "nestedAt"

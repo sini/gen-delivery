@@ -209,6 +209,7 @@ let
                   }) hs
                 );
                 containment = { };
+                cuts = { };
               }
               (
                 builtins.listToAttrs (
@@ -264,6 +265,7 @@ let
               {
                 suppliers.${src}.host.name = "igloo";
                 containment = { };
+                cuts = { };
               }
               {
                 igloo = {

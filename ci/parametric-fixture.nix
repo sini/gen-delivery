@@ -124,6 +124,7 @@ let
     aspects.instancesFor cnf values.aspects {
       inherit suppliers;
       inherit containment;
+      cuts = { };
     } scopes;
   # The entity graph's one-step containment. `fan` fans over a host's users in the
   # users' IDENTIFIER order: nfH holds u1 (uA) and u2 (uB); nfrH holds the same values under
@@ -211,6 +212,7 @@ let
   relCw = aspects.instancesFor cnfCw valuesCw.aspects {
     suppliers = relInput.suppliers;
     inherit containment;
+    cuts = { };
   } relInput.scopes;
   # ADR-0019's equivalence: the same closed-world tree with `home`'s include of `hm` removed, so `nh`
   # projects there what an include that never existed delivers.
@@ -233,6 +235,7 @@ let
     instances = aspects.instancesFor cnfCw valuesCwNoHm.aspects {
       suppliers = relInput.suppliers;
       inherit containment;
+      cuts = { };
     } relInput.scopes;
   };
   withViewCw =

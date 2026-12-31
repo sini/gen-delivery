@@ -82,6 +82,7 @@ let
               u1 = rec0 "a" "user" "u1";
               u2 = rec0 "a" "user" "u2";
             };
+            cuts = { };
           }
           (
             {
