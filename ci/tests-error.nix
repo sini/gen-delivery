@@ -175,6 +175,74 @@ let
           null;
       expectedError.msg = exactly msg;
     };
+  # A host `h` that lists one aspect under the OPEN world, where nobody supplies `nobody`, and a relation that
+  # says why a reach is undecided (gen-aspects `undecided`). `where`: the reasons, given the instance `h` reaches.
+  # `outer` holds the undecided `low`; `holder` holds an element that is neither a reference nor content.
+  # `read` asks the projection: what `h` receives, or the same steps in its membership graph.
+  received = p: p.nodes.h.classes;
+  stepsOf =
+    p:
+    let
+      g = p.membershipGraph.h;
+    in
+    map (k: (g.itemAt k).successors) g.roots;
+  saidBy =
+    read: member: where:
+    let
+      inherit (aspects) guard pred;
+      cnf.keySemantics.nixos.category = "class";
+      source = "entity:${builtins.hashString "sha256" "h"}";
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            aspects = {
+              low = guard (pred.has "nobody") { nixos.marks = [ "low" ]; };
+              outer = guard (pred.has "host") { includes = [ "low" ]; };
+              holder = guard (pred.has "host") { includes = [ (term.readCtx "host" [ ]) ]; };
+            };
+          }
+        ]).config;
+      relation =
+        aspects.instancesFor cnf values.aspects
+          {
+            suppliers.${source}.host = 1;
+            containment.h = {
+              parent = null;
+              key = "host";
+              identity = source;
+              marked = false;
+              bindings = { };
+            };
+          }
+          {
+            h = {
+              members = [ member ];
+              sources.host = source;
+            };
+          };
+      reached = builtins.head (builtins.attrNames relation.instantiates);
+      why = {
+        reaches = { };
+        nestedAt = { };
+      }
+      // where reached;
+      instances = relation // {
+        undecided = builtins.mapAttrs (_: h: { inherit h; }) why;
+        byNode.h = relation.byNode.h // {
+          undecided = why;
+        };
+      };
+    in
+    {
+      expr = builtins.deepSeq (read (
+        genDelivery.project {
+          selectNodes = _: { h.aspects = [ member ]; };
+          inherit instances;
+        } cnf values
+      )) null;
+      expectedError.msg = exactly "WHY";
+    };
   # A host `h` with the user `ann`, who has an `env`, under the OPEN world. Two guards hold an equal copy
   # of `nv`, whose part `e` needs `env` or `nobody`, which nobody supplies: the guard named `able` runs where
   # a user has a `pet`, so its instance decides `e` before the second name is read; the one named `unable`
@@ -1473,6 +1541,29 @@ in
         ];
       }
     ] "box" "BODY-FORCED";
+
+    # ── AN UNDECIDED REACH THE RELATION EXPLAINS is refused in the relation's words ──
+    # At the node, inside an instance, and at a part of the instance itself, whose declaration names it; in the
+    # membership graph as in what is delivered. RED (the reason unread): the undecided door twice, then the
+    # sealed one.
+    test-an-explained-undecided-member = saidBy received "low" (_: {
+      reaches.low = "WHY";
+    });
+    test-an-explained-undecided-include = saidBy received "outer" (iid: {
+      nestedAt.${iid}.low = "WHY";
+    });
+    test-an-explained-undecided-part = saidBy received "holder" (iid: {
+      nestedAt.${iid}.holder = "WHY";
+    });
+    test-an-explained-undecided-member-in-the-membership-graph = saidBy stepsOf "low" (_: {
+      reaches.low = "WHY";
+    });
+    test-an-explained-undecided-include-in-the-membership-graph = saidBy stepsOf "outer" (iid: {
+      nestedAt.${iid}.low = "WHY";
+    });
+    test-an-explained-undecided-part-in-the-membership-graph = saidBy stepsOf "holder" (iid: {
+      nestedAt.${iid}.holder = "WHY";
+    });
 
     # ── A REPEATED NAMED COPY whose part ONE instance cannot decide ──
     # Refused under both namings of the two guards. RED where the answer follows which copy is kept, and so
