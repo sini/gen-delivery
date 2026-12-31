@@ -1689,7 +1689,7 @@ let
               ) (builtins.attrValues candidates)
             );
             same = if apart == { } then repeats else split.repeats;
-            repeats = k: c: fate.${k.place} == null && sameItem k.i c.i && !(gone k.i);
+            repeats = k: c: fate.${k.place} == null && sameItem k.i c.i && (!(k.i ? within) || !(gone k.i));
             # `find c 0`: the place of the first copy of `g` written before `c` that `is` says it is, or null.
             earlier =
               is: g:
@@ -1710,7 +1710,7 @@ let
                 builtins.any (p: fate.${p} != null) (i.within or [ ])
               else
                 builtins.any (p: split.dropped p i) (i.within or [ ]);
-            delivered = c: fate.${c.place} == null && !(gone c.i);
+            delivered = c: fate.${c.place} == null && (!(c.i ? within) || !(gone c.i));
             # THE NAMES SET APART. Two copies in one instance, or two static ones, are compared by content, and
             # that may fail; copies in different instances are told apart by their digests. A name with such a
             # pair, and every name with a copy written inside a copy of one, has tables of its own (`split`), so
