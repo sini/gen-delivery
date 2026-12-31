@@ -1,8 +1,10 @@
-# ONE PROCESS CELL: the number of a copy that waits for a comparison that fails. A failure nothing catches
-# leaves its trace on stderr, where `tests-process.nix` reads the text beside it. In a file of its own, since an
-# attribute added to `tests-process-cells.nix` is a thunk of every cell in it.
+# TWO PROCESS CELLS, in a file of their own, since an attribute added to `tests-process-cells.nix` is a thunk of
+# every cell in it. The number of a copy that waits for a comparison that fails: a failure nothing catches leaves
+# its trace on stderr, where `tests-process.nix` reads the text beside it. And the cost of `n` derivations of one
+# output path, each inside the last, below a cut.
 {
   arm,
+  n,
   libSrc,
   genPreludeSrc,
   genIdentitySrc,
@@ -50,7 +52,7 @@ let
       merge = genMerge;
     };
   };
-  fixture = import ./asked-alone-fixture.nix {
+  deps = {
     inherit aspects genMerge;
     genDelivery = import libSrc {
       inherit
@@ -67,11 +69,39 @@ let
       T = aspectsAlgebra.term identity.hashIdentity;
     };
   };
+  fixture = import ./asked-alone-fixture.nix deps;
+  cuts = import ./cuts-fixture.nix deps;
 in
 {
   later-number = builtins.stringLength fixture.lastNumber;
   # the same number where the two values have names of their own
   later-number-two-names =
     (fixture.answers "laterTwoNames" (fixture.program "laterTwoNames" "unreadable")).own.q;
+  # the innermost holds what is cut, and the host has the first alone
+  nested-repeat =
+    let
+      derivation = includes: {
+        name = "d";
+        type = "derivation";
+        outPath = "/d";
+        T.marks = [ "d" ];
+        inherit includes;
+      };
+      r = cuts.run {
+        scopes.h = [ "a" ];
+        defs = [
+          {
+            a = {
+              without = [ "x" ];
+              includes = builtins.foldl' (inner: _: [ (derivation inner) ]) [ "x" ] (
+                builtins.genList (i: i) (builtins.fromJSON n)
+              );
+            };
+            x = cuts.m "x";
+          }
+        ];
+      };
+    in
+    builtins.length r.projected.nodes.h.classes.T;
 }
 .${arm}

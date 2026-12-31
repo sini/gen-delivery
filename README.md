@@ -141,6 +141,11 @@ guard, a function that throws or a reference into another tree there refuses not
 aspect still delivers it. Where several equal copies of a named value arrive as one, the copy leads on to what any
 of them still reaches. Ids do not change, and no item says that something was cut above it.
 
+A copy counts at the places it is written at, and for what it lists there. That matters for packages: two with one output
+path are equal to Nix although they include unlike things, and one can stand inside the other. The node has the first,
+which leads to what it includes itself. Another copy keeps such an include open below a cut only if it includes it too,
+and what only the other copy includes is dropped with it.
+
 *Successors are the union of all routes.* Following them from the roots gives what the node has. No answer about a
 single route is promised: with `a` cutting `x` above a shared `s`, and `b` listing `s` too, a walk from `a`'s item
 along `successors` goes on through `s` to `x`, which only `b` brought.
