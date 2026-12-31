@@ -1850,7 +1850,8 @@ let
             again = c: c.i.inst != copyOf.${fate.${c.place}}.i.inst;
             # What a kept copy includes for the instance it sits in: the target, and the key of the item it
             # hangs on. Equal copies name the same targets at the same positions. `deep` goes on into the named
-            # values written in the copy, but not into a name set apart, which asks for its own content alone.
+            # values written in the copy, but not into a name set apart, which asks for its own content alone, nor into
+            # one that is itself a repeat: it is delivered as another item, and its parts are that item's.
             partsIn =
               deep: item:
               builtins.concatLists (
@@ -1860,7 +1861,10 @@ let
                     let
                       c = contentItem item i site;
                     in
-                    if !(c ? k2) || (deep && !(apart ? ${c.k2})) then partsIn deep c else [ ]
+                    if !(c ? k2) || (deep && !(apart ? ${c.k2}) && fate.${placeOf c} or null == null) then
+                      partsIn deep c
+                    else
+                      [ ]
                   else if
                     site.kind == "local"
                     && facts.nodeData ? ${site.target}
