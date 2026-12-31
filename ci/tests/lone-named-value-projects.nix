@@ -199,16 +199,20 @@ in
 
   # The lone value holds a leaf that cannot be read, under a field nobody reads. It is alone at its name,
   # so comparing the copies of `n` computes no digest of it. RED where the group is keyed by the class id:
-  # `project` aborts with "attribute 'gone' missing". CONTROL: the same value without the copies.
+  # `project` aborts with "attribute 'gone' missing". Beside it, a leaf that throws catchably, and the
+  # CONTROL: the unreadable leaf without the copies.
   flake.tests.lone-named-value-projects.test-an-unread-leaf-stays-unread = {
     expr =
       let
-        leaf = named "p" {
-          T = {
-            marks = [ "p" ];
-            big = [ ({ }).gone ];
+        holding =
+          leaf:
+          named "p" {
+            T = {
+              marks = [ "p" ];
+              big = [ leaf ];
+            };
           };
-        };
+        unreadable = holding ({ }).gone;
         strings = genMerge.mkOption {
           type = genMerge.types.listOf genMerge.types.raw;
           default = [ ];
@@ -244,12 +248,15 @@ in
           };
       in
       {
-        besideCopies = F.inBoth read (program list two [ leaf ]);
+        besideCopies = F.inBoth read (program list two [ unreadable ]);
+        catchable = F.inBoth read (
+          program list two [ (holding (throw "gen-delivery test: the leaf was read")) ]
+        );
         alone = F.inBoth read (
           program [
             "a"
             "f"
-          ] { a = twin; } [ leaf ]
+          ] { a = twin; } [ unreadable ]
         );
       };
     expected =
@@ -262,6 +269,11 @@ in
       in
       {
         besideCopies = all [
+          "f"
+          "n"
+          "p"
+        ];
+        catchable = all [
           "f"
           "n"
           "p"
