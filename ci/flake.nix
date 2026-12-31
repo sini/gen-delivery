@@ -140,6 +140,8 @@
           inherit aspects;
           T = gen-aspects.inputs.gen-algebra.lib.term gen-aspects.inputs.gen-identity.lib.hashIdentity;
         };
+        # gen-aspects' programs of functions in a plain aspect's list, and what each scope must have.
+        ownWays = import "${gen-aspects}/ci/fixtures/own-ways.nix";
         # gen-aspects' own term formers, minted by its own gen-identity, for a guard body that reads
         # the context (a term crosses into gen-aspects' guard, so it is built by that pin's algebra).
         term =

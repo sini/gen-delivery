@@ -806,6 +806,87 @@ in
         pending = { };
       } "`decided.\"a\"` is a list that holds something other than an id";
     };
+  # A function in a plain aspect's list that an instance leads to. Where the relation gives a reason, the reason is
+  # the refusal; where no way of the node's own leads there, it is the sealed refusal, and nothing is opened first.
+  flake.testsError.own-ways =
+    let
+      F = import ./cuts-fixture.nix {
+        inherit
+          aspects
+          doorOver
+          genDelivery
+          genMerge
+          ;
+      };
+      inherit (F) cut inc m;
+      onHost = aspects.guard (aspects.pred.has "host");
+      build =
+        {
+          members,
+          values ? { },
+          # a function of the host that stands in `rel`'s list in place of the guard there
+          returned ? null,
+        }:
+        let
+          placed = if returned == null then { } else { r = { host, ... }: returned; };
+        in
+        builtins.length
+          (F.run {
+            inherit placed values;
+            scopes.h = members;
+            defs = [
+              {
+                x = m "x";
+                cutter = cut [ "x" ] // inc [ "rel" ];
+                rel = inc [ (doorOver placed).nodes.r or (onHost (m "r" // inc [ "x" ])) ];
+                w = inc [ (aspects.guard (aspects.pred.has "someone") (m "w")) ];
+              }
+            ];
+            fns = {
+              ofUser = { host, user, ... }: inc [ "rel" ];
+              fnW = { host, ... }: inc [ "w" ];
+              ofUserW = { host, user, ... }: inc [ "w" ];
+            };
+          }).projected.nodes.h.classes.T;
+      opened = throw "opened";
+      sealedAt =
+        a: exactly (builtins.replaceStrings [ "aspect 'a'" ] [ "aspect '${a}'" ] (sealedInclude "0"));
+      # A lazy thrower: `returned` itself, or a class in it.
+      below-a-user = p: {
+        expr = build (p // { members = [ "ofUser" ]; });
+        expectedError.msg = sealedAt "rel";
+      };
+    in
+    {
+      test-an-uncovered-function-refuses-with-the-relations-reason = {
+        expr = build {
+          members = [
+            "cutter"
+            "ofUser"
+          ];
+        };
+        expectedError.msg = "^gen-aspects\\.instancesFor \\(node 'h'\\): function-uncovered: the function at 'rel/includes/[^']*' is reached on a way of this node's own, .* 'x', included at 'aspect-instance:[0-9a-f]{64}', would be missing, .*$";
+      };
+      test-an-undecided-function-refuses-with-the-relations-reason = {
+        expr = build { members = [ "fnW" ]; };
+        expectedError.msg = "^gen-aspects\\.instancesFor \\(node 'h'\\): function-undecided: no condition decides the function at 'w/includes/[^']*', .* it tests `someone`, .*$";
+      };
+      test-an-undecided-function-below-a-user-refuses-as-sealed = {
+        expr = build { members = [ "ofUserW" ]; };
+        expectedError.msg = sealedAt "w";
+      };
+      test-below-a-user-the-host-stays-closed = below-a-user { values.host = opened; };
+      test-below-a-user-the-user-stays-closed = below-a-user { values.user = opened; };
+      test-below-a-user-the-class-of-the-function-stays-closed = below-a-user {
+        returned.T = opened;
+      };
+      test-below-a-user-the-body-of-the-function-stays-closed = below-a-user {
+        returned = {
+          includes = opened;
+        };
+      };
+    };
+
   flake.testsError = {
     test-unhandled-element-at-source = {
       expr = (import ./element-fixture.nix { inherit aspects withAspects genMerge; }).count { } [ "a" ];

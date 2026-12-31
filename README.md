@@ -108,11 +108,12 @@ members, in declared order:
   it there (a member omitted from the scope, another tree), or its condition tests a coordinate that no
   entry of the relation's `suppliers` supplies, which is refused rather than called FALSE. The message
   lists the coordinates the condition tests, so a misspelt name is read there. Where the relation says why
-  it left a reach undecided (`undecided`), that text is the refusal. `declined` decides only that choice, and
+  it left a reach undecided (`undecided`), that text is the refusal; so it is where a function in a plain aspect's
+  list is decided by no condition, or where the node's own way to it cuts what another way would still bring. `declined` decides only that choice, and
   is never folded, counted or ordered;
 - a guard written at an include position is an **anonymous parametric declaration**, keyed at that
   position: gen-aspects publishes it as a node with an edge from its host, and it is delivered
-  through its instances like a named guard. It is delivered where the node's own static closure reaches it; reached only from inside an instance body, through a plain aspect, its site keeps the sealed refusal, since its binding under that occurrence is not yet decided. A named guard included by value is an edge to that
+  through its instances like a named guard. It is delivered where a way of the node's own reaches it: its static closure, or one through instances that received only what the node itself holds, which the relation decides (gen-aspects, "A function in a plain aspect's list"). Reached only below an instance that received something else, its site keeps the sealed refusal, since its binding under that occurrence is not yet decided. A named guard included by value is an edge to that
   guard. An include element that is **neither a reference nor inline aspect content** is refused by
   name: a guard carrier (a split aspect's value) included by value, or a guard left in an instance
   body, has no declaration the relation can hold an instance of; any other value there (a list, a
