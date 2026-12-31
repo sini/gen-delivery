@@ -415,6 +415,31 @@ in
         one-route-is-free-of-each = "a b s x y";
       };
     };
+    # A member is reached with nothing cut before any function has run; one that cuts what the member holds
+    # takes nothing from it, whichever is listed first.
+    test-a-member-keeps-what-a-function-cuts = {
+      expr =
+        let
+          with' =
+            h:
+            both (
+              withFns (_: { f = { host, ... }: through "f" "s" // cut [ "x" ]; }) h (_: {
+                s = through "s" "x";
+              })
+            );
+        in
+        {
+          listed = with' [
+            "s"
+            "f"
+          ];
+          not-listed = with' [ "f" ];
+        };
+      expected = {
+        listed = "f s x";
+        not-listed = "f s";
+      };
+    };
     test-routes-that-differ = {
       expr = {
         x-comes-by-a-route-that-cuts-y = routesDiffer [ ];
