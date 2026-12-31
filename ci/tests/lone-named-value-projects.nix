@@ -197,6 +197,129 @@ in
     };
   };
 
+  # The lone value holds a leaf that cannot be read, under a field nobody reads. It is alone at its name,
+  # so comparing the copies of `n` computes no digest of it. RED where the group is keyed by the class id:
+  # `project` aborts with "attribute 'gone' missing". CONTROL: the same value without the copies.
+  flake.tests.lone-named-value-projects.test-an-unread-leaf-stays-unread = {
+    expr =
+      let
+        leaf = named "p" {
+          T = {
+            marks = [ "p" ];
+            big = [ ({ }).gone ];
+          };
+        };
+        strings = genMerge.mkOption {
+          type = genMerge.types.listOf genMerge.types.raw;
+          default = [ ];
+        };
+        # reads `marks` and never `big`
+        marks =
+          t:
+          if t == null then
+            [ ]
+          else
+            (genMerge.evalModuleTree { } [
+              {
+                options.marks = strings;
+                options.big = strings;
+              }
+              t
+            ]).config.marks;
+        read =
+          r:
+          let
+            inherit (r.projected.membershipGraph.h) items;
+          in
+          {
+            membership = F.sort (
+              builtins.concatMap (k: marks (items.${k}.entry.T or null)) (builtins.attrNames items)
+            );
+            project = F.sort (builtins.concatMap marks r.projected.nodes.h.classes.T);
+            realize =
+              F.sort
+                (genDelivery.realize { } {
+                  T = { modules, ... }: builtins.concatMap marks modules;
+                } r.projected).T.h;
+          };
+      in
+      {
+        besideCopies = F.inBoth read (program list two [ leaf ]);
+        alone = F.inBoth read (
+          program [
+            "a"
+            "f"
+          ] { a = twin; } [ leaf ]
+        );
+      };
+    expected =
+      let
+        all = v: {
+          membership = v;
+          project = v;
+          realize = v;
+        };
+      in
+      {
+        besideCopies = all [
+          "f"
+          "n"
+          "p"
+        ];
+        alone = all [
+          "f"
+          "n"
+          "p"
+        ];
+      };
+  };
+
+  # CONTROL for the other view: the membership graph names its items by position, so its copy numbers are
+  # counted over class ids. `twill`'s two integers differ and `skein`'s float makes them one id. RED where
+  # both views count by the item id: the graph's later copy loses its number.
+  flake.tests.lone-named-value-projects.test-the-graph-numbers-differing-copies = {
+    expr =
+      let
+        twill = x: {
+          name = "twill";
+          T.counts = [ x ];
+        };
+        r = F.run {
+          scopes = {
+            h = [ ];
+            bolt = [ "bolt" ];
+            skein = [ "skein" ];
+          };
+          defs = [
+            {
+              bolt.includes = [
+                (twill 9007199254740993)
+                (twill 9007199254740992)
+              ];
+              skein.includes = [ (twill 9007199254740992.0) ];
+            }
+          ];
+        };
+        inherit (r.projected.membershipGraph.bolt) items;
+        numbers = es: F.sort (map (e: toString (e.copy or 0)) es);
+      in
+      {
+        project = numbers r.projected.nodes.bolt.elementIds.T;
+        membership = numbers (map (k: items.${k}.eid) (builtins.attrNames items));
+      };
+    expected = {
+      project = [
+        "0"
+        "1"
+      ];
+      membership = [
+        "0"
+        "0"
+        "1"
+      ];
+    };
+  };
+
   # Nobody lists `boom`, so it is not opened; listed, it is (the control).
   flake.tests.lone-named-value-projects.test-an-unasked-aspect-stays-unread = {
     expr =
