@@ -242,7 +242,8 @@ without a key (gen-bind `wrapIdentity { isAnon = true; }`).
 **One graph, two views.** `membershipGraph.<node>` is not a second record of who has what. It is the
 part of the same relation that this node reaches, and it reads another node only where the answer
 depends on it. Where both views answer, the answer is the same, and what is undecided in one is
-undecided in the other.
+undecided in the other. Where two copies of a value have to be compared and the comparison itself fails (an
+`abort` or a missing attribute, not a `throw`), the node's membership is refused, as `project` refuses.
 
 **Which graph to read.** Ordinary delivery, `occurrenceIds`, `occurrenceGraph` and the full instance
 maps check the fleet. They share one full read. They pay no traversal per receiver for the separate

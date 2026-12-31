@@ -74,6 +74,40 @@ let
     "gen-delivery: realize: extraModules.a.m addresses a node with no declared a content — a delivery "
     + "class realizes only on declared content, so a does not realize there and the extras would be dropped";
 
+  # one host whose function writes two copies of one value, each with a leaf that aborts when compared
+  comparisonFails =
+    let
+      F = import ./cuts-fixture.nix {
+        inherit
+          aspects
+          doorOver
+          genDelivery
+          genMerge
+          ;
+      };
+      # one function both copies hold, so the comparison goes on past it to the leaf
+      shared = x: x;
+      v = leaf: {
+        name = "p";
+        T = {
+          marks = [ "p" ];
+          a = shared;
+          big = [ leaf ];
+        };
+      };
+      unreadable = _: v (abort "gen-delivery test: the leaf was compared");
+    in
+    F.run {
+      scopes.h = [ "f" ];
+      fns.f =
+        { host, ... }:
+        F.inc [
+          (unreadable 0)
+          (unreadable 1)
+        ];
+      defs = [ { } ];
+    };
+
   # ── THE INCLUDE CLOSURE'S REFUSALS ── one tree per refusal, over a raw `hosts` attrset so a member
   # can be written as something other than a string. The expression forces the node's populated
   # classes, a query over the lists, which is where the closure is walked: every declared class is a
@@ -1705,6 +1739,24 @@ in
         read = p: p.aspects;
       } [ "Pplaced" ]) null;
       expectedError.msg = exactly "gen-delivery: project: order must be \"shortlex\" or \"preorder\", got int";
+    };
+
+    # A value the mint refuses, written twice into one node and built apart: the two are compared, and
+    # where the comparison itself fails the node's membership is refused, as `project` refuses it (README,
+    # "One graph, two views").
+    test-a-comparison-that-fails-refuses-the-membership-graph = {
+      expr = builtins.attrNames comparisonFails.projected.membershipGraph.h.items;
+      expectedError = {
+        type = "Abort";
+        msg = "gen-delivery test: the leaf was compared";
+      };
+    };
+    test-a-comparison-that-fails-refuses-project = {
+      expr = builtins.length comparisonFails.projected.nodes.h.classes.T;
+      expectedError = {
+        type = "Abort";
+        msg = "gen-delivery test: the leaf was compared";
+      };
     };
   };
 }

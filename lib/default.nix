@@ -1997,9 +1997,25 @@ let
         ];
       # Two items of one receiver's table are the same copy: one id, and where a static class holds
       # them, gen-aspects' `sameCopy` over their sightings.
+      #
+      # Content the mint refuses has no digest, so `sameCopy` cannot say for two applied copies of it. It is
+      # one class within its instance (gen-aspects `classing`), and `project` reads that class as the item's
+      # id. Rooted, the id is the written position, so the class id is asked here, and only for such a pair.
       sameItem =
         a: b:
-        (rooted || a.id == b.id) && (!(a ? sighting) || aspects.sameCopy (sightingOf a) (sightingOf b));
+        (rooted || a.id == b.id)
+        && (
+          !(a ? sighting)
+          || aspects.sameCopy (sightingOf a) (sightingOf b)
+          || (
+            rooted
+            && a.inst != null
+            && a.inst == b.inst
+            && a.digest == null
+            && b.digest == null
+            && a.cid == b.cid
+          )
+        );
       sightingOf =
         item:
         let
