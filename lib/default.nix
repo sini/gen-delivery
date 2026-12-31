@@ -1694,20 +1694,18 @@ let
                     j: k:
                     if k == j then
                       null
-                    else if
-                      if apart == { } || !(apart ? ${(at j).i.k2}) then
-                        fate.${(at k).place} == null && sameItem (at k).i (at j).i && !(gone (at k).i)
-                      else
-                        split.repeats (at k) (at j)
-                    then
+                    else if fate.${(at k).place} == null && sameItem (at k).i (at j).i && !(gone (at k).i) then
                       (at k).place
                     else
                       find j (k + 1);
                 in
-                builtins.genList (j: {
-                  name = (at j).place;
-                  value = find j 0;
-                }) (builtins.length g)
+                if apart != { } && apart ? ${(at 0).i.k2} then
+                  split.fateOf g
+                else
+                  builtins.genList (j: {
+                    name = (at j).place;
+                    value = find j 0;
+                  }) (builtins.length g)
               ) (builtins.attrValues candidates)
             );
             gone = i: builtins.any (p: fate.${p} != null) (i.within or [ ]);
@@ -2093,12 +2091,8 @@ let
                           null
                       );
                   in
-                  builtins.toJSON (of (contentOf c.i) (itemSites c.i))
+                  if itemSites c.i == [ ] then null else builtins.toJSON (of (contentOf c.i) (itemSites c.i))
                 );
-                alikeInShape =
-                  a: b:
-                  builtins.length (itemSites a) == builtins.length (itemSites b)
-                  && (itemSites a == [ ] || shape.${placeOf a} == shape.${placeOf b});
                 # The copy in another instance that this one repeats, or itself.
                 like = byPlace (
                   c:
@@ -2399,15 +2393,36 @@ let
                   if (name.sure && p == h.place) || gone c.i then ik h.i else name.keys.${p}
                 );
                 # A digest is asked before what became of the earlier copy, and a shape before either.
-                repeats =
-                  k: j:
-                  (
-                    if k.i.inst != j.i.inst then
-                      sameItem k.i j.i && fate.${k.place} == null
-                    else
-                      alikeInShape k.i j.i && fate.${k.place} == null && sameItem k.i j.i
-                  )
-                  && !(gone k.i);
+                fateOf =
+                  g:
+                  map (c: {
+                    name = c.place;
+                    value =
+                      let
+                        inherit (c) i;
+                        mine = shape.${c.place};
+                        find =
+                          n:
+                          let
+                            k = builtins.elemAt g n;
+                          in
+                          if k.place == c.place then
+                            null
+                          else if
+                            (
+                              if k.i.inst != i.inst then
+                                sameItem k.i i && fate.${k.place} == null
+                              else
+                                shape.${k.place} == mine && fate.${k.place} == null && sameItem k.i i
+                            )
+                            && !(gone k.i)
+                          then
+                            k.place
+                          else
+                            find (n + 1);
+                      in
+                      find 0;
+                  }) g;
                 # For what the node reaches without its repeats: each copy is walked at its own place, and the one it
                 # is like. A copy like one in another instance leads to no part of its own, unless a cut makes the
                 # kept one lead on from every place.
