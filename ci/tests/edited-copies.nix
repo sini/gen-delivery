@@ -22,6 +22,7 @@ let
     members
     marksOf
     try
+    words
     ;
   make =
     list:
@@ -226,12 +227,36 @@ in
           ]
         ];
       };
-    # A priority on a whole class of a copy ends at the copy, and one of its original at the original.
-    test-a-forced-class-in-a-copy-ranks-nothing-beside-it =
+    # A property on a whole class of a copy is the copy's alone, and one of its original is the original's: what they give is what
+    # a declared aspect gives, and another aspect at the same receiver keeps its own. Beside its original the first body counts.
+    test-a-property-on-a-whole-class-of-a-copy-ends-at-the-copy =
       let
-        force = name: { T = genMerge.mkForce { marks = [ name ]; }; };
+        inherit (genMerge)
+          mkBefore
+          mkDefault
+          mkForce
+          mkIf
+          mkMerge
+          ;
+        new = (m "new").T;
+        weak = (m "weak").T;
+        written = {
+          force = mkForce new;
+          default = mkDefault new;
+          condition = mkIf true (mkForce new);
+          merge = mkMerge [ new ];
+          mergeForce = mkMerge [
+            (mkForce new)
+            weak
+          ];
+          mergeImports = mkMerge [
+            { imports = [ new ]; }
+            (mkDefault weak)
+          ];
+          before = mkBefore new;
+        };
         at =
-          role: copy:
+          role: list:
           let
             a = result.values.aspects;
             result = run {
@@ -241,48 +266,113 @@ in
                 {
                   inherit role;
                   other = m "other";
-                  box = inc [
-                    (copy a)
-                    "other"
-                  ];
+                  box = inc (list a);
                 }
               ];
             };
+            rooted = via result;
+            plain = sort (builtins.concatMap marksOf (result.projectWith { }).nodes.h.classes.T);
           in
-          [
-            (via result)
-            (sort (builtins.concatMap marksOf (result.projectWith { }).nodes.h.classes.T))
-          ];
-        both = [
-          [
-            "new"
-            "other"
-          ]
-          [
-            "new"
-            "other"
-          ]
+          words (if rooted == plain then rooted else { inherit rooted plain; });
+        old = m "old";
+        copies = T: [
+          (at old (a: [
+            (a.role // { inherit T; })
+            a.other
+          ]))
+          (at old (a: [
+            (a.role // { inherit T; })
+            a.role
+            a.other
+          ]))
+          (at old (a: [
+            a.role
+            (a.role // { inherit T; })
+            a.other
+          ]))
+          (at { inherit T; } (a: [
+            (a.role // old)
+            a.other
+          ]))
+          (at { inherit T; } (a: [
+            a.role
+            a.other
+          ]))
         ];
       in
       {
-        expr = [
-          (at (m "old") (a: a.role // force "new"))
-          (at (m "old") (
-            a:
-            a.role
-            // {
-              T = genMerge.mkMerge [
-                (force "new").T
-                (m "weak").T
-              ];
+        expr = builtins.mapAttrs (_: copies) written // {
+          off = copies (mkMerge [ (mkIf false new) ]);
+        };
+        expected =
+          builtins.mapAttrs (_: _: [
+            "new other"
+            "new other"
+            "old other"
+            "old other"
+            "new other"
+          ]) written
+          // {
+            off = [
+              "other"
+              "other"
+              "old other"
+              "old other"
+              "other"
+            ];
+          };
+      };
+    # The members' order says which body an aspect has where a copy and its original are both in reach, and nothing else. A
+    # peer that is refused is asked nothing.
+    test-nodes-with-one-member-set-keep-their-own-order =
+      let
+        result = run {
+          scopes = {
+            a = [
+              "left"
+              "role"
+              "other"
+            ];
+            b = [
+              "role"
+              "left"
+              "other"
+            ];
+            c = [
+              "other"
+              "left"
+              "role"
+            ];
+            d = [
+              "clash"
+              "role"
+            ];
+          };
+          keyed = false;
+          defs = [
+            {
+              role = m "old";
+              other = m "other";
+              left = inc [ (result.values.aspects.role // m "new") ];
+              clash = inc [ (added result.values.aspects) ];
+              added = m "added";
             }
-          ))
-          (at (force "old") (a: a.role // m "new"))
+          ];
+        };
+        inherit (result.projectWith { }) nodes;
+      in
+      {
+        expr = map (h: words (try (sort (builtins.concatMap marksOf nodes.${h}.classes.T)))) [
+          "a"
+          "b"
+          "c"
+          "d"
         ];
         expected = [
-          both
-          both
-          both
+          "new other"
+          "old other"
+          "new other"
+          "REFUSED"
         ];
       };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
@@ -352,6 +442,16 @@ in
         (a: a.role // inc [ a.added ])
         (a: a.role // inc [ ])
         (a: a.role // m "new" // inc [ a.added ])
+        (a: removeAttrs a.role [ "T" ])
+        (a: removeAttrs a.role [ "includes" ])
+        (
+          a:
+          removeAttrs a.role [
+            "T"
+            "includes"
+          ]
+        )
+        (a: removeAttrs a.role [ "T" ] // { inherit (a.role) T; })
       ];
       expected = [
         (both [ "h" ] [ ])
@@ -363,6 +463,10 @@ in
         (both "REFUSED" [ ])
         (both "REFUSED" [ ])
         (both [ "added" "new" ] [ ])
+        (both "REFUSED" [ ])
+        (both "REFUSED" [ ])
+        (both [ ] [ ])
+        (both [ "h" ] [ ])
       ];
     };
     test-a-replaced-class-and-list-stay-unread-beside-a-class-function = {
