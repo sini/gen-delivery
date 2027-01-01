@@ -1765,13 +1765,17 @@ let
                   else
                     null;
               in
-              if (first ? given || x ? given) && field != null then
-                throw "gen-delivery: project: receiver '${toString n}' reaches '${x.key}' at '${first.place}' and '${x.place}' with different ${field}. Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `a.fresh`."
-              else
+              if !(first ? given || x ? given) then
                 seen
+              else if field != null then
+                throw "gen-delivery: project: ${
+                  if n == null then "a receiver" else "receiver '${n}'"
+                } reaches '${x.key}' at '${first.place}' and '${x.place}' with different ${field}. Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `config.aspects.fresh`."
+              else
+                seen // { "%" = null; }
             else
               builtins.foldl' visit (seen // { ${x.key} = x; }) (kids x);
-          all = builtins.foldl' visit { } (
+          met = builtins.foldl' visit { } (
             map (key: {
               inherit key;
               place = "member ${key}";
@@ -1780,10 +1784,14 @@ let
               if n == null then [ ] else applied (if rooted then reachesAt n else instances.reaches.${n} or { })
             )
           );
+          all = if met ? "%" then builtins.removeAttrs met [ "%" ] else met;
         in
         {
           S = builtins.mapAttrs (_: _: false) all;
           bodies = prelude.filterAttrs (_: x: x ? given) all;
+          # Whether an aspect was met twice, once as a copy: then the order of the members decides which body is here. An
+          # id escapes its `%`, so none is that key.
+          ordered = met ? "%";
         };
       closureAt = builtins.mapAttrs (n: v: closeOver n (map (memberId n) (v.aspects or [ ]))) nodes;
       bodiesAt =
@@ -3382,14 +3390,34 @@ let
         item: anchor:
         item.givenSites or (if item ? given then item.sites else facts.includeSitesOf.${anchor});
       # The entries of the facts vertices S holds, in name order.
-      # A priority on a whole class ends at the copy, as it does in the class option of a declared aspect.
-      ended =
-        key: v:
-        let
-          said = (aspects.classContentsOf true { ${key} = null; } { ${key} = v; }).${key};
-        in
-        if builtins.isAttrs said then said.module else v;
+      # A class that the edit took away while the function written there stands in the list is refused where it is asked.
+      takesAway =
+        value@{
+          includes ? [ ],
+          ...
+        }:
+        includes != [ ]
+        && builtins.any (
+          e: builtins.isAttrs e && e ? writtenAtClassKey && !(value ? ${e.writtenAtClassKey})
+        ) includes;
+      takenAway =
+        id: value:
+        builtins.listToAttrs (
+          map
+            (e: {
+              name = e.writtenAtClassKey;
+              value = throw "gen-delivery: project: supplied aspect '${id}' takes class '${e.writtenAtClassKey}' away, and the function written there still stands in its includes list. Declare the changed aspect separately and include that declaration.";
+            })
+            (
+              builtins.filter (
+                e: builtins.isAttrs e && e ? writtenAtClassKey && !(value ? ${e.writtenAtClassKey})
+              ) value.includes
+            )
+        );
       suppliedEntry =
+        id: value:
+        if takesAway value then suppliedKeys id value // takenAway id value else suppliedKeys id value;
+      suppliedKeys =
         id: value:
         let
           checked =
@@ -3408,7 +3436,8 @@ let
         // builtins.mapAttrs (
           key: v:
           if published.suppliedClass id value key v == null then
-            if v ? _type then ended key (checked key v) else checked key v
+            # A property on a whole class ends at the copy, as it does in the class option of a declared aspect.
+            if v ? _type then published.optionValue key (checked key v) else checked key v
           else
             throw "gen-delivery: project: supplied aspect '${id}' ${
               published.suppliedClass id value key v
@@ -3910,10 +3939,11 @@ let
       # A static reach's facts: its set, O's table over it (the one table both O and the counts read),
       # and the table's count per declared class. Null when S meets a guard leaf: its instances live
       # at the reaching node's own scope.
-      staticFacts =
-        start:
+      staticFacts = start: factsOver (closeOver null start);
+      factsOver =
+        closure:
         let
-          inherit (closeOver null start) S bodies;
+          inherit (closure) S bodies;
           names = builtins.filter (v: facts.nodeData ? ${v}) (builtins.attrNames S);
         in
         if cutKeys != [ ] && builtins.seq (answeredAt null S) false then
@@ -3965,9 +3995,32 @@ let
       # One member's reach, shared by every node whose member list is that one vertex.
       staticAt = builtins.mapAttrs (v: _: staticFacts [ v ]) facts.nodeData;
       # A member set's key: its member vertex ids, sorted and deduplicated (`setOf`'s names), since
-      # `S` depends on neither the order nor the repetition of the members. A key is graph identity
-      # only: no user value is forced or rendered to make it.
-      setKeyOf = ids: builtins.toJSON ids;
+      # `S` depends on neither the order nor the repetition of the members, unless an edited copy and another value of its
+      # aspect are both in reach (`byOrder`). A key is graph identity only: no user value is forced or rendered to make it.
+      setKeyOf = ids: builtins.toJSON (builtins.attrNames (setOf ids));
+      # The facts of one member list, where its order decides which body an aspect has. The keys ask no closure, so a
+      # peer's stays unread.
+      byOrder =
+        let
+          lists = builtins.listToAttrs (
+            builtins.concatMap (
+              nodeName:
+              if setKeyAt.${nodeName} == null then
+                [ ]
+              else
+                let
+                  ids = map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects;
+                in
+                [
+                  {
+                    name = builtins.toJSON ids;
+                    value = staticFacts ids;
+                  }
+                ]
+            ) (builtins.attrNames nodes)
+          );
+        in
+        nodeName: lists.${builtins.toJSON (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects)};
       # Each selected node's member-set key, made once per node and read both by the memo's domain and
       # by the node's own lookup. Null where the node takes no several-member entry:
       # it is on the per-node strata, it has one member, or a member does not resolve, which then
@@ -3998,7 +4051,16 @@ let
             [
               {
                 name = setKeyAt.${nodeName};
-                value = staticFacts (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects);
+                value =
+                  let
+                    closure = closeOver null (
+                      builtins.attrNames (setOf (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects))
+                    );
+                  in
+                  {
+                    inherit (closure) ordered;
+                    facts = factsOver closure;
+                  };
               }
             ]
         ) (builtins.attrNames nodes)
@@ -4008,12 +4070,18 @@ let
         if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
           null
         else if setKeyAt.${nodeName} != null then
-          staticBySet.${setKeyAt.${nodeName}}
+          if staticBySet.${setKeyAt.${nodeName}}.ordered then
+            byOrder nodeName
+          else
+            staticBySet.${setKeyAt.${nodeName}}.facts
         else
           let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
           in
-          if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
+          if builtins.length ids == 1 then
+            staticAt.${builtins.head ids}
+          else
+            staticBySet.${setKeyOf ids}.facts;
       # A PRIORITY ON A WHOLE CLASS RANKS THE INSTANCES OF ONE DEFINITION AT THIS NODE, and ends there (ADR-0029): a
       # function of the user has one for each, and the strongest of them stands. The instances that it outranks
       # deliver an empty module, as `entryOf` does, so the lists stay positional. Asked of class `a` where an

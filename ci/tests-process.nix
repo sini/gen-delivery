@@ -687,9 +687,16 @@
           # shellcheck disable=SC2154
           [ $((nested32 - nested16)) -le $((3 * (nested16 - nested8))) ] \
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
+          # member-orders: hosts with one member set share its static facts in whatever order each lists them, where no
+          # aspect is in reach both as a copy and otherwise.
+          at member-orders 32 512; oneOrder=$thunks
+          at member-orders-rotated 32 512
+          echo "member-orders: $oneOrder thunks for 16 hosts in one order, $thunks with each in its own"
+          [ "$thunks" -le $((oneOrder + 16)) ] \
+            || die member-orders "hosts that list the same members in another order share nothing: $thunks thunks against $oneOrder"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "172" ] || die runner "expected 172 evaluations, ran $ran"
-          echo "tests-process: 47 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "174" ] || die runner "expected 174 evaluations, ran $ran"
+          echo "tests-process: 48 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
