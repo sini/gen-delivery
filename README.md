@@ -262,6 +262,10 @@ part of the same relation that this node reaches, and it reads another node only
 depends on it. Where both views answer, the answer is the same, and what is undecided in one is
 undecided in the other.
 
+For a listed receiver, its row in `instances.byNode` is the authority. To alter a relation by hand,
+edit that receiver's row. A change to a fleet map alone is not read by delivery from that row.
+Two receivers can see different placed guards under the same instance id, so join each guard to its instance by receiver and instance id.
+
 **A comparison that cannot be made.** Two copies of a named value that one instance holds, or that two static
 aspects write, are compared by their content. That can fail in a way nothing catches: an `abort` or a missing
 attribute in a leaf (a `throw` only makes them two). `project` then refuses the node. `membershipGraph` asks

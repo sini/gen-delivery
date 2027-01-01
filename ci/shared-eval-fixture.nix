@@ -155,31 +155,70 @@ let
   # Views the cells read beside the relation, each a defect a producer could ship.
   # `remint`: b's S under a fresh id carrying the same vertex (a per-entity re-mint).
   sA = builtins.head rel.reaches.a.s;
+  remintId = "aspect-instance:remint-b";
   remint = rel // {
-    vertices = rel.vertices // {
-      "aspect-instance:remint-b" = rel.vertices.${sA};
-    };
-    instantiates = rel.instantiates // {
-      "aspect-instance:remint-b" = [ "s" ];
-    };
-    reaches = rel.reaches // {
-      b = rel.reaches.b // {
-        s = [ "aspect-instance:remint-b" ];
+    byNode = rel.byNode // {
+      b = rel.byNode.b // {
+        vertices = rel.byNode.b.vertices // {
+          ${remintId} = rel.byNode.a.vertices.${sA};
+        };
+        instantiates = rel.byNode.b.instantiates // {
+          ${remintId} = [ "s" ];
+        };
+        sites = rel.byNode.b.sites // {
+          ${remintId} = rel.byNode.a.sites.${sA};
+        };
+        reaches = rel.byNode.b.reaches // {
+          s = [ remintId ];
+        };
       };
     };
   };
-  # `merged`: every entity reads a's E vertex (an instance-key merge).
+  # Every entity reads a's E vertex.
+  eOf = n: builtins.head rel.byNode.${n}.reaches.e;
+  eA = eOf "a";
   merged = rel // {
-    reaches = builtins.mapAttrs (_: r: r // { e = rel.reaches.a.e; }) rel.reaches;
+    byNode = builtins.mapAttrs (
+      _: row:
+      row
+      // {
+        vertices = row.vertices // {
+          ${eA} = rel.byNode.a.vertices.${eA};
+        };
+        instantiates = row.instantiates // {
+          ${eA} = rel.byNode.a.instantiates.${eA};
+        };
+        sites = row.sites // {
+          ${eA} = rel.byNode.a.sites.${eA};
+        };
+        reaches = row.reaches // {
+          inherit (rel.byNode.a.reaches) e;
+        };
+      }
+    ) rel.byNode;
   };
-  # `rotated`: every E vertex keeps its id and holds another entity's application (a → b → c → a).
-  eOf = n: builtins.head rel.reaches.${n}.e;
+  # Every E vertex keeps its id and holds another entity's application.
+  rotate = {
+    a = "b";
+    b = "c";
+    c = "a";
+  };
   rotated = rel // {
-    vertices = rel.vertices // {
-      ${eOf "a"} = rel.vertices.${eOf "b"};
-      ${eOf "b"} = rel.vertices.${eOf "c"};
-      ${eOf "c"} = rel.vertices.${eOf "a"};
-    };
+    byNode = builtins.mapAttrs (
+      n: row:
+      let
+        next = rotate.${n};
+      in
+      row
+      // {
+        vertices = row.vertices // {
+          ${eOf n} = rel.byNode.${next}.vertices.${eOf next};
+        };
+        sites = row.sites // {
+          ${eOf n} = rel.byNode.${next}.sites.${eOf next};
+        };
+      }
+    ) rel.byNode;
   };
 
   # The cold arm (design §4 cell 1): the registry desugared per entity. Each parametric P an entity
