@@ -1061,30 +1061,124 @@ let
               { }
           )
           // copyKey;
-      # The successor rule, in site order: O's `includes` edges.
-      succ =
+      # THE FUNCTIONS WRITTEN IN AN INSTANCE'S BODY, BY PLACE. The first place that holds one carries the edge to all of them
+      # (gen-aspects `partedSites`), and the delivered order follows it. The graph says of each place what is written
+      # there, as the relation does for each occurrence (`parts`), here for any of them: `<instance>.<place> = [ <instance
+      # of a function> ]`. Asked only of an instance that holds such functions (`byPlace`).
+      partPlaces = builtins.mapAttrs (
+        nodeName: _:
+        let
+          inherit (rowOf nodeName) occurrences;
+        in
+        builtins.mapAttrs
+          (
+            _: os:
+            builtins.zipAttrsWith (_: ks: map (k: occurrences.${k}.instance) (builtins.concatLists ks)) (
+              map (o: o.parts) os
+            )
+          )
+          (
+            builtins.groupBy (o: o.instance) (
+              builtins.filter (o: o.instance != null) (builtins.attrValues occurrences)
+            )
+          )
+      ) nodes;
+      rowOf = nodeName: if rooted then rows.${nodeName} else instances.byNode.${nodeName} or { };
+      byPlace =
         nodeName: item:
-        builtins.concatLists (
-          prelude.imap0 (
-            i: site:
-            if cutting && site.kind == "local" && hasCuts nodeName && liveAt nodeName item site == [ ] then
-              [ ]
-            else if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
-              siteRefusal item i (site // { kind = "sealed"; })
-            else if site.kind == "local" then
-              # what a kept copy leads to here, for all its copies (`tableFor`)
-              if cutting && (item.places or null) != null && site.target != "" then
-                reachFrom nodeName (liveAt nodeName item site) site.target
+        item.inst != null
+        && ((rowOf nodeName).vertices.${item.inst} or { }) ? parts
+        && (rowOf nodeName) ? occurrences;
+      # `succ` as the graph shows it. A copy that stands for several has what is written at the place of each.
+      shown =
+        nodeName: item:
+        if !(byPlace nodeName item) then
+          succ nodeName item
+        else
+          let
+            inBody = builtins.concatStringsSep "" (map (j: "includes/${toString j}/") item.pos);
+            copies =
+              if cutting && (item.places or null) != null then
+                map (p: {
+                  places = partPlaces.${nodeName}.${p.inst} or { };
+                  at = "${prelude.removePrefix "${p.inst}/" "${p.place}/"}";
+                }) (builtins.filter (p: p.inst != null) item.places)
               else
-                item.parts.${site.target} or (reach nodeName item.inst site.target)
-            else if site.kind == "content" then
-              [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
-            else if site.kind == "sealed" then
-              undecidedPart nodeName item (siteRefusal item i site)
-            else
-              siteRefusal item i site
-          ) (itemSites item)
-        );
+                [
+                  {
+                    places = partPlaces.${nodeName}.${item.inst} or { };
+                    at = inBody;
+                  }
+                ];
+            known = builtins.listToAttrs (
+              builtins.concatMap (
+                c:
+                map (name: {
+                  inherit name;
+                  value = true;
+                }) (builtins.concatLists (builtins.attrValues c.places))
+              ) copies
+            );
+          in
+          let
+            own = builtins.head (rowOf nodeName).instantiates.${item.inst};
+            # of what the edge leads to, what stands at the site `i`
+            writtenAt =
+              i:
+              let
+                here = builtins.concatMap (c: c.places."${c.at}includes/${toString i}" or [ ]) copies;
+              in
+              builtins.filter (x: builtins.elem x.inst here);
+            unplaced = builtins.filter (x: !(known ? ${toString x.inst}));
+            # the edge holds the aspect itself as well, where the body names it
+            itself = map (x: x.inst) (unplaced (reach nodeName item.inst own));
+            brought = led: builtins.filter (x: !(builtins.elem x.inst itself)) (unplaced led);
+          in
+          builtins.concatLists (
+            prelude.imap0 (
+              i: site:
+              let
+                led = succAt nodeName item i site;
+              in
+              if site.kind == "local" && site.part or false then
+                # and what other copies of it brought (`broughtTo`)
+                writtenAt i led ++ (if item ? parts then brought led else [ ])
+              # an include that names the aspect itself leads to none of them
+              else if site.kind == "local" && site.target == own then
+                unplaced led
+              else if site.kind == "content" && site.part or false then
+                led
+                ++ writtenAt i (
+                  succAt nodeName item i {
+                    kind = "local";
+                    target = own;
+                    part = true;
+                  }
+                )
+              else
+                led
+            ) (itemSites item)
+          );
+      # The successor rule, in site order: O's `includes` edges.
+      succ = nodeName: item: builtins.concatLists (prelude.imap0 (succAt nodeName item) (itemSites item));
+      succAt =
+        nodeName: item: i: site:
+        if cutting && site.kind == "local" && hasCuts nodeName && liveAt nodeName item site == [ ] then
+          [ ]
+        else if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
+          siteRefusal item i (site // { kind = "sealed"; })
+        else if site.kind == "local" then
+          # what a kept copy leads to here, for all its copies (`tableFor`)
+          if cutting && (item.places or null) != null && site.target != "" then
+            reachFrom nodeName (liveAt nodeName item site) site.target
+          else
+            item.parts.${site.target} or (reach nodeName item.inst site.target)
+        else if site.kind == "content" then
+          [ (contentItem (item // { S = item.S or reachedByOf.${nodeName}; }) i site) ]
+        else if site.kind == "sealed" then
+          undecidedPart nodeName item (siteRefusal item i site)
+        else
+          siteRefusal item i site;
       # What a copy that stands for several leads to under cuts: what each place that follows the include
       # leads to there, once.
       reachFrom =
@@ -1111,11 +1205,10 @@ let
           why = if of == [ ] then null else whyUndecided nodeName item.inst (builtins.head of);
         in
         if why != null then throw why else refusal;
-      # A placed guard is delivered at node scope only where a way of the node's OWN reaches it: its static
-      # closure (its members, through static nodes and inline content), or one through instances that
-      # received only what the node holds, which the relation says (`unboundPlaced`). Reached only from inside
-      # another instance's body, where that received a coordinate, its binding is undecided: its site
-      # refuses as sealed, and gen-aspects mints it on no vertex's account.
+      # A placed guard is for whom the one who includes it is. The node's own static closure leads to it here (its members,
+      # through static nodes and inline content), and for what an instance leads to the relation says so: an edge, a
+      # decline or a reason. Of one that the relation says nothing of, no condition decided it, and its site refuses as
+      # sealed (`unboundPlaced`).
       ownStatic = builtins.mapAttrs (
         nodeName: _:
         builtins.listToAttrs (
@@ -3798,7 +3891,7 @@ let
             else
               rel.table;
           known = builtins.mapAttrs (k: item: {
-            successors = rel.succOf.${k};
+            successors = if byPlace nodeName item then map rel.keyIn (shown nodeName item) else rel.succOf.${k};
             # `orderOf`'s `reached` attribution, item for item.
             eid = eidOf item;
             oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
@@ -3843,7 +3936,7 @@ let
                 else
                   {
                     successors =
-                      if variableAt nodeName item then items.${k}.successors else map rel.keyIn (succ nodeName item);
+                      if variableAt nodeName item then items.${k}.successors else map rel.keyIn (shown nodeName item);
                     eid = eidOf item;
                     oid = if item.inst == null && item ? k2 then item.cid else item.host or item.id;
                     entry = entryAt item (contentOf item);

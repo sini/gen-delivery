@@ -110,11 +110,11 @@ members, in declared order:
   entry of the relation's `suppliers` supplies, which is refused rather than called FALSE. The message
   lists the coordinates the condition tests, so a misspelt name is read there. Where the relation says why
   it left a reach undecided (`undecided`), that text is the refusal; so it is where a function in a plain aspect's
-  list is decided by no condition, or where the node's own way to it cuts what another way would still bring. `declined` decides only that choice, and
+  list is decided by no condition. `declined` decides only that choice, and
   is never folded, counted or ordered;
 - a guard written at an include position is an **anonymous parametric declaration**, keyed at that
   position: gen-aspects publishes it as a node with an edge from its host, and it is delivered
-  through its instances like a named guard. It is delivered where a way of the node's own reaches it: its static closure, or one through instances that received only what the node itself holds, which the relation decides (gen-aspects, "A function in a plain aspect's list"). Reached only below an instance that received something else, its site keeps the sealed refusal, since its binding under that occurrence is not yet decided. A named guard included by value is an edge to that
+  through its instances like a named guard. It is for whom the one who includes it is, as a named guard is (gen-aspects, "A function in a plain aspect's list"). A named guard included by value is an edge to that
   guard. An include element that is **neither a reference nor inline aspect content** is refused by
   name: a guard carrier (a split aspect's value) included by value, or a guard left in an instance
   body, has no declaration the relation can hold an instance of; any other value there (a list, a
@@ -247,7 +247,7 @@ Its items are every item the node reaches: named aspects, instances, inline cont
 body's `<instance>/includes/<i>` included) and positions that are no node. Roots are the members'
 reaches in authored order, and successors follow authored include position, the relation's instance
 order within a site, with repetitions kept. An item is there once for all who include it, and its `successors` are all that
-its includes stand for at this node, for anybody: right for counting and delivering content, and no answer about one who
+its includes stand for at this node, for anybody, each function written in a body at the place it is written at: right for counting and delivering content, and no answer about one who
 includes it ([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
 `instanceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
 from the record and never resolves an id itself. An item key is opaque and names one
@@ -324,8 +324,7 @@ reach = key: map (x: x.key) (builtins.genericClosure {
   the copy that one wrote, under the cuts around that copy.
 - It opens no entry, refuses where the item's own successors refuse, and reads gen-aspects' `byNode.<node>.occurrences`; a
   relation without it is refused by name when a key is asked.
-- A function in a plain aspect's list is there for everybody once the node asks for it. What it leads to for one user who
-  includes that aspect is not known, so that question is refused by name. Name the function to ask it.
+- A function in a plain aspect's list is for whom the one who includes that aspect is, and its successors are that one's.
 
 One undecided function beside a known include leaves the known edge available through
 `undecided.items.${key}.successors`. With two such functions another receiver may settle the

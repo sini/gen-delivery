@@ -387,7 +387,6 @@ let
   # A two-member host (den-hoag-42j86 subset): `a` contains users `u1` and `u2`; `memPlaced` is a vertex
   # bound to `u1` that includes the plain `Pplaced`, which holds a placed `{ host, user }` guard; `P2`
   # puts one more plain hop between them.
-  twoUserRun = twoUserRunWith { };
   # `opts` extends `project`'s options; `read` takes the projection (default: the realized marks).
   twoUserRunWith =
     {
@@ -806,8 +805,8 @@ in
         pending = { };
       } "`decided.\"a\"` is a list that holds something other than an id";
     };
-  # A function in a plain aspect's list that an instance leads to. Where the relation gives a reason, the reason is
-  # the refusal; where no way of the node's own leads there, it is the sealed refusal, and nothing is opened first.
+  # A function in a plain aspect's list that an instance leads to and no condition decides. Where the scope itself asks
+  # for it the relation gives the reason, and that is the refusal; where a user does, it is the sealed refusal.
   flake.testsError.own-ways =
     let
       F = import ./cuts-fixture.nix {
@@ -818,72 +817,33 @@ in
           genMerge
           ;
       };
-      inherit (F) cut inc m;
-      onHost = aspects.guard (aspects.pred.has "host");
+      inherit (F) inc m;
       build =
-        {
-          members,
-          values ? { },
-          # a function of the host that stands in `rel`'s list in place of the guard there
-          returned ? null,
-        }:
-        let
-          placed = if returned == null then { } else { r = { host, ... }: returned; };
-        in
+        members:
         builtins.length
           (F.run {
-            inherit placed values;
             scopes.h = members;
             defs = [
               {
-                x = m "x";
-                cutter = cut [ "x" ] // inc [ "rel" ];
-                rel = inc [ (doorOver placed).nodes.r or (onHost (m "r" // inc [ "x" ])) ];
                 w = inc [ (aspects.guard (aspects.pred.has "someone") (m "w")) ];
               }
             ];
             fns = {
-              ofUser = { host, user, ... }: inc [ "rel" ];
               fnW = { host, ... }: inc [ "w" ];
               ofUserW = { host, user, ... }: inc [ "w" ];
             };
           }).projected.nodes.h.classes.T;
-      opened = throw "opened";
       sealedAt =
         a: exactly (builtins.replaceStrings [ "aspect 'a'" ] [ "aspect '${a}'" ] (sealedInclude "0"));
-      # A lazy thrower: `returned` itself, or a class in it.
-      below-a-user = p: {
-        expr = build (p // { members = [ "ofUser" ]; });
-        expectedError.msg = sealedAt "rel";
-      };
     in
     {
-      test-an-uncovered-function-refuses-with-the-relations-reason = {
-        expr = build {
-          members = [
-            "cutter"
-            "ofUser"
-          ];
-        };
-        expectedError.msg = "^gen-aspects\\.instancesFor \\(node 'h'\\): function-uncovered: the function at 'rel/includes/[^']*' is reached on a way of this node's own, .* 'x', included at 'aspect-instance:[0-9a-f]{64}', would be missing, .*$";
-      };
       test-an-undecided-function-refuses-with-the-relations-reason = {
-        expr = build { members = [ "fnW" ]; };
+        expr = build [ "fnW" ];
         expectedError.msg = "^gen-aspects\\.instancesFor \\(node 'h'\\): function-undecided: no condition decides the function at 'w/includes/[^']*', .* it tests `someone`, .*$";
       };
       test-an-undecided-function-below-a-user-refuses-as-sealed = {
-        expr = build { members = [ "ofUserW" ]; };
+        expr = build [ "ofUserW" ];
         expectedError.msg = sealedAt "w";
-      };
-      test-below-a-user-the-host-stays-closed = below-a-user { values.host = opened; };
-      test-below-a-user-the-user-stays-closed = below-a-user { values.user = opened; };
-      test-below-a-user-the-class-of-the-function-stays-closed = below-a-user {
-        returned.T = opened;
-      };
-      test-below-a-user-the-body-of-the-function-stays-closed = below-a-user {
-        returned = {
-          includes = opened;
-        };
       };
     };
 
@@ -1770,53 +1730,6 @@ in
           unable = "aa";
         };
 
-    # ── A PLACED GUARD UNDER A BOUND OCCURRENCE keeps the sealed refusal (den-hoag-42j86 subset) ──
-    # Reached only from inside `memPlaced`'s instance (bound to `u1`) through the plain `Pplaced`, at one
-    # or two plain hops, the placed guard's binding is undecided (den-hoag-vy2fy), so its site refuses
-    # by name as it did before 42j86, never delivering to both users. RED (the full 42j86): rc 0 with
-    # `Qplaced` delivered twice.
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed = {
-      expr = builtins.deepSeq (twoUserRun [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed = {
-      expr = builtins.deepSeq (twoUserRun [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
-    # The same refusal on the two other readers of the one relation (den-hoag-zln6g): the requested
-    # order, and the published record's successors. Neither reopens the refused edge.
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
-      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-preorder = {
-      expr = builtins.deepSeq (twoUserRunWith { opts.order = "preorder"; } [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
-    test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
-      expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.contentGraph.n.items;
-      } [ "memPlaced" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
-    test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
-      expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.contentGraph.n.items;
-      } [ "memPlaced2" ]) null;
-      expectedError.msg = exactly (
-        builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
-      );
-    };
     # `order` is one of two disciplines, refused by name otherwise, at the projection's root.
     test-an-unknown-order-is-refused-by-name = {
       expr = builtins.deepSeq (twoUserRunWith {

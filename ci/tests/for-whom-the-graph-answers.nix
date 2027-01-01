@@ -111,6 +111,25 @@ let
       inherit item;
       inherit (g.itemAt item) successors;
     });
+  concatMarks = builtins.concatMap marksOf;
+  # the lines of a body with functions at two places, as delivered
+  linesOf =
+    order:
+    let
+      r = program {
+        members = [ "b" ];
+        tree.b =
+          { host, ... }:
+          inc [
+            (m "A" // inc [ ({ user, ... }: m "P.${user}") ])
+            (m "B" // inc [ ({ user, ... }: m "Q.${user}") ])
+          ];
+      };
+    in
+    (r.projectWith {
+      inherit order;
+      inherit (r) instances;
+    }).nodes.h.classes.T;
   # of a program, what it says of the pairs asked for
   says = pairs: reach: map (p: builtins.elem p reach) pairs;
   crossed = [
@@ -558,6 +577,148 @@ in
       expected = {
         plain = null;
         below = true;
+      };
+    };
+    # THE FUNCTIONS WRITTEN IN ONE BODY, each at its place. A leads to P and B to Q, by instance as by occurrence, also
+    # where the body names itself, and where each user has a copy of one named value that holds them. RED (all of them on
+    # the first place that holds one): A leads to P and Q, and B to nothing.
+    test-each-place-leads-to-what-is-written-there = {
+      expr =
+        let
+          of = name: { user, ... }: m "${name}.${user}";
+          places = [
+            (m "A" // inc [ (of "P") ])
+            (m "B" // inc [ (of "Q") ])
+          ];
+          pairs = p: {
+            instance = byInstance p;
+            occurrence = byOccurrence p;
+          };
+          own =
+            p: builtins.mapAttrs (_: builtins.filter (x: builtins.match "[AB]>[PQ].*" x != null)) (pairs p);
+        in
+        {
+          body = own {
+            members = [ "b" ];
+            tree.b = { host, ... }: inc places;
+          };
+          names-itself = own {
+            members = [ "b" ];
+            tree.b = { host, ... }: inc (places ++ [ (m "C" // inc [ "b" ]) ]);
+          };
+          a-copy-for-each = own {
+            members = [ "b" ];
+            tree.b =
+              { user, ... }:
+              inc [
+                (named "box" [
+                  (m "A" // inc [ ({ host, user, ... }: m "P.${user}") ])
+                  (m "B" // inc [ ({ host, user, ... }: m "Q.${user}") ])
+                ])
+              ];
+          };
+        };
+      expected =
+        let
+          both = x: {
+            instance = x;
+            occurrence = x;
+          };
+          each = [
+            "A>P.ann"
+            "A>P.bob"
+            "B>Q.ann"
+            "B>Q.bob"
+          ];
+        in
+        {
+          body = both each;
+          names-itself = both each;
+          a-copy-for-each = both each;
+        };
+    };
+    # What is delivered does not read those places: the lines come in the order they always had.
+    test-the-delivered-order-of-written-functions = {
+      expr = map (order: builtins.concatMap marksOf (linesOf order)) [
+        "shortlex"
+        "preorder"
+      ];
+      expected = [
+        [
+          "A"
+          "B"
+          "P.ann"
+          "P.bob"
+          "Q.ann"
+          "Q.bob"
+        ]
+        [
+          "A"
+          "P.ann"
+          "P.bob"
+          "Q.ann"
+          "Q.bob"
+          "B"
+        ]
+      ];
+    };
+    # A FUNCTION WRITTEN IN A PLAIN ASPECT'S LIST is for the user whose aspect includes that one, in both orders, and the
+    # graph says so. Who the user is, is not read for it.
+    test-a-function-in-a-plain-list-is-for-who-asked = {
+      expr =
+        let
+          placed.r = { user, ... }: m "l.${user}";
+          r = F.run {
+            inherit placed;
+            scopes.h = [ "a" ];
+            defs = [
+              {
+                kit = inc [ "far" ];
+                far = inc [ (doorOver placed).nodes.r ];
+              }
+            ];
+            fns = { inherit a; };
+          };
+          g = r.projected.membershipGraph.h;
+        in
+        {
+          lines =
+            map
+              (
+                order:
+                sort (
+                  concatMarks
+                    (r.projectWith {
+                      inherit order;
+                      inherit (r) instances;
+                    }).nodes.h.classes.T
+                )
+              )
+              [
+                "shortlex"
+                "preorder"
+              ];
+          says = says crossed (reachOf g g.occurrenceAt);
+        };
+      expected = {
+        lines =
+          let
+            each = [
+              "a.ann"
+              "a.bob"
+              "l.ann"
+              "l.bob"
+            ];
+          in
+          [
+            each
+            each
+          ];
+        says = [
+          false
+          true
+          true
+        ];
       };
     };
   };

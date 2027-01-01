@@ -377,9 +377,9 @@ in
       };
     };
 
-  # A guard written on a plain aspect that only a user's instance reaches: which user it is for is open,
-  # and the order refuses it. CONTROL: listed by the host too, it is decided there.
-  flake.tests.undecided-reaches.test-a-guard-with-an-open-binding-is-named =
+  # A guard written on a plain aspect that only a user's instance reaches is for that user, as a named one is. Listed by
+  # the host too, it is for the host.
+  flake.tests.undecided-reaches.test-a-guard-below-a-user-is-decided =
     let
       defs = {
         p = holds [ (guard on (holds [ "a" ])) ];
@@ -398,7 +398,7 @@ in
         );
       };
       expected = {
-        underAUser = refused;
+        underAUser = present;
         listedToo = present;
       };
     };
