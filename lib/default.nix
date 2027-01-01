@@ -262,6 +262,11 @@ let
       else
         "delivers '${v}' in declared order, and the receiver-rooted query never reaches it"
     );
+  # A function written in one of several equal copies of a named value has no node of its own.
+  unplacedRefusal =
+    id:
+    "gen-delivery: project: '${id}' stands in a copy of a named value that another copy repeats, so no node of the "
+    + "tree answers for it. Hand `instances`, gen-aspects' instance relation, which applies it where it is reached";
   # Both sides are named "land in" because the identity side was not sent by any entry.
   deliveryCollisionRefusal =
     node: dc: authored:
@@ -462,7 +467,11 @@ let
         in
         if builtins.isAttrs reaches then reaches else throw (edgesNotAttrsRefusal n reaches);
       guardAt =
-        id: if rooted && !(declarations ? ${id}) then true else aspects.isGuardLeaf facts.nodeData.${id};
+        id:
+        if rooted && !(declarations ? ${id}) then
+          true
+        else
+          aspects.isGuardLeaf (facts.nodeData.${id} or (throw (unplacedRefusal id)));
       # ── ONE DECLARED KEY SET, ONE CONTENT DECISION PER (FACTS VERTEX, CLASS) ──
       # Bound once: each `aspects.keyCategory cnf` application re-runs gen-aspects' whole cnf door.
       declaredClasses = declaredClassesOf cnf;
@@ -1550,6 +1559,7 @@ let
       # Use the same four edge labels as lifted, here through the receiver's index. Inline positions belong to
       # their containing entry. A query follows their local exits without asking for a class id.
       # A supplied parent can itself have been reached at another written place.
+      isContent = site: site.kind == "content";
       suppliedAt =
         row:
         let
@@ -1562,7 +1572,12 @@ let
             in
             {
               inherit given;
-              inherit (place) sites;
+              # A copy of a named value is known by what the declaration's reader says of its element.
+              sites =
+                if builtins.any isContent place.sites then
+                  readSites { vertices.${id}.entry = given; } id
+                else
+                  place.sites;
             }
           ) (row.supplied or { });
         in
@@ -1670,7 +1685,7 @@ let
             if site.kind == "local" then
               [
                 (
-                  if site ? given && cutKeys == [ ] && !guardAt site.target then
+                  if site ? given && cutKeys == [ ] && facts.nodeData ? ${site.target} && !guardAt site.target then
                     {
                       key = site.target;
                       inherit place;
