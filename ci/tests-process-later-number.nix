@@ -1,7 +1,7 @@
-# TWO PROCESS CELLS, in a file of their own, since an attribute added to `tests-process-cells.nix` is a thunk of
+# PROCESS CELLS in a file of their own, since an attribute added to `tests-process-cells.nix` is a thunk of
 # every cell in it. The number of a copy that waits for a comparison that fails: a failure nothing catches leaves
 # its trace on stderr, where `tests-process.nix` reads the text beside it. And the cost of `n` derivations of one
-# output path, each inside the last, below a cut.
+# output path, each inside the last, below a cut. And what hosts with one member set share.
 {
   arm,
   n,
@@ -71,6 +71,31 @@ let
   };
   fixture = import ./asked-alone-fixture.nix deps;
   cuts = import ./cuts-fixture.nix deps;
+  memberOrders =
+    rotated:
+    let
+      size = builtins.fromJSON n;
+      turned =
+        i: builtins.genList (j: "a${toString (if i + j < size then i + j else i + j - size)}") size;
+      r = cuts.run {
+        scopes = builtins.listToAttrs (
+          builtins.genList (i: {
+            name = "h${toString i}";
+            value = turned (if rotated then i else 0);
+          }) 16
+        );
+        defs = [
+          (builtins.listToAttrs (
+            map (name: {
+              inherit name;
+              value = cuts.m name;
+            }) (turned 0)
+          ))
+        ];
+      };
+      inherit (r.projectWith { }) nodes;
+    in
+    builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 (builtins.attrNames nodes);
 in
 {
   later-number = builtins.stringLength fixture.lastNumber;
@@ -103,5 +128,8 @@ in
       };
     in
     builtins.length r.projected.nodes.h.classes.T;
+  # sixteen hosts with the same `n` members, all in one order, or each starting at a member of its own
+  member-orders = memberOrders false;
+  member-orders-rotated = memberOrders true;
 }
 .${arm}

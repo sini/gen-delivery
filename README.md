@@ -74,10 +74,12 @@ members, in declared order:
 - an **edited copy**, an aspect included by value after `//`, delivers what the copy says, its classes and its own
   includes, at the nodes that reach it: `includes = [ (config.aspects.role // { nixos.marks = [ "new" ]; }) ];` gives `new`.
   A node takes one body for one aspect, the first it reaches (gen-aspects, "Edited copies of registered aspects"), and two that
-  visibly differ are refused by name. Three things in a copy are refused where that class is asked, and nowhere else: a
-  raw function at a class key, a class written anew while the function its source wrote there still stands in the list, and
-  a list written anew without the function of a class the copy kept. A priority on a whole class of a copy ends at the copy. Declare such an aspect separately, as
-  `aspects.fresh = { … };`, and include that;
+  visibly differ are refused by name. Where a copy and its original are both in reach, the order of a node's members says
+  which comes first. A property on a whole class of a copy, as `mkForce`, ends at the copy.
+  Three things in a copy are refused where that class is asked, and nowhere else: a raw function at a class key; a class
+  written anew, or taken away, while the function its source wrote there still stands in the list; and a list written anew
+  without the function of a class the copy kept. Declare such an aspect separately, as `aspects.fresh = { … };`, and
+  include that;
 - **inline content** written at an include position (an aspect literal, or the part gen-aspects
   coerces a split aspect's `{ config, ... }:` definition into) is delivered at its position, and
   its own includes are followed the same way, so an aspect split across modules delivers every part.
