@@ -2264,7 +2264,8 @@ let
                   ) sites
                 );
               # What a dropped copy holds is answered for where the node has an equal copy of an aspect, whose guards the
-              # relation applied: that it repeats, or that it counts for.
+              # relation applied: that it repeats, or that it counts for. In a copy of an aspect itself there is none to apply
+              # unless the relation does not know the place, and then nothing answers.
               answered =
                 item:
                 let
@@ -2278,6 +2279,7 @@ let
                 if
                   builtins.any (s: s.kind == "sealed") item.sites
                   && (item ? k2 || item ? under)
+                  && c.i.inst != null
                   && builtins.any (k: k.i.inst == null) kept
                 then
                   reading.answered nodeName item

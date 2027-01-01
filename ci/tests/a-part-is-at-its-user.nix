@@ -620,6 +620,12 @@ in
               (d [ (value [ "x" ]) ])
             ]
           );
+          # the second `e` is dropped with a guard that an aspect writes, and that the relation did not apply there either
+          aspect =
+            let
+              e = derivation "e";
+            in
+            sets (program { a = inc [ (e [ (e [ (d [ (g [ "x" ]) ]) ]) ]) ]; } [ ]);
           # each of the two cuts what the other leads to
           opened =
             program
@@ -650,6 +656,10 @@ in
           built = "REFUSED";
         };
         dropped = {
+          asked = "REFUSED";
+          built = "REFUSED";
+        };
+        aspect = {
           asked = "REFUSED";
           built = "REFUSED";
         };
