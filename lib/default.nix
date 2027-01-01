@@ -394,7 +394,10 @@ let
           value = published.registry.${k};
         }) (builtins.attrNames published.registry)
       );
-      declarationSites = aspects.includeSitesOfInstance cnf (values.aspects or { }) {
+      readSites = aspects.includeSitesOfInstance (
+        cnf // { __suppliedSites = if cutting then "cuts" else true; }
+      ) (values.aspects or { });
+      declarationSites = readSites {
         vertices = builtins.mapAttrs (_: entry: { inherit entry; }) declarations;
       };
       facts =
@@ -416,12 +419,15 @@ let
         "outranked"
         "reaches"
         "sites"
+        "supplied"
         "undecided"
         "vertices"
       ];
       rowShapes = [
         rowFields
         (builtins.filter (f: f != "undecided") rowFields)
+        (builtins.filter (f: f != "supplied") rowFields)
+        (builtins.filter (f: f != "undecided" && f != "supplied") rowFields)
       ];
       rows = builtins.mapAttrs (
         n: _:
@@ -445,7 +451,7 @@ let
         else if
           builtins.isAttrs r && builtins.elem (builtins.attrNames (removeAttrs r [ "occurrences" ])) rowShapes
         then
-          r
+          if (r.supplied or { }) == { } then r else r // { supplied = suppliedAt r; }
         else
           throw instancesShapeRefusal
       ) nodes;
@@ -810,7 +816,7 @@ let
         if builtins.length as > 1 then throw (deliveryCollisionRefusal nodeName dc as) else as;
       # An applied instance body's sites, its anonymous content keyed under the instance id and each
       # named value keyed by its own sighting (gen-aspects `includeSitesOfInstance`).
-      sitesOfInstance = aspects.includeSitesOfInstance cnf (values.aspects or { }) instances;
+      sitesOfInstance = readSites instances;
       at = pos: prelude.concatStringsSep "." (map toString pos);
 
       memberId =
@@ -1063,6 +1069,15 @@ let
           // (if rooted then { sourceNode = item.sourceNode or null; } else { })
           // (if item ? src then { inherit src; } else { })
           // (
+            if item ? given then
+              {
+                inherit (item) given;
+                givenSites = item.givenSites or item.sites;
+              }
+            else
+              { }
+          )
+          // (
             if rooted && k2 != null then
               {
                 sighting = true;
@@ -1181,6 +1196,9 @@ let
         nodeName: item: i: site:
         if cutting && site.kind == "local" && hasCuts nodeName && liveAt nodeName item site == [ ] then
           [ ]
+        # gen-aspects refuses an edited copy in a tree with cuts, where the include is followed
+        else if site ? edited && builtins.seq site.edited false then
+          [ ]
         else if site.kind == "local" && unboundPlaced nodeName item.inst site.target then
           siteRefusal item i (site // { kind = "sealed"; })
         else if site.kind == "local" then
@@ -1254,7 +1272,7 @@ let
         )
       ) nodes;
       placedGuard = id: if rooted then !(declarations ? ${id}) else (facts.placedGuards or { }) ? ${id};
-      placedIn =
+      placedOf =
         let
           of = builtins.concatMap (
             s:
@@ -1266,7 +1284,8 @@ let
               [ ]
           );
         in
-        builtins.mapAttrs (_: of) facts.includeSitesOf;
+        of;
+      placedIn = builtins.mapAttrs (_: placedOf) facts.includeSitesOf;
       unboundPlaced =
         nodeName: inst: id:
         inst == null
@@ -1530,6 +1549,24 @@ let
       # Per receiver, computed once: the projection and the content items it names read one answer set.
       # Use the same four edge labels as lifted, here through the receiver's index. Inline positions belong to
       # their containing entry. A query follows their local exits without asking for a class id.
+      # A supplied parent can itself have been reached at another written place.
+      suppliedAt =
+        row:
+        let
+          selected = builtins.mapAttrs (
+            id: place:
+            let
+              inherit (place) holder pos;
+              parent = selected.${holder}.given or row.vertices.${holder}.entry or declarations.${holder};
+              given = builtins.foldl' (entry: i: builtins.elemAt entry.includes i) parent pos;
+            in
+            {
+              inherit given;
+              inherit (place) sites;
+            }
+          ) (row.supplied or { });
+        in
+        selected;
       membership =
         let
           exits = builtins.concatMap (
@@ -1579,7 +1616,7 @@ let
                   else if applied then
                     builtins.filter static (exits row.sites.${v})
                   else if static v then
-                    staticExits.${v}
+                    if row ? supplied.${v} then exits row.supplied.${v}.sites else staticExits.${v}
                   else
                     [ ];
               in
@@ -1620,6 +1657,128 @@ let
               dataFilter = _: true;
             } (reader n) "r").answers
         );
+      # THE COPIES A RECEIVER INCLUDES. One closure by address; the first value that leads to an address is
+      # its body here, and every other value for it must look the same: the same keys, the same list.
+      plainKids =
+        inBody: holder: sites:
+        builtins.concatLists (
+          prelude.imap0 (
+            i: site:
+            let
+              place = "${holder}/includes/${toString i}";
+            in
+            if site.kind == "local" then
+              [
+                (
+                  if site ? given && cutKeys == [ ] && !guardAt site.target then
+                    {
+                      key = site.target;
+                      inherit place;
+                      inherit (site) given sites;
+                    }
+                  else
+                    {
+                      key = site.target;
+                      inherit place;
+                    }
+                )
+              ]
+            else if site.kind == "content" && !rooted && !inBody && site ? target then
+              [
+                {
+                  key = site.target;
+                  inherit (site) sites;
+                  inherit place;
+                }
+              ]
+              ++ (if inClass.${site.target} or false then plainKids inBody place site.sites else [ ])
+            else if site.kind == "content" then
+              plainKids inBody place site.sites
+            else
+              [ ]
+          ) sites
+        );
+      declaredKids = builtins.mapAttrs (v: plainKids false v) facts.includeSitesOf;
+      closeOver =
+        n: start:
+        let
+          row = if rooted then rows.${n} else instances;
+          applied =
+            edges:
+            builtins.concatMap (
+              xs:
+              if builtins.isList xs then
+                map (key: {
+                  inherit key;
+                  inst = true;
+                }) (builtins.filter (id: builtins.isString id && row.vertices ? ${id}) xs)
+              else
+                [ ]
+            ) (builtins.attrValues edges);
+          kids =
+            x:
+            if x ? inst then
+              builtins.filter (y: facts.nodeData ? ${y.key} && !guardAt y.key) (
+                plainKids true x.key (if rooted then row.sites.${x.key} else sitesOfInstance x.key)
+              )
+              ++ applied (
+                if rooted then row.nestedAt.${x.key} or { } else instances.nestedAt.${n}.${x.key} or { }
+              )
+            else if x ? sites then
+              plainKids false x.key x.sites
+            else if facts.nodeData ? ${x.key} && !guardAt x.key then
+              declaredKids.${x.key}
+            else
+              [ ];
+          keys = x: builtins.attrNames (x.given or facts.nodeData.${x.key});
+          shape =
+            x:
+            map (site: [
+              site.kind
+              (site.target or null)
+            ]) (x.sites or facts.includeSitesOf.${x.key});
+          visit =
+            seen: x:
+            if seen ? ${x.key} then
+              let
+                first = seen.${x.key};
+                field =
+                  if keys first != keys x then
+                    "keys"
+                  else if shape first != shape x then
+                    "includes"
+                  else
+                    null;
+              in
+              if (first ? given || x ? given) && field != null then
+                throw "gen-delivery: project: receiver '${toString n}' reaches '${x.key}' at '${first.place}' and '${x.place}' with different ${field}. Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `a.fresh`."
+              else
+                seen
+            else
+              builtins.foldl' visit (seen // { ${x.key} = x; }) (kids x);
+          all = builtins.foldl' visit { } (
+            map (key: {
+              inherit key;
+              place = "member ${key}";
+            }) start
+            ++ (
+              if n == null then [ ] else applied (if rooted then reachesAt n else instances.reaches.${n} or { })
+            )
+          );
+        in
+        {
+          S = builtins.mapAttrs (_: _: false) all;
+          bodies = prelude.filterAttrs (_: x: x ? given) all;
+        };
+      closureAt = builtins.mapAttrs (n: v: closeOver n (map (memberId n) (v.aspects or [ ]))) nodes;
+      bodiesAt =
+        n:
+        if n == null || cutKeys != [ ] then
+          { }
+        else if rooted then
+          rows.${n}.supplied or { }
+        else
+          closureAt.${n}.bodies;
       reachedByOf = builtins.mapAttrs (
         n: _:
         if cutKeys != [ ] then
@@ -1627,7 +1786,8 @@ let
         else if rooted then
           membership n
         else
-          reachedBy n
+          prelude.filterAttrs (v: _: !(facts.nodeData ? ${v}) || closureAt.${n}.S ? ${v}) (reachedBy n)
+          // closureAt.${n}.S
       ) nodes;
       reachedBy =
         nodeName:
@@ -3112,7 +3272,7 @@ let
               under (placesOf item) (
                 builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
                   if item.inst == null then
-                    facts.includeSitesOf.${w.anchor}
+                    rootSitesOf item w.anchor
                   else if rooted then
                     rows.${nodeName}.sites.${item.inst}
                   else
@@ -3123,7 +3283,7 @@ let
               holds item.inst (builtins.foldl' (a: i: "${a}/includes/${toString i}") w.anchor w.pos) (
                 builtins.foldl' (sites: i: (builtins.elemAt sites i).sites) (
                   if item.inst == null then
-                    facts.includeSitesOf.${w.anchor}
+                    rootSitesOf item w.anchor
                   else if rooted then
                     rows.${nodeName}.sites.${item.inst}
                   else
@@ -3148,7 +3308,14 @@ let
       baseFor =
         nodeName: S:
         let
-          names = builtins.attrNames S;
+          bodies =
+            if nodeName == null then
+              S.bodies
+            else if rooted then
+              rows.${nodeName}.supplied or { }
+            else
+              bodiesAt nodeName;
+          names = builtins.attrNames (if nodeName == null then S.S else S);
           # The instances S holds, by declaration, include positions compared as numbers: as text `10`
           # sorts before `9`, so an unrelated include written earlier would change which copy is read
           # first. An applied body's content is no instance and is never sorted; each key is built once.
@@ -3179,7 +3346,7 @@ let
             if c == 0 then a.at < b.at else c < 0;
         in
         # A value written both in a static declaration and in an applied body is read at the first.
-        staticBase S names
+        staticBase (if nodeName == null then S.S else S) names bodies
         ++ builtins.filter (e: rooted || e.value.id == null || S ? ${e.value.id}) (
           builtins.concatMap (
             x:
@@ -3195,11 +3362,54 @@ let
               map entry ([ item ] ++ contentTree (item // { inherit S; }))
           ) instancesOf
         );
+      # The sites of the body that a static item stands in: those of an edited copy where it has one.
+      rootSitesOf =
+        item: anchor:
+        item.givenSites or (if item ? given then item.sites else facts.includeSitesOf.${anchor});
       # The entries of the facts vertices S holds, in name order.
+      suppliedEntry =
+        id: value:
+        let
+          checked =
+            key: v:
+            if builtins.isFunction v || (builtins.isAttrs v && v ? __functor) then
+              throw "gen-delivery: project: supplied aspect '${id}' has a function at class '${key}'. Declare the changed aspect separately and include that declaration."
+            else if aspects.isWrappedElem v then
+              if v._type == "merge" then
+                v // { contents = map (checked key) v.contents; }
+              else
+                v // { content = checked key v.content; }
+            else
+              v;
+        in
+        value
+        // builtins.mapAttrs (
+          key: v:
+          if published.suppliedClass id value key v == null then
+            checked key v
+          else
+            throw "gen-delivery: project: supplied aspect '${id}' ${
+              published.suppliedClass id value key v
+            }. Declare the changed aspect separately and include that declaration."
+        ) (builtins.intersectAttrs declaredSet value);
       staticBase =
-        S: names:
+        S: names: bodies:
         builtins.filter (e: rooted || e.value.id == null || S ? ${e.value.id}) (
-          builtins.concatMap (v: if facts.nodeData ? ${v} then entriesAt.${v} else [ ]) names
+          builtins.concatMap (
+            v:
+            if bodies ? ${v} then
+              let
+                item = nodeItem v // {
+                  inherit (bodies.${v}) sites;
+                  given = suppliedEntry v bodies.${v}.given;
+                };
+              in
+              map (i: entry (i // { has = hasOf (contentOf i); })) ([ item ] ++ contentTree item)
+            else if facts.nodeData ? ${v} then
+              entriesAt.${v}
+            else
+              [ ]
+          ) names
         );
       rootK = builtins.toJSON [ ];
       # The calculus takes letters in alphabet order at each vertex, so the root's member reaches
@@ -3567,7 +3777,9 @@ let
           w = writtenAt item;
         in
         builtins.foldl' (e: i: builtins.elemAt e.includes i) (
-          if item.inst != null then
+          if item ? given then
+            item.given
+          else if item.inst != null then
             (if rooted then rows.${item.sourceNode} else instances).vertices.${item.inst}.entry
           else
             facts.nodeData.${w.anchor}
@@ -3677,9 +3889,10 @@ let
       # and the table's count per declared class. Null when S meets a guard leaf: its instances live
       # at the reaching node's own scope.
       staticFacts =
-        S:
+        start:
         let
-          names = builtins.attrNames S;
+          inherit (closeOver null start) S bodies;
+          names = builtins.filter (v: facts.nodeData ? ${v}) (builtins.attrNames S);
         in
         if cutKeys != [ ] && builtins.seq (answeredAt null S) false then
           null
@@ -3688,7 +3901,7 @@ let
         else if builtins.any (v: inClass.${v}) names then
           let
             # No node is named: S holds no guard leaf here, so no copy sits in an instance and none is read.
-            inherit (tableFor null S)
+            inherit (tableFor null { inherit S bodies; })
               table
               alias
               dropped
@@ -3709,7 +3922,7 @@ let
           # THE PLAIN REACH. S holds the node of every named copy it reaches, so a set with none has
           # nothing to compare, order or drop, and pays for none of it.
           let
-            table = builtins.listToAttrs (staticBase S names);
+            table = builtins.listToAttrs (staticBase S names bodies);
           in
           {
             inherit S table;
@@ -3728,11 +3941,11 @@ let
           a: _: builtins.length (builtins.filter (i: (i.has).${a} or false) items)
         ) declaredSet;
       # One member's reach, shared by every node whose member list is that one vertex.
-      staticAt = builtins.mapAttrs (v: _: staticFacts (setOf reachOf.${v})) facts.nodeData;
+      staticAt = builtins.mapAttrs (v: _: staticFacts [ v ]) facts.nodeData;
       # A member set's key: its member vertex ids, sorted and deduplicated (`setOf`'s names), since
       # `S` depends on neither the order nor the repetition of the members. A key is graph identity
       # only: no user value is forced or rendered to make it.
-      setKeyOf = ids: builtins.toJSON (builtins.attrNames (setOf ids));
+      setKeyOf = ids: builtins.toJSON ids;
       # Each selected node's member-set key, made once per node and read both by the memo's domain and
       # by the node's own lookup. Null where the node takes no several-member entry:
       # it is on the per-node strata, it has one member, or a member does not resolve, which then
@@ -3763,9 +3976,7 @@ let
             [
               {
                 name = setKeyAt.${nodeName};
-                value = staticFacts (
-                  setOf (builtins.concatMap (k: reachOf.${facts.nodeIdOf.${k}}) nodes.${nodeName}.aspects)
-                );
+                value = staticFacts (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects);
               }
             ]
         ) (builtins.attrNames nodes)
@@ -4044,7 +4255,13 @@ let
                 }
           ) (authoredBy nodeName);
       placedNamesOf = builtins.mapAttrs (
-        n: _: builtins.concatMap (v: placedIn.${v} or [ ]) (builtins.attrNames reachedByOf.${n})
+        n: _:
+        let
+          bodies = if rooted then rows.${n}.supplied or { } else bodiesAt n;
+        in
+        builtins.concatMap (v: if bodies ? ${v} then placedOf bodies.${v}.sites else placedIn.${v} or [ ]) (
+          builtins.attrNames reachedByOf.${n}
+        )
       ) nodes;
       settled = builtins.mapAttrs (
         _: ids:
@@ -4397,7 +4614,9 @@ let
       settled = n: instances.byNode ? ${n} && receivers.settled.${n};
       # One facts record per `project` call, shared by the flat registry and the node projection: each
       # node's sites are a thunk in it, resolved at most once however many nodes reach that node.
-      facts = aspects.projectionFacts declaration (values.aspects or { });
+      facts = aspects.projectionFacts (
+        declaration // { __suppliedSites = if instances.cut != null then "cuts" else true; }
+      ) (values.aspects or { });
       # The flat registry is gen-aspects' published cnf-aware view (`facts.registry`), over the walk the
       # node set comes from, never a second walk: a declared value carrying `name` is not read as an
       # aspect, and a throwing declared value is not forced.
