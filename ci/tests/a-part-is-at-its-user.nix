@@ -1,0 +1,516 @@
+# A PART THAT A USER'S WAY BRINGS IS AT THAT USER, HOWEVER THE VALUE THAT HOLDS IT IS WRITTEN.
+#
+# `w` is a function of a user, so ann has `w.ann` and bob `w.bob`, and a missing part shows whose it is. The value
+# that holds it stands several times on the host: in two users' functions, inside another value, in a package that
+# another of its path drops, or in two aspects of which one cuts. The host has it once, and it leads to what each of
+# them leads to. Every program is read by `membershipGraph` (`items` and `itemAt`), `occurrenceGraph`, `project` and
+# `realize`, with every list as written and reversed. RED where the parts are looked for at the delivered value alone,
+# or are taken for found where a dropped value holds them, or are named by where they are written.
+{
+  aspects,
+  doorOver,
+  genDelivery,
+  genMerge,
+  ...
+}:
+let
+  F = import ../cuts-fixture.nix {
+    inherit
+      aspects
+      doorOver
+      genDelivery
+      genMerge
+      ;
+  };
+  inherit (F)
+    cut
+    inc
+    m
+    marksOf
+    sort
+    try
+    words
+    ;
+  inherit (aspects) guard pred;
+  named = name: includes: m name // inc includes // { inherit name; };
+  derivation =
+    name: includes:
+    named name includes
+    // {
+      type = "derivation";
+      outPath = "/${name}";
+    };
+  d = derivation "d";
+  n = named "n";
+  p = named "p";
+  v = named "v";
+  leaves = {
+    x = m "x";
+    y = m "y";
+    s = m "s" // inc [ "w" ];
+  };
+  w = { user, ... }: m "w.${user}";
+  # a guard on the user, written where it stands
+  g = includes: guard (pred.has "user") (m "u" // inc includes);
+
+  walk =
+    graph: at:
+    let
+      keys = map (x: x.key) (
+        builtins.genericClosure {
+          startSet = map (key: { inherit key; }) graph.roots;
+          operator = x: map (key: { inherit key; }) (at x.key).successors;
+        }
+      );
+      name = k: words (marksOf ((at k).entry.T or null));
+    in
+    {
+      has = words (sort (builtins.filter (n: n != "") (map name keys)));
+      edges = sort (
+        builtins.concatMap (k: map (s: "${name k}>${name s}") (at k).successors) (
+          builtins.filter (k: name k != "") keys
+        )
+      );
+    };
+  # What host `h` has, one text where every reading agrees, and what leads to what.
+  readAll =
+    r:
+    let
+      asked = r.projected.membershipGraph.h;
+      built = r.projected.occurrenceGraph.h;
+      itemAt = try (walk asked asked.itemAt);
+      items = try (walk asked (k: asked.items.${k}));
+      occurrences = try (walk built (k: built.items.${k}));
+      project = words (try (sort (builtins.concatMap marksOf r.projected.nodes.h.classes.T)));
+      realize = words (try (sort (r.realized.T.h or [ ])));
+    in
+    if
+      itemAt == items && items == occurrences && items.has or items == project && project == realize
+    then
+      {
+        has = project;
+        edges = words (items.edges or [ ]);
+      }
+    else
+      {
+        inherit
+          itemAt
+          items
+          occurrences
+          project
+          realize
+          ;
+      };
+  both = F.inBoth (r: (x: x.has or x) (readAll r));
+  edges = F.inBoth (r: (x: x.edges or x) (readAll r));
+  # `shared` in an aspect, and `own user` in a function of a user
+  forUsers = shared: own: o: {
+    scopes.h = o [
+      "c"
+      "f"
+    ];
+    fns = {
+      inherit w;
+      f = { user, ... }: inc (o (own user));
+    };
+    defs = [
+      leaves
+      { c = inc (o shared); }
+    ];
+  };
+  onlyFor =
+    who: xs: user:
+    if user == who then xs else [ ];
+  # `first` in an aspect that cuts, `second` in one that cuts `others`
+  twoCuts = targets: others: first: second: o: {
+    scopes.h = o [
+      "a"
+      "b"
+    ];
+    fns = { inherit w; };
+    defs = [
+      leaves
+      {
+        a = cut targets // inc (o first);
+        b = cut others // inc (o second);
+      }
+    ];
+  };
+  below = value: twoCuts [ "x" ] [ ] [ value ] [ value ];
+in
+{
+  flake.tests.a-part-is-at-its-user = {
+    # The second `d` is dropped, so what it holds does not say that bob's part is there.
+    test-beside-two-packages-of-one-path = {
+      expr =
+        let
+          program = forUsers [
+            (d [ ])
+            (d [ "w" ])
+          ];
+        in
+        {
+          has = both (program (_: [ (v [ "w" ]) ]));
+          # `v` leads to both also where, reversed, the `d` that the host has leads to them as well
+          edges = edges (program (_: [ (v [ "w" ]) ]));
+          inside = both (
+            forUsers [ ] (_: [
+              (v [ "w" ])
+              (d [ (d [ "w" ]) ])
+            ])
+          );
+          # CONTROL: nothing in the second `d`
+          empty = both (
+            forUsers [
+              (d [ ])
+              (d [ ])
+            ] (_: [ (v [ "w" ]) ])
+          );
+        };
+      expected = {
+        has = "d v w.ann w.bob";
+        edges = {
+          written = "v>w.ann v>w.bob";
+          reversed = "d>w.ann d>w.bob v>w.ann v>w.bob";
+        };
+        inside = "d d v w.ann w.bob";
+        empty = "d v w.ann w.bob";
+      };
+    };
+    # Inline content in the second `n` is delivered under the number of that `n`.
+    test-in-inline-content-of-a-nested-later-copy = {
+      expr = {
+        two = both (
+          forUsers [ ] (_: [
+            (n [ ])
+            (v [ (n [ (inc [ "w" ]) ]) ])
+          ])
+        );
+        three = both (
+          forUsers [ ] (_: [
+            (n [ ])
+            (p [ (v [ (n [ (inc [ (inc [ "w" ]) ]) ]) ]) ])
+          ])
+        );
+        # CONTROL: written in the `n` itself
+        direct = both (
+          forUsers [ ] (_: [
+            (n [ ])
+            (v [ (n [ "w" ]) ])
+          ])
+        );
+      };
+      expected = {
+        two = "n n v w.ann w.bob";
+        three = "n n p v w.ann w.bob";
+        direct = "n n v w.ann w.bob";
+      };
+    };
+    # The host has ann's `n`. Bob's stands only in a value that is dropped, and his part is his all the same.
+    test-in-a-copy-dropped-with-another = {
+      expr = {
+        value = both (forUsers [ ] (user: onlyFor "ann" [ (n [ "w" ]) ] user ++ [ (v [ (n [ "w" ]) ]) ]));
+        package = both (
+          forUsers [ ] (
+            user:
+            onlyFor "ann" [ (n [ "w" ]) ] user
+            ++ [
+              (d [ ])
+              (d [ (n [ "w" ]) ])
+            ]
+          )
+        );
+        static = both (
+          forUsers [
+            (d [ ])
+            (d [ (n [ "w" ]) ])
+          ] (onlyFor "ann" [ (n [ "w" ]) ])
+        );
+        # CONTROLS: bob has none, and says so
+        annOnly = both (forUsers [ ] (onlyFor "ann" [ (n [ "w" ]) ]));
+        bobOnly = both (forUsers [ ] (onlyFor "bob" [ (v [ (n [ "w" ]) ]) ]));
+      };
+      expected = {
+        value = "n v w.ann w.bob";
+        package = "d d n w.ann w.bob";
+        static = "d n w.ann w.bob";
+        annOnly = "n w.ann";
+        bobOnly = "n v w.bob";
+      };
+    };
+    # A guard written in the value is one guard for each place, by name. `a` cuts `x`, and by way of `b` it is there.
+    test-behind-a-guard-written-in-a-repeated-value = {
+      expr = {
+        direct = both (
+          below (v [
+            (g [
+              "w"
+              "x"
+            ])
+          ])
+        );
+        # the first `v` that is read is the one nothing cuts
+        cutLast = both (twoCuts [ ] [ "x" ] [ (v [ (g [ "x" ]) ]) ] [ (v [ (g [ "x" ]) ]) ]);
+        inline = both (
+          below (v [
+            (inc [
+              (g [
+                (inc [
+                  "w"
+                  "x"
+                ])
+              ])
+            ])
+          ])
+        );
+        nested = both (
+          below (p [
+            (n [
+              (v [
+                (g [
+                  "w"
+                  "x"
+                ])
+              ])
+            ])
+          ])
+        );
+        package = both (below (d [ (g [ "x" ]) ]));
+        named = both (below (v [ (g [ (p [ "x" ]) ]) ]));
+        # each cuts what the other leads to
+        each = both (
+          twoCuts [ "x" ] [ "w" ]
+            [
+              (v [
+                (g [
+                  "w"
+                  "x"
+                ])
+              ])
+            ]
+            [
+              (v [
+                (g [
+                  "w"
+                  "x"
+                ])
+              ])
+            ]
+        );
+        # the other package has it behind something else
+        moved = both (
+          twoCuts [ "x" ] [ ]
+            [ (d [ (g [ "x" ]) ]) ]
+            [
+              (d [
+                "y"
+                (g [ "x" ])
+              ])
+            ]
+        );
+        # and has it twice, once below a cut of its own: the one at the same position speaks
+        twice = both (
+          twoCuts [ "x" ] [ ]
+            [ (d [ (inc [ (g [ "x" ]) ]) ]) ]
+            [
+              (d [
+                (cut [ "x" ] // inc [ (g [ "x" ]) ])
+                (g [ "x" ])
+              ])
+            ]
+        );
+        # CONTROLS: both cut it; another guard at that place, which a package does not tell apart
+        cutTwice = both (twoCuts [ "x" ] [ "x" ] [ (v [ (g [ "x" ]) ]) ] [ (v [ (g [ "x" ]) ]) ]);
+        another = both (
+          twoCuts [ "x" ] [ ]
+            [ (d [ (g [ "x" ]) ]) ]
+            [
+              (d [
+                (g [
+                  "x"
+                  "y"
+                ])
+              ])
+            ]
+        );
+      };
+      expected = {
+        direct = "u u v w.ann w.bob x";
+        cutLast = "u u v x";
+        inline = "u u v w.ann w.bob x";
+        nested = "n p u u v w.ann w.bob x";
+        package = "d u u x";
+        named = "p u u v x";
+        moved = "d u u x";
+        twice = "d u u";
+        each = "u u v w.ann w.bob x";
+        cutTwice = "u u v";
+        another = "d u u";
+      };
+    };
+    # The relation applies no guard written in a function's body. Where the host has the same value from an aspect, what
+    # that one leads to is the answer, unless a cut there leaves open whether the other leads on.
+    test-a-guard-in-a-function-beside-the-same-in-an-aspect = {
+      expr =
+        let
+          program = targets: o: {
+            scopes.h = o [
+              "a"
+              "f"
+            ];
+            fns = {
+              inherit w;
+              f = { user, ... }: inc [ (v [ (g [ "x" ]) ]) ];
+            };
+            defs = [
+              leaves
+              { a = cut targets // inc [ (v [ (g [ "x" ]) ]) ]; }
+            ];
+          };
+        in
+        {
+          open = both (program [ ]);
+          elsewhere = both (program [ "y" ]);
+          cut = both (program [ "x" ]);
+        };
+      expected = {
+        open = "u u v x";
+        elsewhere = "u u v x";
+        cut = "REFUSED";
+      };
+    };
+    # Bob's function alone writes the value there, so what ann's guard leads to is not in doubt.
+    test-only-the-user-in-doubt-is-refused = {
+      expr =
+        let
+          asked =
+            (F.run {
+              scopes.h = [
+                "a"
+                "f"
+              ];
+              fns = {
+                inherit w;
+                f =
+                  { user, ... }:
+                  inc (
+                    onlyFor "bob" [
+                      (v [
+                        (g [
+                          "w"
+                          "x"
+                        ])
+                      ])
+                    ] user
+                  );
+              };
+              defs = [
+                leaves
+                {
+                  a =
+                    cut [ "x" ]
+                    // inc [
+                      (v [
+                        (g [
+                          "w"
+                          "x"
+                        ])
+                      ])
+                    ];
+                }
+              ];
+            }).projected.membershipGraph.h;
+          inherit (asked) itemAt;
+          holder = builtins.head (itemAt (builtins.head asked.roots)).successors;
+        in
+        map (k: try (map (s: words (marksOf (itemAt s).entry.T)) (itemAt k).successors))
+          (itemAt holder).successors;
+      expected = [
+        [ "w.ann" ]
+        "REFUSED"
+      ];
+    };
+    # Nothing decides the guard for bob, and the host has ann's `v`. That it is not decided is said, never left out.
+    test-a-part-nothing-decides-for-one-user-is-refused = {
+      expr =
+        let
+          program = condition: o: {
+            scopes.h = [ "f" ];
+            fns.f = { user, ... }: inc [ (v [ "late" ]) ];
+            defs = [
+              leaves
+              { late = guard condition (m "late"); }
+            ];
+          };
+          ann = pred.eq [ "user" ] "ann";
+          read = F.inBoth (r: words (try (sort (builtins.concatMap marksOf r.projected.nodes.h.classes.T))));
+        in
+        {
+          open = read (
+            program (
+              pred.any [
+                ann
+                (pred.has "absent")
+              ]
+            )
+          );
+          # CONTROL: decided, and false for bob
+          off = read (program ann);
+        };
+      expected = {
+        open = "REFUSED";
+        off = "late v";
+      };
+    };
+    # What a dropped package holds is accounted for, also through a value in a guard's body and an aspect with a part.
+    test-what-a-dropped-package-holds-is-no-missing-one = {
+      expr = both (twoCuts [ ] [ ] [ (d [ ]) ] [ (d [ (g [ (n [ "s" ]) ]) ]) ]);
+      expected = "d";
+    };
+    # A question about `v` compares no other name: the two `p` hold what cannot be read, and one of them holds a `w`.
+    # RED where it is decided by them whether bob's part is found elsewhere.
+    test-a-question-about-the-holder-asks-of-no-other-name = {
+      expr =
+        let
+          unreadable =
+            includes:
+            inc includes
+            // {
+              name = "p";
+              T.marks = [ { }.leaf ];
+            };
+          asked =
+            (F.run (
+              forUsers [
+                (unreadable [ (inc [ ]) ])
+                (unreadable [ (inc [ "w" ]) ])
+              ] (_: [ (v [ "w" ]) ]) (xs: xs)
+            )).projected.membershipGraph.h;
+          inherit (asked) itemAt;
+          name = k: words (marksOf (itemAt k).entry.T);
+          ofUsers = builtins.tail asked.roots;
+        in
+        map (
+          f:
+          map (k: {
+            name = name k;
+            leadsTo = map name (itemAt k).successors;
+          }) (itemAt f).successors
+        ) ofUsers;
+      expected =
+        let
+          one = {
+            name = "v";
+            leadsTo = [
+              "w.ann"
+              "w.bob"
+            ];
+          };
+        in
+        [
+          [ one ]
+          [ one ]
+        ];
+    };
+  };
+}

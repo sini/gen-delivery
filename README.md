@@ -79,8 +79,9 @@ members, in declared order:
   (`<instance>/includes/<i>`), and named content by its class, one node however many static takers
   and instances hold it. A node reaching it twice receives it once, unless its own copies differ (by
   gen-aspects' `sameCopy`): then it receives each differing copy, under one id. Where equal copies sit
-  in several instances, the kept one also leads to the parts the others include and nothing else
-  delivers, in the order the node reaches those instances; so a path through a kept copy does not say
+  in several instances, the kept one also leads to the parts the others include, in the order the node
+  reaches those instances: a part for ann and one for bob, also where another way brings it, and also where
+  a copy was dropped with the value or the package around it. So a path through a kept copy does not say
   whose a part is, its `eid` does. The named value
   delivered is the one this node reaches, as it was written there; another node's copy never replaces
   it at that position, and what it holds is read from that copy. Copies in guard bodies are read in
@@ -145,7 +146,9 @@ A copy counts at every place it is written at, for what it lists there, also whe
 it. That matters for packages: two with one output path are equal to Nix although they include unlike things, and one
 can stand inside the other. The node has the first, which leads to what it includes itself. Another copy keeps such an
 include open below a cut if it includes it too. What only the other copy includes is no item of its own, but it still
-opens the way for an equal value that the node has.
+opens the way for an equal value that the node has. A guard written in the value stands at as many places as the value,
+and each opens its way. In a function's body the relation applies no such guard, so where a cut stops something behind the
+guard and the same value stands in a function too, the node is refused: declare the guard as a named aspect.
 
 *Successors are the union of all routes.* Following them from the roots gives what the node has. No answer about a
 single route is promised: with `a` cutting `x` above a shared `s`, and `b` listing `s` too, a walk from `a`'s item

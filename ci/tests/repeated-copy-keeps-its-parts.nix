@@ -331,10 +331,10 @@ in
     }) names;
   };
 
-  # A lost ROUTE is no lost part. Each instance includes the copy and the part itself, so every user's
-  # part arrives without the copy, and the kept copy leads to its own user's part alone. RED where it
-  # leads to the parts of its repeats without asking whether they arrive another way: it leads to three.
-  flake.tests.repeated-copy-keeps-its-parts.test-a-part-that-arrives-another-way-adds-no-route = {
+  # Each instance includes the copy and the part itself, so every user's part arrives without the copy. The kept
+  # copy leads to all three all the same, as each copy written does: what another way brings is not asked, since that
+  # can depend on a comparison of another name's copies. RED where it leads to its own user's part alone.
+  flake.tests.repeated-copy-keeps-its-parts.test-a-copy-leads-to-a-part-that-arrives-another-way-too = {
     expr =
       let
         r = at (
@@ -356,7 +356,7 @@ in
         "eve"
         "tape"
       ];
-      tapeLeadsTo = [ 1 ];
+      tapeLeadsTo = [ 3 ];
     };
   };
 }
