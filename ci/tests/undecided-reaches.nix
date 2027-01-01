@@ -1,4 +1,4 @@
-# WHAT NOTHING DECIDED IS PUBLISHED BESIDE THE ITEMS (`project(...).occurrenceGraph.<node>.undecided`).
+# WHAT NOTHING DECIDED IS PUBLISHED BESIDE THE ITEMS (`project(...).contentGraph.<node>.undecided`).
 #
 # A guard whose condition reads a coordinate nobody supplies is neither on nor off. The order refuses it
 # by name; the item table only lacks it, and whoever asks the table "is `a` there?" would hear "no". The
@@ -82,7 +82,7 @@ let
       g =
         (genDelivery.project (
           { selectNodes = _: { h.aspects = members; }; } // (if minted then { inherit instances; } else { })
-        ) cnf values).occurrenceGraph.h;
+        ) cnf values).contentGraph.h;
     };
   # The aspect an item stands for: a guard's instance stands for the guard.
   aspectOf =

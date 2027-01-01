@@ -625,7 +625,7 @@ let
         };
       } (relay.tn relay.d)
     );
-    # an occurrence relay selecting a key t0 neither declares nor receives
+    # an instance relay selecting a key t0 neither declares nor receives
     refusingKeyRelay = relay.deep (
       relay.realizedOf {
         cells = relay.cellsN;
@@ -849,15 +849,13 @@ let
           # (unspied) `expandPreorder`: the allowance is the difference.
           {
             name = "order-${shape}-lists";
-            value = builtins.length (
-              builtins.attrNames (listsOf (projectAt shape { }).occurrenceGraph.h).items
-            );
+            value = builtins.length (builtins.attrNames (listsOf (projectAt shape { }).contentGraph.h).items);
           }
           {
             name = "order-${shape}-dfs";
             value =
               let
-                g = listsOf (projectAt shape { }).occurrenceGraph.h;
+                g = listsOf (projectAt shape { }).contentGraph.h;
                 w =
                   (graph.expandPreorder { } {
                     inherit (g) roots;

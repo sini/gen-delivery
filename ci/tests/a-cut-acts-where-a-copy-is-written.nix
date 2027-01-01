@@ -3,7 +3,7 @@
 # Two derivations with one output path are equal to Nix, whatever else they hold, so one can stand inside the
 # other and two can list unlike things. The node has the first. What that one leads to under a cut is what it
 # lists itself, followed from its own place and from each repeat that lists it too. Every program is read by
-# `membershipGraph` (`items` and `itemAt`), `occurrenceGraph`, `project` and `realize`, with every list as
+# `membershipGraph` (`items` and `itemAt`), `contentGraph`, `project` and `realize`, with every list as
 # written and reversed. RED where a repeat's place is derived without asking what is written there: the first
 # test then runs out of memory, and in the others a node leads to an aspect it does not have, or lacks one.
 {
@@ -58,7 +58,7 @@ let
     r:
     let
       asked = r.projected.membershipGraph.h;
-      built = r.projected.occurrenceGraph.h;
+      built = r.projected.contentGraph.h;
       walk =
         g: at:
         let
@@ -566,7 +566,7 @@ in
         in
         {
           asked = edges r.projected.membershipGraph.h;
-          built = edges r.projected.occurrenceGraph.h;
+          built = edges r.projected.contentGraph.h;
         };
       expected = {
         asked = [

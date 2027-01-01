@@ -1,4 +1,4 @@
-# `forward` — the first forwarding slice (M1 imports-at-path, occurrence relays, the explicit
+# `forward` — the first forwarding slice (M1 imports-at-path, instance relays, the explicit
 # whole-cell adapter), through the REAL `forward` and the REAL `realize`, against nixpkgs' module
 # system as the receiver (`../forward-fixture.nix`). The refusal MESSAGES are held on the error
 # plane (`../tests-error-forward.nix`); these cells hold values, THAT a read refuses, and laziness.
@@ -40,7 +40,7 @@ let
   xT.x = _: null;
   thread = r: n: r.realized.c.${n}.${n}.thread;
 
-  # ── G12 / one occurrence: damask's group [ mA mB ] into pewter ──
+  # ── G12 / one instance: damask's group [ mA mB ] into pewter ──
   oneOcc = run {
     cells = {
       pewter.c = [
@@ -68,7 +68,7 @@ let
       })
     ];
   };
-  # ── G12 two occurrences / G16 / G17 ──
+  # ── G12 two instances / G16 / G17 ──
   twoOcc =
     {
       second ? [
@@ -127,7 +127,7 @@ let
   };
 
   # ── ORDER (F1, C3): received-then-declared, routes by declaration order, never by name/list ──
-  # Two producers, damask (A) and faille (B), each forwarding one occurrence into pewter; the
+  # Two producers, damask (A) and faille (B), each forwarding one instance into pewter; the
   # declared order decides, whatever the names and the list order.
   twoProducers =
     {
@@ -180,7 +180,7 @@ let
             ra
           ];
     };
-  # Three producers, damask (A), faille (B) and gimp (C), each forwarding one occurrence into
+  # Three producers, damask (A), faille (B) and gimp (C), each forwarding one instance into
   # pewter. `orders.<P>` is P's declared order; `list` names the bucket's list order, e.g. "CAB".
   # The route names run against the producer order (`zz`, `mm`, `aa`), so name order is not read.
   threeProducers =
@@ -233,7 +233,7 @@ let
       };
       routes.c.pewter = map (p: rs.${p}) (lib.stringToCharacters list);
     };
-  # A W1 relay: faille's cell receives damask's occurrence and declares its own; the whole cell goes
+  # A W1 relay: faille's cell receives damask's instance and declares its own; the whole cell goes
   # to pewter: received first, then declared.
   relayW1 =
     select:
@@ -560,11 +560,11 @@ let
 
   # ── G4 / G5: cycles, legal two-way exchange, taint ──
   # gimp ⇄ lisle, both W1, both with a terminal: a genuine cycle. pewter receives W1 from lisle (one
-  # hop), damask W1 from pewter (two hops); faille relays gimp's declared occurrence from lisle (an
-  # occurrence relay of a tainted occurrence); bouclé relays it on from faille (two hops); moire
-  # takes lisle's OWN declared occurrence by an item route: the cycle carries it (l2g), so it is
+  # hop), damask W1 from pewter (two hops); faille relays gimp's declared instance from lisle (an
+  # instance relay of a tainted instance); bouclé relays it on from faille (two hops); moire
+  # takes lisle's OWN declared instance by an item route: the cycle carries it (l2g), so it is
   # tainted, and the walk does not stop at its declaring cell (K3, the relay4-op shape). velour
-  # takes pewter's own declared occurrence: pewter RECEIVES tainted content and that occurrence is
+  # takes pewter's own declared instance: pewter RECEIVES tainted content and that instance is
   # carried by no cyclic route (co-location: never tainted).
   cyc = run {
     cells = {
@@ -980,7 +980,7 @@ let
       inherit (f) check;
     };
 
-  # ── G6: occurrence-once ──
+  # ── G6: instance-once ──
   # A diamond: damask's o1 reaches pewter through two terminal-less relays, faille and gimp (one L,
   # two routes): one copy. An overlap: an item route plus a W1 of the same cell: one copy.
   diamond = run {
@@ -1229,7 +1229,7 @@ let
   };
 
   # ── G8: identity distinctions ──
-  # A path module imported natively by two distinct occurrences: native dedup keeps one definition.
+  # A path module imported natively by two distinct instances: native dedup keeps one definition.
   pathImport = run {
     cells = {
       pewter.c = [
@@ -1358,7 +1358,7 @@ let
 
   # ── G10: laziness ──
   # An unrelated target's bucket holds a route whose every field throws; a discarded (unselected)
-  # occurrence and a binding no segment reads throw too. None is forced by pewter's read.
+  # instance and a binding no segment reads throw too. None is forced by pewter's read.
   lazy = run {
     cells = {
       pewter.c = [
@@ -1553,7 +1553,7 @@ let
       })
     ];
   };
-  # damask's s cell receives faille's occurrence and is consumed whole by a W1 route to pewter.
+  # damask's s cell receives faille's instance and is consumed whole by a W1 route to pewter.
   w1Consumed = run {
     cells = {
       pewter.c = [
@@ -1878,20 +1878,20 @@ in
     # ── G12: the nested receiver ──
     # RED: per-item wrapping reads "A\nB\nR"; a swapped group "A\nB\nR"; a twice-delivered group
     # "B\nA\nB\nA\nR"; `forward` absent: no attribute `forward`.
-    test-g12-one-occurrence-group-placed-as-a-group = {
+    test-g12-one-instance-group-placed-as-a-group = {
       expr = oneOcc.realized.c.pewter.pewter;
       expected = {
         thread = "B\nA\nR";
         spindle = "receiver";
       };
     };
-    # RED: one module per occurrence in declaration order reads "A\nB\nR".
-    test-g12-two-occurrences-one-module-per-path = {
+    # RED: one module per instance in declaration order reads "A\nB\nR".
+    test-g12-two-instances-one-module-per-path = {
       expr = thread (twoOcc { }) "pewter";
       expected = "B\nA\nR";
     };
     # G16. RED: a value-dedup mutant keeps one, "A\nR".
-    test-g16-equal-content-distinct-occurrences-stay-two = {
+    test-g16-equal-content-distinct-instances-stay-two = {
       expr = thread (twoOcc {
         second = [
           "o3"
@@ -2103,9 +2103,9 @@ in
     };
 
     # ── (a″) ──
-    # One route carrying two occurrences: ONE module at its inner path holding them in the cell's
-    # order, both include orders. RED: the per-occurrence (a′) emission reads the other value.
-    test-a2-one-route-two-occurrences-one-module-cell-order = {
+    # One route carrying two instances: ONE module at its inner path holding them in the cell's
+    # order, both include orders. RED: the per-instance (a′) emission reads the other value.
+    test-a2-one-route-two-instances-one-module-cell-order = {
       expr = map (o: fThread (item2 o)) [
         [
           "oa"
@@ -2121,7 +2121,7 @@ in
         "A\nB\nR"
       ];
     };
-    # Two routes, one occurrence each: one module per route, in declaration order. RED: arm (a) at
+    # Two routes, one instance each: one module per route, in declaration order. RED: arm (a) at
     # every hop groups them into one module, "B\nA\nR".
     test-a2-two-routes-two-modules-declaration-order = {
       expr = fThread twoItems;
@@ -2212,7 +2212,7 @@ in
       };
     };
 
-    # ── G5: transitive taint, W1 and occurrence relays; co-location never taints ──
+    # ── G5: transitive taint, W1 and instance relays; co-location never taints ──
     # RED: an omitted-relay mutant delivers at boucle / damask; a co-location mutant refuses velour;
     # the stop-at-a-declaring-cell head (K3) delivers moire.
     test-g5-taint-reaches-every-relay-target = {
@@ -2237,7 +2237,7 @@ in
       expr = builtins.elem "c.velour" cyc.diagnostics.affected;
       expected = false;
     };
-    # K3: an item route out of the cell that declares it, while a cycle carries that occurrence.
+    # K3: an item route out of the cell that declares it, while a cycle carries that instance.
     test-k3-item-out-of-its-declaring-cell-on-a-cycle-refuses = {
       expr = {
         moire = ok cyc.realized.c.moire;
@@ -2294,7 +2294,7 @@ in
       ];
     };
 
-    # ── G6: occurrence-once ──
+    # ── G6: instance-once ──
     # RED: a `twice` mutant reads "A\nA\nR" for the diamond and "B\nA\nA\nR" for the overlap.
     test-g6-diamond-delivers-one-copy = {
       expr = thread diamond "pewter";
@@ -2360,7 +2360,7 @@ in
         "o/O"
       ];
     };
-    # The same instance id in another class of the target is another occurrence. RED (the drop comparing
+    # The same instance id in another class of the target is another instance. RED (the drop comparing
     # the node alone): Q is lost.
     test-returned-beside-the-same-instance-of-another-class-delivers-both = {
       expr =
@@ -2402,7 +2402,7 @@ in
       ];
     };
     # `forward` strips what a route consumed from a class it is handed no terminal for, so there the
-    # returned occurrence is the only one left, and a later terminal reads it. RED (the drop without the
+    # returned instance is the only one left, and a later terminal reads it. RED (the drop without the
     # terminal test): "m" reads [ ], the content lost.
     test-returned-to-a-class-forwarded-without-a-terminal-is-kept = {
       expr =
@@ -2489,7 +2489,7 @@ in
     # ── G8: identity distinctions ──
     # Two routes, one L: one delivery, under either route name (R changes, L and D do not). RED: a
     # mutant keying D by route delivers twice, "A\nA\nR".
-    test-g8-two-routes-one-occurrence-one-delivery = {
+    test-g8-two-routes-one-instance-one-delivery = {
       expr = map (nm: thread (renamed nm) "pewter") [
         "spool"
         "bobbin"
@@ -2499,7 +2499,7 @@ in
         "A\nR"
       ];
     };
-    # Two distinct occurrences importing one path: native dedup keeps one definition; `forward`
+    # Two distinct instances importing one path: native dedup keeps one definition; `forward`
     # adds no `key`. RED: a mutant adding a per-delivery key reads "P\nP\nR".
     test-g8-native-path-dedup-is-kept = {
       expr = thread pathImport "pewter";
@@ -2541,7 +2541,7 @@ in
 
     # ── G10: laziness ──
     # RED: an eager-validation mutant (every bucket checked on any read) throws the sentinel.
-    test-g10-unrelated-bucket-discarded-occurrence-and-bindings-unforced = {
+    test-g10-unrelated-bucket-discarded-instance-and-bindings-unforced = {
       expr = lazy.realized.c.pewter.pewter.thread;
       expected = "A\nR";
     };
@@ -2633,11 +2633,11 @@ in
     # ── C2: consumed vs dropped ──
     # o1 routed, o2 left in a cell with no terminal: the realization refuses (o2 would be dropped).
     # RED: the class-wide exemption realizes at rc 0, dropping o2.
-    test-c2-unrouted-occurrence-in-a-terminalless-cell-refuses = {
+    test-c2-unrouted-instance-in-a-terminalless-cell-refuses = {
       expr = ok partial.realized;
       expected = false;
     };
-    test-c2-consumed-occurrence-is-stripped-from-its-source-cell = {
+    test-c2-consumed-instance-is-stripped-from-its-source-cell = {
       expr = oneOcc.projected.nodes.damask.classes.s;
       expected = [ ];
     };
@@ -2908,9 +2908,9 @@ in
       expr = pathRead "c" "vac";
       expected = [ { sub = [ "x" ]; } ];
     };
-    # One occurrence reaching the target twice, both at [ "sub" ] (relayed through x, and selected
+    # One instance reaching the target twice, both at [ "sub" ] (relayed through x, and selected
     # directly): one path, so it is delivered once.
-    test-forward-path-merge-one-occurrence-at-one-path-delivered-once = {
+    test-forward-path-merge-one-instance-at-one-path-delivered-once = {
       expr = pathRead "c" "occSame";
       expected = [
         {
@@ -2921,7 +2921,7 @@ in
         }
       ];
     };
-    # s's occurrence relayed through x and y, both at [ "sub" ]: delivered once.
+    # s's instance relayed through x and y, both at [ "sub" ]: delivered once.
     test-forward-path-merge-relays-at-one-path-deliver-once = {
       expr = pathRead "c" "relaySame";
       expected = [ { sub = [ "s" ]; } ];

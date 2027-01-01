@@ -174,7 +174,7 @@ the materialised projection gen-aspects publishes.
 
 - **Membership.** `(members | reaches) (includes | nested)*` over one graph lifted per call from
   `projectionFacts` (the graph record, read without the dead-nested lint) and the instance
-  relation, in which an instance is lifted once per node that reaches it (an occurrence
+  relation, in which an instance is lifted once per node that reaches it (an instance at a node
   `[ node iid ]`), so the lift is linear and its `nested` edges are the node's. Its answers, read
   as a set, are the node's projection: their order never reaches the output.
 - **Order.** `members includes*` over one scope per node whose vertices are that projection, plus
@@ -188,7 +188,7 @@ relation lists an instance the node's include sites never reach (minted over oth
 another tree), or an include site leads to a vertex the membership query never reaches. A shared
 graph cannot carry the order by itself, because a node-scope instance hangs off the receiver rather
 than its include site, so the order query is per node. An anonymous declaration is a vertex like any
-node (an applied body's content one vertex shared by its instance's occurrences), so the door
+node (an applied body's content one vertex shared by every node that has the instance), so the door
 counts it; inline content that is no node is not a vertex, and the order query delivers it at its
 position.
 
@@ -208,7 +208,7 @@ address, not a name. Where a node receives several differing copies of one id, t
 each later one `{ id; copy; }`, `copy` counting the earlier ones, so an entry's id is `e.id or e` and an
 entry used as a key is an error, never a copy lost. Two of a node's
 copies share an id only while the whole tree's copies make them one class, so another node's include can turn
-a later entry from a string into the record (never add, drop or move content): always read `e.id or e`. `occurrenceIds` stay strings and repeat, as an aspect
+a later entry from a string into the record (never add, drop or move content): always read `e.id or e`. `instanceIds` stay strings and repeat, as an aspect
 and its inline content always have. Delivery is the
 relation *node delivers element*, where an element is a named aspect or an instance (van Antwerpen
 2018's instantiation scopes), and `classes` and `elementIds` are its two projections over one element list,
@@ -226,15 +226,15 @@ naming no aspect, or written as a declaration value, is refused by name. Every r
 for a node that reaches the bad include. The order is breadth-first by default, and that default is
 reversible.
 
-**The delivery relation and its two orders.** `project` publishes, beside `occurrenceIds`, the graph
-each node's order walks, `occurrenceGraph.<node>`. Use it to enumerate contributions and deliver
+**The delivery relation and its two orders.** `project` publishes, beside `instanceIds`, the graph
+each node's order walks, `contentGraph.<node>`. Use it to enumerate contributions and deliver
 classes together. Both reads share the full traversal. The receiver's membership query,
 `membershipGraph.<node>`, has the same fields and adds `itemAt` and `occurrenceAt`.
 
 ```nix
 {
   roots = [ itemKey ];
-  items.<itemKey> = { successors = [ itemKey ]; eid = elementIds entry; oid = contributingOccurrenceId; entry = content; };
+  items.<itemKey> = { successors = [ itemKey ]; eid = elementIds entry; oid = contributingInstanceId; entry = content; };
   undecided = {
     roots = { aspects = [ aspectId ]; successors = [ itemKey ]; };
     items.<itemKey> = { aspects = [ aspectId ]; successors = [ itemKey ]; opaque = bool; };
@@ -249,11 +249,11 @@ reaches in authored order, and successors follow authored include position, the 
 order within a site, with repetitions kept. An item is there once for all who include it, and its `successors` are the union of
 what it leads to for any of them: right for counting and delivering content, and no answer about one of them
 ([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
-`occurrenceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
+`instanceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
 from the record and never resolves an id itself. An item key is opaque and names one
 delivered item within this one record: it is no identity, so it is never stored, published, parsed, or
 compared across nodes or evaluations, and no module `key`: two nodes' keys can be equal. **An id may repeat within a node** (as
-`{ id; copy; }` in `elementIds` and `eid`, as an equal string in `occurrenceIds` and `oid`), so a consumer that indexes, deduplicates or stamps a module `key` by id drops content:
+`{ id; copy; }` in `elementIds` and `eid`, as an equal string in `instanceIds` and `oid`), so a consumer that indexes, deduplicates or stamps a module `key` by id drops content:
 keep the list, or index by the item key inside one reading of the record, and wrap a delivered row
 without a key (gen-bind `wrapIdentity { isAnon = true; }`).
 
@@ -287,7 +287,7 @@ different names, or to make what they hold readable.
 Copies held by different instances are told apart by their digests, and a digest that cannot be read can
 still refuse the whole node.
 
-**Which graph to read.** Ordinary delivery, `occurrenceIds`, `occurrenceGraph` and the full instance
+**Which graph to read.** Ordinary delivery, `instanceIds`, `contentGraph` and the full instance
 maps check the fleet. They share one full read. They pay no traversal per receiver for the separate
 membership query. Asking both ways can fire the same function twice.
 
@@ -487,7 +487,7 @@ consumes, and beside it values no target reaches:
   routes into one target with equal `order` refuse by name;
 - `from = { class; node; select; }` reads one cell, and `from = { class; subtree; select; }`
   gathers a subtree (below); `select` is `"cell"` (declared plus received), `"declared"`, or
-  `{ occurrence = { node; class; id; }; }`;
+  `{ instance = { node; class; id; }; }`;
 - `recipe` is `{ importsAt = [ segment ]; }`.
 
 `unresolved` lists the routes a resolver could not place, each
@@ -501,7 +501,7 @@ string:
 | segment                        | reads                                                       |
 | ------------------------------ | ----------------------------------------------------------- |
 | `"<name>"`                     | is the segment                                              |
-| `{ captured = n; path ? []; }` | the bindings of the node the delivered occurrence came from |
+| `{ captured = n; path ? []; }` | the bindings of the node the delivered instance came from   |
 | `{ scope = n; path ? []; }`    | the source node's bindings                                  |
 | `{ dest = n; path ? []; }`     | the target, `{ name; class; }`                              |
 | `{ ref = n; path ? []; }`      | `captured` or `scope`, whichever binds `n`; both is refused |

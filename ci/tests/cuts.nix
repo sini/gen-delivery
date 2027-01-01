@@ -804,10 +804,10 @@ in
               of = instances: h: {
                 order = map (t: builtins.concatStringsSep "+" (marksOf t)) instances.nodes.${h}.classes.T;
                 inherit (instances.nodes.${h}) elementIds;
-                occurrences = instances.occurrenceIds.${h};
+                occurrences = instances.instanceIds.${h};
                 graph = {
-                  inherit (instances.occurrenceGraph.${h}) roots undecided;
-                  edges = builtins.mapAttrs (_: i: i.successors) instances.occurrenceGraph.${h}.items;
+                  inherit (instances.contentGraph.${h}) roots undecided;
+                  edges = builtins.mapAttrs (_: i: i.successors) instances.contentGraph.${h}.items;
                 };
                 asked = {
                   inherit (instances.membershipGraph.${h}) roots undecided;
@@ -1170,7 +1170,7 @@ in
                 "b"
               ] (xs: xs)
             );
-            g = r.projected.occurrenceGraph.h;
+            g = r.projected.contentGraph.h;
           in
           words (
             F.sort (

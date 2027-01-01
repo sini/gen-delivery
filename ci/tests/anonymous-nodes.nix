@@ -189,12 +189,12 @@ let
     name = "t";
     T.marks = [ m ];
   };
-  # `occurrenceIds`: each element's contributing instance, positional beside
+  # `instanceIds`: each element's contributing instance, positional beside
   # `elementIds`. Inline content belongs to its host, so no `<iid>/includes/<i>` address is one.
-  occurrenceCells =
+  instanceCells =
     let
       ids = idsOf equivP "a";
-      oids = equivP.occurrenceIds.a.T;
+      oids = equivP.instanceIds.a.T;
       idx = builtins.head (
         builtins.filter (i: builtins.elemAt ids i == applied "a") (
           builtins.genList (i: i) (builtins.length ids)
@@ -588,9 +588,9 @@ in
 
   # O1. Host a's elements w, its inline content (inl, inn, shared), z, e's instance and that
   # instance's applied content have three contributing instances: w, z and the instance. RED (the
-  # element id taken as the occurrence): seven, and `<iid>/includes/0` among them.
-  flake.tests.anonymous-nodes.test-occurrence-ids-name-the-contributing-instance = {
-    expr = occurrenceCells;
+  # element id taken as the instance): seven, and `<iid>/includes/0` among them.
+  flake.tests.anonymous-nodes.test-instance-ids-name-the-contributing-instance = {
+    expr = instanceCells;
     expected = {
       parity = true;
       hostsAreDeliveredElements = true;

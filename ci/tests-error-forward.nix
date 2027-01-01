@@ -435,7 +435,7 @@ in
       expr = cyc.realized.c.pewter;
       expectedError.msg = exactly "${pre}: target c.pewter is affected by a forwarding cycle: lisle/l2g into c.gimp; gimp/g2l into c.lisle lie on a cycle, and the target receives what they carry";
     };
-    test-forward-placement-conflict-names-the-occurrence-paths-and-routes = {
+    test-forward-placement-conflict-names-the-instance-paths-and-routes = {
       expr = at [
         (route {
           name = "r2";
@@ -448,7 +448,7 @@ in
           ];
         })
       ];
-      expectedError.msg = exactly "${pre}: occurrence [\"damask\",\"x\",\"o1\"] arrives at target c.pewter at 2 paths (spools.pewter, spools.other; routes damask/r1, damask/r2)";
+      expectedError.msg = exactly "${pre}: instance [\"damask\",\"x\",\"o1\"] arrives at target c.pewter at 2 paths (spools.pewter, spools.other; routes damask/r1, damask/r2)";
     };
     test-forward-duplicate-route-names-it-and-its-sites = {
       expr = at [
@@ -534,7 +534,7 @@ in
       ];
       expectedError.msg = exactly "${pre}: route damask/r2: placement segment { ref = \"node\"; } is ambiguous: both the captured and the scope bindings bind 'node'; address it explicitly";
     };
-    test-forward-occurrence-not-held-names-the-source-cell = {
+    test-forward-instance-not-held-names-the-source-cell = {
       expr = at [
         (route {
           name = "r2";
@@ -543,7 +543,7 @@ in
           select = occ "damask" "x" "o9";
         })
       ];
-      expectedError.msg = exactly "${pre}: route damask/r2: selects occurrence [\"damask\",\"x\",\"o9\"], which source cell x.damask neither declares nor receives";
+      expectedError.msg = exactly "${pre}: route damask/r2: selects instance [\"damask\",\"x\",\"o9\"], which source cell x.damask neither declares nor receives";
     };
     # D4 under an aborting group body: named, and the abort never reached.
     test-forward-duplicate-under-an-aborting-body-is-named = {
@@ -596,17 +596,17 @@ in
       expectedError.msg = exactly "${pre}: routes.c is not an attrset — routes are CLASS-MAJOR, { <class>.<node> = [ route ]; }";
     };
     # A source cell with no instance attribution names the missing input.
-    test-forward-source-without-occurrence-ids-names-the-input = {
+    test-forward-source-without-instance-ids-names-the-input = {
       expr =
         let
           p = fx.cellsToProjected base;
           bare = p // {
-            occurrenceIds = builtins.removeAttrs p.occurrenceIds [ "damask" ];
+            instanceIds = builtins.removeAttrs p.instanceIds [ "damask" ];
           };
           f = genDelivery.forward { routes.c.pewter = [ r1 ]; } (fx.terminals // xT) bare;
         in
         (genDelivery.realize { } (fx.terminals // xT) f.projected).c.pewter;
-      expectedError.msg = exactly "${pre}: source cell x.damask: the projection carries no `occurrenceIds.damask.x`: occurrences are `project`'s instance attribution, and a projection without it names none";
+      expectedError.msg = exactly "${pre}: source cell x.damask: the projection carries no `instanceIds.damask.x`: instances are `project`'s instance attribution, and a projection without it names none";
     };
     # G15 / C2: forwarded content left in a class with no terminal refuses through realize's own
     # content check, unchanged.
@@ -760,7 +760,7 @@ in
     };
     # On a relay chain, the placement refusal a read raises is the first refusing entry of a
     # post-order from the target, sources in declared order: the deepest carrying hop, as the recursive read
-    # descends; between routes into one target it follows the carried occurrence keys.
+    # descends; between routes into one target it follows the carried instance keys.
     test-forward-relay-chain-placement-refuses-at-the-deepest-hop = {
       expr =
         (run {
@@ -969,7 +969,7 @@ in
         }).check;
       expectedError.msg = exactly "${pre}: check: 3 route(s) fail: target c.t2 refuses its forwarded content (read the target for the reason); target c.t3 refuses its forwarded content (read the target for the reason); target c.t4 refuses its forwarded content (read the target for the reason)";
     };
-    test-forward-relay-of-a-returned-occurrence-refuses-its-two-placements = {
+    test-forward-relay-of-a-returned-instance-refuses-its-two-placements = {
       expr =
         (run {
           cells = {
@@ -1027,7 +1027,7 @@ in
             ];
           };
         }).realized.c.t2;
-      expectedError.msg = exactly "${pre}: occurrence [\"t1\",\"c\",\"own\"] arrives at target c.t2 at 2 paths (a, ; routes t1/h1, t1/h1)";
+      expectedError.msg = exactly "${pre}: instance [\"t1\",\"c\",\"own\"] arrives at target c.t2 at 2 paths (a, ; routes t1/h1, t1/h1)";
     };
     test-forward-check-lists-a-cycle-beside-a-malformed-route = {
       expr = cycleBeside.check;
@@ -1170,30 +1170,30 @@ in
       expectedError.msg = faultB;
     };
 
-    # ── path-carrying merge points: an occurrence reaching a target at two paths refuses
+    # ── path-carrying merge points: an instance reaching a target at two paths refuses
     # by name on the path-context walk, as it does on `level` over the received set ──
-    # s's occurrence relayed through x at [ "sub" ] and y at [ "other" ]. RED: a splice keyed by its cell
+    # s's instance relayed through x at [ "sub" ] and y at [ "other" ]. RED: a splice keyed by its cell
     # alone, without its context, expands the y branch's m once and delivers.
     test-forward-path-merge-relays-at-two-paths-refuse = {
       expr = pathRead "c" "relayMix";
-      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, y/b)";
+      expectedError.msg = exactly "${pre}: instance [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, y/b)";
     };
-    # Four merge levels, the x branch at [ "sub" ] and the y branch at [ "other" ]: l0's own occurrence
+    # Four merge levels, the x branch at [ "sub" ] and the y branch at [ "other" ]: l0's own instance
     # reaches l1 at two paths. RED: a walk that never tests the contexts delivers.
     test-forward-path-merge-ladder-at-two-paths-refuses-at-the-first-level = {
       expr = pathRead "c" "mixed";
-      expectedError.msg = exactly "${pre}: occurrence [\"l0\",\"c\",\"own\"] arrives at target c.l1 at 2 paths (sub, other; routes x0/a0, y0/b0)";
+      expectedError.msg = exactly "${pre}: instance [\"l0\",\"c\",\"own\"] arrives at target c.l1 at 2 paths (sub, other; routes x0/a0, y0/b0)";
     };
-    # s's occurrence relayed through x at [ "sub" ] and selected directly at [ "other" ].
-    test-forward-path-merge-occurrence-at-two-paths-refuses = {
+    # s's instance relayed through x at [ "sub" ] and selected directly at [ "other" ].
+    test-forward-path-merge-instance-at-two-paths-refuses = {
       expr = pathRead "c" "occDiff";
-      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, s/b)";
+      expectedError.msg = exactly "${pre}: instance [\"s\",\"c\",\"os\"] arrives at target c.t at 2 paths (sub, other; routes x/a, s/b)";
     };
     # relayMix in a class named `root`: it refuses by name, not on a misdecoded key. RED: a decoder reading
     # the root by its head aborts with `attribute 'r' missing`.
     test-forward-path-merge-class-named-root-refuses-by-name = {
       expr = pathRead "root" "relayMix";
-      expectedError.msg = exactly "${pre}: occurrence [\"s\",\"root\",\"os\"] arrives at target root.t at 2 paths (sub, other; routes x/a, y/b)";
+      expectedError.msg = exactly "${pre}: instance [\"s\",\"root\",\"os\"] arrives at target root.t at 2 paths (sub, other; routes x/a, y/b)";
     };
   };
 }

@@ -1,4 +1,4 @@
-# gen-delivery — `forward`, THE FIRST FORWARDING SLICE (M1 imports-at-path, occurrence relays, the
+# gen-delivery — `forward`, THE FIRST FORWARDING SLICE (M1 imports-at-path, instance relays, the
 # explicit whole-cell adapter): `project → forward → realize`.
 #
 # `forward { routes ? {}; unresolved ? []; } terminals projected → { projected; diagnostics; check; openRoutes; }`
@@ -29,10 +29,10 @@
 #   from            `{ class; node; select; }` reads one cell; `{ class; subtree; select; }` gathers
 #                   the cells of class `class` at every node a subtree route reaches (SUBTREE ROUTES,
 #                   below): exactly one of `node` and `subtree`, each other shape refused by name.
-#   select          "cell" (W1: the source cell's declared PLUS received occurrences, the explicit
+#   select          "cell" (W1: the source cell's declared PLUS received instances, the explicit
 #                   whole-cell adapter), "declared" (W2: declared only, distinct and named), or
-#                   { occurrence = { node; class; id; }; } (one occurrence by its source identity L;
-#                   when L is not declared at the source cell, the route is an OCCURRENCE RELAY of
+#                   { instance = { node; class; id; }; } (one instance by its source identity L;
+#                   when L is not declared at the source cell, the route is an INSTANCE RELAY of
 #                   what was delivered there).
 #   recipe          { importsAt = [ segment ]; } — the M1 family only (D7).
 # `unresolved` is `[ { name; producer; site; required ? true; status; reason; } ]`, the routes the
@@ -40,12 +40,12 @@
 # A route and an `unresolved` entry are CLOSED records: any other key refuses by name, with the
 # route or the entry (gen-prelude's shared `unknownOption` text). `from` stays open.
 #
-# ── OCCURRENCES ARE A VIEW OF THE PROJECTION ──
-# A source cell (class c, node n) exposes its declared contribution as OCCURRENCES: one per
-# contributing instance (`project`'s `occurrenceIds`, the element's host: a named aspect, an
+# ── INSTANCES ARE A VIEW OF THE PROJECTION ──
+# A source cell (class c, node n) exposes its declared contribution by INSTANCE: one entry per id in
+# `project`'s `instanceIds` (the element's host: a named aspect, an
 # instance vertex), each the ORDERED GROUP of that instance's modules in the cell's list order.
 # Inline content belongs to its host's group, so no positional `<iid>/includes/<i>` address is ever
-# an occurrence. Source identity L = (node, class, instance id), keyed `toJSON [ n c id ]`: a
+# an instance. Source identity L = (node, class, instance id), keyed `toJSON [ n c id ]`: a
 # reference tuple of already-minted identities, which mints nothing (ADR-0034, for addressing INSIDE
 # this transformation only; an identity that crosses into a receipt key is minted where it crosses).
 # Delivered identity D equals L across a relay and across `importsAt` (placement is destination
@@ -53,14 +53,14 @@
 #
 # ── THE ONE ROUTE DESCRIPTION (D2) ──
 # A route r into T selecting at source S has an edge to every route r' into S whose delivery r
-# selects: every one for "cell"; none for "declared"; for an occurrence L (declared at S or relayed),
+# selects: every one for "cell"; none for "declared"; for an instance L (declared at S or relayed),
 # those routes into S that deliver L. Carriage follows these edges and nothing else, and the
 # cycle analysis reads the same edges: a route LIES ON A CYCLE when it is reachable from itself in a
 # nonempty path (gen-graph's `cycles` over the closed set of states the target reaches); a target is
-# AFFECTED when its closure holds a cycle. An occurrence relay of L is analysed AND carried over
+# AFFECTED when its closure holds a cycle. An instance relay of L is analysed AND carried over
 # key-scoped (route, L) states, which follow only the routes delivering L and do not stop at a cell
 # that declares it. Two routes in opposite directions carrying
-# independent declared occurrences form no edge, so legal two-way exchange is no cycle. Opaque
+# independent declared instances form no edge, so legal two-way exchange is no cycle. Opaque
 # evaluation dependencies (a module reading a peer through `extent`) are not routes: nothing here
 # claims them.
 #
@@ -68,18 +68,18 @@
 # A target (c, n) with a non-empty bucket receives ONE function-form module appended to its own
 # class list. Inside it, at the target's own level, one function-form module per resolved path
 # (`<path> = _: { imports = …; }`, arm (a)), each at the position of its first occurrence in the
-# received order (routes by their declaration order; a W1 cell's received occurrences before its
+# received order (routes by their declaration order; a W1 cell's received instances before its
 # declared ones, recursively). Below the target, ONE function-form module per ROUTE at its inner
-# path, holding that route's occurrences in the cell's order: den v1's M1 arm, one module per forward.
+# path, holding that route's instances in the cell's order: den v1's M1 arm, one module per forward.
 # Every refusal raised while forming them (a cycle, a placement conflict, a duplicate route, a tie, a
-# refusing segment, an occurrence the source does not hold) is BODY-PLACED: the list spine reads the
+# refusing segment, an instance the source does not hold) is BODY-PLACED: the list spine reads the
 # bucket's emptiness only, so `realize`'s per-class spine never forces a forwarding decision and an
 # unrelated sibling stays usable. `forward` adds no module `key`: native dedup is the module system's.
 #
 # ── CONSUMED CONTENT IS NOT DROPPED CONTENT (C2, arm i) ──
 # A class with no terminal realizes nowhere, and `realize` refuses its content by name. Content a
 # route selects from such a cell is not dropped, so `forward` STRIPS exactly the consumed declared
-# occurrences from it, and a received occurrence there is kept only when no route carries it on.
+# instances from it, and a received instance there is kept only when no route carries it on.
 # Whatever is left refuses through `realize`'s own content check, unchanged. Reading such a cell
 # inverts the destination table: it forces every route's `from` and `select` (structure), never a
 # group or a module, and never a route check. A route that names no carried (class, node) with a
@@ -536,22 +536,22 @@ let
       ) routes;
       sortedOf = c: n: (sortedMemo.${c} or { }).${n} or [ ];
 
-      # The `select` shapes a route may carry: "cell", "declared" or { occurrence = { class; id; node; }; }.
+      # The `select` shapes a route may carry: "cell", "declared" or { instance = { class; id; node; }; }.
       selShapeOk =
         sel:
         sel == "cell"
         || sel == "declared"
         || (
           isAttrs sel
-          && attrNames sel == [ "occurrence" ]
-          && isAttrs sel.occurrence
+          && attrNames sel == [ "instance" ]
+          && isAttrs sel.instance
           &&
-            attrNames sel.occurrence == [
+            attrNames sel.instance == [
               "class"
               "id"
               "node"
             ]
-          && all isString (builtins.attrValues sel.occurrence)
+          && all isString (builtins.attrValues sel.instance)
         );
       # ── ONE ROUTE, CHECKED ONCE, IN ITS BUCKET'S MEMO (`itemMemo`) ──
       checkRoute =
@@ -586,7 +586,7 @@ let
         else if !(nodes ? ${r.from.node}) then
           bad "${rName r} selects from node ${r.from.node}, which the projection does not carry"
         else if !(selShapeOk sel) then
-          bad "${rName r}: `from.select` is \"cell\" (W1, declared plus received), \"declared\" (W2) or { occurrence = { node; class; id; }; }"
+          bad "${rName r}: `from.select` is \"cell\" (W1, declared plus received), \"declared\" (W2) or { instance = { node; class; id; }; }"
         else if
           !(isAttrs (r.recipe or null))
           || attrNames r.recipe != [ "importsAt" ]
@@ -596,18 +596,18 @@ let
         else
           r;
 
-      occIdsOf = n: c: ((projected.occurrenceIds or { }).${n} or { }).${c} or null;
-      selKind = r: if isAttrs r.from.select then "occurrence" else r.from.select;
-      occKey =
+      instIdsOf = n: c: ((projected.instanceIds or { }).${n} or { }).${c} or null;
+      selKind = r: if isAttrs r.from.select then "instance" else r.from.select;
+      instKey =
         l:
         toJSON [
           l.node
           l.class
           l.id
         ];
-      refKey = r: occKey r.from.select.occurrence;
+      refKey = r: instKey r.from.select.instance;
 
-      # ── DECLARED OCCURRENCES OF A SOURCE CELL, read from the INPUT projection ──
+      # ── DECLARED INSTANCES OF A SOURCE CELL, read from the INPUT projection ──
       declaredOf = builtins.mapAttrs (
         n: nc: builtins.mapAttrs (c: _: declaredAt c n nc) (nc.classes or { })
       ) nodes;
@@ -617,13 +617,13 @@ let
         let
           mods = nc.classes.${c};
           ids =
-            if occIdsOf n c == null then
-              throw "${pre}: source cell ${at c n}: the projection carries no `occurrenceIds.${n}.${c}`: occurrences are `project`'s instance attribution, and a projection without it names none"
+            if instIdsOf n c == null then
+              throw "${pre}: source cell ${at c n}: the projection carries no `instanceIds.${n}.${c}`: instances are `project`'s instance attribution, and a projection without it names none"
             else
-              projected.occurrenceIds.${n}.${c};
+              projected.instanceIds.${n}.${c};
           checkedIds =
             if !(isList ids) || length ids != length mods || !(all isString ids) then
-              throw "${pre}: source cell ${at c n}: occurrenceIds.${c} must be one instance id (a string) per module of classes.${c}"
+              throw "${pre}: source cell ${at c n}: instanceIds.${c} must be one instance id (a string) per module of classes.${c}"
             else
               ids;
           pairs = imap0 (i: id: {
@@ -633,7 +633,7 @@ let
           byId = groupBy (p: p.id) pairs;
         in
         map (id: {
-          key = occKey {
+          key = instKey {
             node = n;
             class = c;
             inherit id;
@@ -644,7 +644,7 @@ let
             inherit id;
           };
           group = map (p: p.m) byId.${id};
-          # The occurrence's immutable captured bindings: its origin node's projection binding.
+          # The instance's immutable captured bindings: its origin node's projection binding.
           captured = nc.bindings or { };
         }) (uniqueOrdered checkedIds);
       declaredKeys = builtins.mapAttrs (
@@ -664,7 +664,7 @@ let
         ((declaredKeys.${n} or { }).${c} or { }) ? ${k};
 
       # ── THE ROUTE GRAPH (precise edges, one description for carriage and analysis) ──
-      # A state is a route `r` into (c, n), keyed `toJSON [ c n producer name ]`; an occurrence relay of
+      # A state is a route `r` into (c, n), keyed `toJSON [ c n producer name ]`; an instance relay of
       # L walks KEY-SCOPED states (route, L), keyed with L appended (K2): from such a state the walk
       # continues only into the routes that deliver L into the route's source cell, and it does NOT
       # stop at a cell that declares L (K3), since a cycle that carries L there taints it. The graph
@@ -709,7 +709,7 @@ let
               c = elemAt j 0;
               n = elemAt j 1;
             in
-            # Arity is the key kind (global 1, root 3, item 4, tagged 5); no other arity-3 key may reach stateOf (occKey is never a node).
+            # Arity is the key kind (global 1, root 3, item 4, tagged 5); no other arity-3 key may reach stateOf (instKey is never a node).
             if length j == 3 then
               {
                 inherit key;
@@ -744,11 +744,11 @@ let
             in
             if kindOf x == "cell" then upstream x else [ ];
           w1Closure = u: [ u ] ++ map stateOf (graph.reachableVia w1Succ u.key);
-          # Does route `u` deliver occurrence `k` into its target? Read over `u`'s W1 closure.
+          # Does route `u` deliver instance `k` into its target? Read over `u`'s W1 closure.
           deliversK =
             u: k:
             any (
-              w: if kindOf w == "occurrence" then refKey w.r == k else declaresKey w.r.from.class w.r.from.node k
+              w: if kindOf w == "instance" then refKey w.r == k else declaresKey w.r.from.class w.r.from.node k
             ) (w1Closure u);
           succ =
             x:
@@ -1055,10 +1055,10 @@ let
       # ── CARRIAGE (an acyclic closure only: an affected target refuses before it gets here) ──
       receivedMemo = mapAttrs (c: per: mapAttrs (n: _: receivedAt c n) per) routes;
       received = c: n: (receivedMemo.${c} or { }).${n} or [ ];
-      # The selected set of one route at its source cell, in the cell's order: each occurrence with
+      # The selected set of one route at its source cell, in the cell's order: each instance with
       # the placement `sub` it already carries in that cell. A W1 adapter embeds the cell AS IT IS
-      # REALIZED THERE, so a received occurrence keeps its arrival chunks below the route's own; a
-      # declared occurrence and an occurrence relay are placed afresh (placement is destination
+      # REALIZED THERE, so a received instance keeps its arrival chunks below the route's own; a
+      # declared instance and an instance relay are placed afresh (placement is destination
       # metadata, never identity).
       selected =
         c: n: r:
@@ -1087,11 +1087,11 @@ let
           if declaresKey fc fn key then
             fresh [ (declOcc fc fn key) ]
           else if got == null then
-            throw "${pre}: route ${rName r}: selects occurrence ${key}, which source cell ${at fc fn} neither declares nor receives"
+            throw "${pre}: route ${rName r}: selects instance ${key}, which source cell ${at fc fn} neither declares nor receives"
           else
             fresh [ got.occ ];
       # An arrival's placement is a list of CHUNKS, one per hop from the target down, each the hop's
-      # route and its resolved path: the route's own, then what the occurrence carried in the embedded
+      # route and its resolved path: the route's own, then what the instance carried in the embedded
       # cell. An empty path adds no structure (content at a cell's root lands where the cell is
       # embedded), so it is no chunk.
       chunk = c: n: r: occ: {
@@ -1112,7 +1112,7 @@ let
         concatMap (r: map (x: place c n r x.occ x.sub) (selected c n r)) rs;
       pathsOf = a: map (h: h.path) a.chunks;
       showPath = a: concatStringsSep "." (builtins.concatLists (pathsOf a));
-      # Occurrence-once (T2) after placement consistency (A11): one D at one target at two resolved
+      # Instance-once (T2) after placement consistency (A11): one D at one target at two resolved
       # placements refuses by name; otherwise the first arrival in the declared order stands.
       settle =
         c: n: as:
@@ -1128,7 +1128,7 @@ let
             k = head conflict;
             as' = byD.${k};
           in
-          throw "${pre}: occurrence ${k} arrives at target ${at c n} at ${
+          throw "${pre}: instance ${k} arrives at target ${at c n} at ${
             toString (length (uniqueOrdered (map (a: toJSON (pathsOf a)) as')))
           } paths (${concatStringsSep ", " (uniqueOrdered (map showPath as'))}; routes ${
             concatStringsSep ", " (map (a: rName a.r) as')
@@ -1136,7 +1136,7 @@ let
         else
           map (k: head byD.${k}) keys;
       receivedAt = c: n: settle c n (arrivals c n (assembled c n));
-      # ── KEY-SCOPED CARRIAGE (K2): one occurrence's arrival at (c, n), computed only through the
+      # ── KEY-SCOPED CARRIAGE (K2): one instance's arrival at (c, n), computed only through the
       # routes that deliver it, never by forcing a W1 source cell's whole received set ──
       declOcc =
         fc: fn: k:
@@ -1153,7 +1153,7 @@ let
               [ (place c n r (declOcc fc fn k) [ ]) ]
             else
               let
-                # An occurrence hop selects `refKey r` = k: its route's own entry. A W1 hop carries any key.
+                # An instance hop selects `refKey r` = k: its route's own entry. A W1 hop carries any key.
                 d = if keepSub then receivedDK fc fn k else selMemo.${c}.${n}.${"${r.producer}\n${r.name}"};
               in
               if d == null then [ ] else [ (place c n r d.occ (if keepSub then d.chunks else [ ])) ];
@@ -1166,7 +1166,7 @@ let
           [ ]
         else
           viaSource false;
-      # One entry per occurrence route, in its holding cell's bucket memo (`itemMemo`'s shape, keyed as
+      # One entry per instance route, in its holding cell's bucket memo (`itemMemo`'s shape, keyed as
       # `assembled` names a route): the arrival it selects at its source cell. A relay of relays then
       # shares each arrival as the cell carriage does. It is read inline at each site, never through a
       # wrapper, which would add a frame per hop to the walk; a W1 hop's key walk is not held here.
@@ -1177,7 +1177,7 @@ let
           listToAttrs (
             concatMap (
               x:
-              if selKind x.r == "occurrence" then
+              if selKind x.r == "instance" then
                 [
                   {
                     name = "${x.r.producer}\n${x.r.name}";
@@ -1199,12 +1199,12 @@ let
         if as == [ ] then null else head (settle c n as);
 
       # ── SHARED CARRIAGE (a tree-shaped, statically placed closure) ──
-      # When no two states of a target's closure select from one cell, no occurrence has two arrival
+      # When no two states of a target's closure select from one cell, no instance has two arrival
       # paths into any cell of it, so every `settle` there is the identity; when no route places its
-      # occurrences apart (`placesApart`), one route's chunk is the same for every occurrence it carries. Then
-      # a cell's received set is carried as ITEMS: a chunkless occurrence, or one (route, path) head
+      # instances apart (`placesApart`), one route's chunk is the same for every instance it carries. Then
+      # a cell's received set is carried as ITEMS: a chunkless instance, or one (route, path) head
       # whose body is its source's items, held by reference. A W1 hop costs its own routes and declared
-      # occurrences, never its source's received set again. The probe forces exactly what `received`'s
+      # instances, never its source's received set again. The probe forces exactly what `received`'s
       # settles force (buckets, declared sets, the placement of each route that carries something);
       # any refusal there sends the read to `received`, which raises it in its own order.
       # One attribute per closure state, named by its source cell: fewer names than states is two states
@@ -1246,15 +1246,15 @@ let
             )
           ) == length vs
         );
-      # A route's twin signature: its source cell, its select kind and, for an occurrence route, the key.
+      # A route's twin signature: its source cell, its select kind and, for an instance route, the key.
       twinSig =
         r:
         "${r.from.class}\n${r.from.node}\n${selKind r}\n${
-          if selKind r == "occurrence" then refKey r else ""
+          if selKind r == "instance" then refKey r else ""
         }";
-      # Placement reads an occurrence only through `captured`, its origin's bindings, and only a W1 route
-      # carries occurrences of more than one origin: a W1 route that reads `captured` (or a `ref` that may
-      # resolve there) places its occurrences apart; every other route has one path for all it carries.
+      # Placement reads an instance only through `captured`, its origin's bindings, and only a W1 route
+      # carries instances of more than one origin: a W1 route that reads `captured` (or a `ref` that may
+      # resolve there) places its instances apart; every other route has one path for all it carries.
       placesApart =
         r:
         selKind r == "cell"
@@ -1347,9 +1347,9 @@ let
           )
         else
           its;
-      # Twins: two routes of one bucket with one `twinSig` select the same occurrences with the same
+      # Twins: two routes of one bucket with one `twinSig` select the same instances with the same
       # sub-chunks. The first in the assembled order carries them; each later twin that carries something
-      # contributes one check item (`chk`): the probe forces it, and every reader of an item's occurrence
+      # contributes one check item (`chk`): the probe forces it, and every reader of an item's instance
       # drops it. Its placement must resolve the first's path, and neither may place apart, or the read
       # falls back to `received`, which refuses in its own order. The bucket-width test is an operator over
       # a direct call, `tail rs != [ ]`, never `length rs < 2`, whose primop arguments allocate per route.
@@ -1364,7 +1364,7 @@ let
             k = selKind r;
             fc = r.from.class;
             fn = r.from.node;
-            # A W1 route selects its source's received items, then its declared occurrences (`selected`).
+            # A W1 route selects its source's received items, then its declared instances (`selected`).
             # The source's items are read only where its probe holds: a source whose probe fails (its item
             # list may itself throw) stands as one placeholder, so the route still carries something and
             # this cell's probe fails through it, and no read here forces a thrown list a second time. The
@@ -1378,7 +1378,7 @@ let
               else
                 [ { failed = true; } ];
             own =
-              if k == "occurrence" then
+              if k == "instance" then
                 map (x: { inherit (x) occ; }) (selected c n r)
               else
                 map (occ: { inherit occ; }) (declared fc fn);
@@ -1401,7 +1401,7 @@ let
                     a = if k == "cell" then { captured = { }; } else (head own).occ;
                   in
                   if placesApart r || placesApart r0 then
-                    throw "${pre}: shared carriage: twin ${rName r} places its occurrences apart"
+                    throw "${pre}: shared carriage: twin ${rName r} places its instances apart"
                   else if pathOf c n r a == pathOf c n r0 a then
                     null
                   else
@@ -1424,7 +1424,7 @@ let
             ++ own
           else if placesApart r then
             # Read only where the route carries something, as `received`'s settle reads the placement.
-            throw "${pre}: shared carriage: route ${rName r} places its occurrences apart"
+            throw "${pre}: shared carriage: route ${rName r} places its instances apart"
           else
             [
               {
@@ -1487,7 +1487,7 @@ let
       # is itself being evaluated, one evaluator frame chain per hop. `fill` forces them sources first, one
       # entry per `foldl'` step, so each entry finds its sources already forced and the read costs constant
       # stack in relay depth. A step forces only what the read forces: a W1 state its source's cell entry
-      # (`cellStep`), an occurrence state its `selMemo` entry, a W1 state carrying a key nothing (its walk is
+      # (`cellStep`), an instance state its `selMemo` entry, a W1 state carrying a key nothing (its walk is
       # not held), a declared state nothing. A step is forced bare. The probe's entries are data (`probeOk`
       # is total, and no item list is read through a failed probe), so a failing entry is never re-forced;
       # `received`'s first refusing entry ends the read with its refusal, the one the recursive read raises.
@@ -1500,7 +1500,7 @@ let
           in
           if kd == "declared" then
             acc
-          else if kd == "occurrence" then
+          else if kd == "instance" then
             (
               if declaresKey x.r.from.class x.r.from.node (refKey x.r) then
                 acc
@@ -1610,9 +1610,9 @@ let
       # ── EMISSION (a″) ──
       # At the realized TARGET's own level, arm (a): one function-form module per resolved path, at
       # the position of the first occurrence there, holding everything placed below that path. Below
-      # it, ONE function-form module per ROUTE at its inner path, holding that route's occurrences in
+      # it, ONE function-form module per ROUTE at its inner path, holding that route's instances in
       # the cell's order (each group verbatim and contiguous), routes in their declaration order: den
-      # v1's M1 arm, one module per forward. A declared occurrence's group enters verbatim.
+      # v1's M1 arm, one module per forward. A declared instance's group enters verbatim.
       emitLevel =
         tagOf: ds:
         let
@@ -1651,8 +1651,8 @@ let
       # head mints (parent context, the head's path), one fixed-size preimage per hop. The two label sets
       # differ, so the root never collides with a minted hop. The arm sits under one binding, `ctxArm`: each
       # binding of this per-call `let` costs one thunk per `forward` call.
-      # Frames are keyed by (cell, context) on a splice and by (key, context) on an occurrence; every other item
-      # is unkeyed. A head's body is a splice of its source at the head's context, then its own occurrences.
+      # Frames are keyed by (cell, context) on a splice and by (key, context) on an instance; every other item
+      # is unkeyed. A head's body is a splice of its source at the head's context, then its own instances.
       ctxArm =
         let
           ctxRoot = identity.hashIdentity "forward-ctx" [ "root" ] (_: true);
@@ -1803,10 +1803,10 @@ let
         };
 
       # ── THE TARGET'S WRAPPER BODY ──
-      # A target with a terminal keeps its declared occurrences at its own level, so one a route brings back
-      # to that level is the same delivery (occurrence-once, T2) and adds nothing: `returned` names it, and
+      # A target with a terminal keeps its declared instances at its own level, so one a route brings back
+      # to that level is the same delivery (instance-once, T2) and adds nothing: `returned` names it, and
       # is null where the target is no source of its own closure. The drop is at the target's emission, never
-      # in `received`: a relay of the target still carries the occurrence at its received position.
+      # in `received`: a relay of the target still carries the instance at its received position.
       forwardedModules =
         c: n:
         if hasCycle c n then
@@ -1855,7 +1855,7 @@ let
         if !(selShapeOk sel) then
           null
         else if isAttrs sel then
-          "occurrence"
+          "instance"
         else
           sel;
       rawFromKey =
@@ -1922,7 +1922,7 @@ let
             map (x: {
               name = refKey x;
               value = true;
-            }) (filter (x: rawKind x == "occurrence") xs)
+            }) (filter (x: rawKind x == "instance") xs)
           );
         };
       # Every key delivered into (c, n), structurally: over the cells whose content reaches it whole.
@@ -1953,7 +1953,7 @@ let
           in
           concatMap (
             x:
-            if selKind x.r == "occurrence" then
+            if selKind x.r == "instance" then
               [ (refKey x.r) ]
             else
               map (o: o.key) (declared x.r.from.class x.r.from.node)
@@ -1970,14 +1970,14 @@ let
         let
           mods = nc.classes.${c};
           u = consumed c n;
-          ids = occIdsOf n c;
+          ids = instIdsOf n c;
           keep =
             i:
             !(
               u.allDeclared
               || u.keys
                 ? ${
-                  occKey {
+                  instKey {
                     node = n;
                     class = c;
                     id = elemAt ids i;
@@ -2003,11 +2003,11 @@ let
           builtins.seq (declared c n) {
             classes = if idx == [ ] then [ ] else builtins.seq unplacedChecked (pick mods);
             elementIds = if nc ? elementIds && nc.elementIds ? ${c} then pick nc.elementIds.${c} else null;
-            occurrenceIds = pick ids;
+            instanceIds = pick ids;
           };
 
       # ── THE TRANSFORMED PROJECTION ──
-      # Per node: its entry, and its `occurrenceIds` row (the projection's top-level field).
+      # Per node: its entry, and its `instanceIds` row (the projection's top-level field).
       perNode = mapAttrs (
         n: nc:
         let
@@ -2029,13 +2029,13 @@ let
                   {
                     classes = own.${c};
                     elementIds = (nc.elementIds or { }).${c} or null;
-                    occurrenceIds = occIdsOf n c;
+                    instanceIds = instIdsOf n c;
                   }
                 else
                   {
                     classes = [ ];
                     elementIds = [ ];
-                    occurrenceIds = [ ];
+                    instanceIds = [ ];
                   };
               stripped = if terminals ? ${c} || !(own ? ${c}) then null else strippedOwn c n nc;
               b = if stripped == null then base else stripped;
@@ -2045,7 +2045,7 @@ let
               {
                 classes = b.classes ++ [ (wrapper c n) ];
                 elementIds = if b.elementIds == null then null else b.elementIds ++ [ null ];
-                occurrenceIds = if b.occurrenceIds == null then null else b.occurrenceIds ++ [ null ];
+                instanceIds = if b.instanceIds == null then null else b.instanceIds ++ [ null ];
               }
             else
               b;
@@ -2075,7 +2075,7 @@ let
         if targetClasses == [ ] && !(any (c: !(terminals ? ${c})) (attrNames own)) then
           {
             entry = nc;
-            occ = (projected.occurrenceIds or { }).${n} or null;
+            occ = (projected.instanceIds or { }).${n} or null;
           }
         else
           {
@@ -2091,11 +2091,11 @@ let
                 else
                   { classes = mapAttrs (c: _: cells.${c}.classes) cells; }
               );
-            occ = field "occurrenceIds";
+            occ = field "instanceIds";
           }
       ) nodes;
       nodes' = mapAttrs (n: _: perNode.${n}.entry) nodes;
-      occurrenceIds' = mapAttrs (n: _: perNode.${n}.occ) (projected.occurrenceIds or { });
+      instanceIds' = mapAttrs (n: _: perNode.${n}.occ) (projected.instanceIds or { });
 
       # ── DIAGNOSTICS (data) AND THE CHECK (a separate value) ──
       # `cycles` and `affected` walk the WELL-FORMED graph, so a malformed route hides no cycle and no
@@ -2242,7 +2242,7 @@ let
         // {
           nodes = nodes';
         }
-        // (if projected ? occurrenceIds then { occurrenceIds = occurrenceIds'; } else { });
+        // (if projected ? instanceIds then { instanceIds = instanceIds'; } else { });
       inherit diagnostics check;
       # THE DERIVED CLASSIFICATION, materialised (ADR-0012 clause 2): the well-formed subtree routes
       # that are OPEN (walk `across`), by route identity; every other subtree route is enclosed.

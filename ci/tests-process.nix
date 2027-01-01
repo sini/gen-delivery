@@ -421,7 +421,7 @@
           # the same per hop however deep the relay (first slice section 2.10, "linear in relay depth").
           # Re-materialised per hop it read quadratic (1874 / 2793 thunks per hop over 16..32 / 32..64 on Nix).
           # Section 2.10 is amended for one class only: a W1 route whose placement reads `captured` (or a `ref`
-          # that may resolve there) owes d(d+1)/2 (occurrence, hop) placement resolutions, each able to refuse
+          # that may resolve there) owes d(d+1)/2 (instance, hop) placement resolutions, each able to refuse
           # or regroup, so it is quadratic by the semantics (its module count only where the resolved values
           # differ). Merge points and closures where two routes select from one cell keep the claim: their
           # cost above linear is an owed defect, not a carve-out. This chain is outside that class.
@@ -538,7 +538,7 @@
           }
           refusing="gen-delivery: forward: route t0/h0: placement segment { scope = \"nope\"; }: the scope bindings have no 'nope'"
           keyRefusing() {
-            echo "gen-delivery: forward: route t$(($1 - 1))/q$(($1 - 1)): selects occurrence [\"t0\",\"c\",\"nope\"], which source cell c.t$(($1 - 1)) neither declares nor receives"
+            echo "gen-delivery: forward: route t$(($1 - 1))/q$(($1 - 1)): selects instance [\"t0\",\"c\",\"nope\"], which source cell c.t$(($1 - 1)) neither declares nor receives"
           }
           duplicate="gen-delivery: forward: target c.t1: duplicate route t0/h0 (2 declarations: fixture:h0, fixture:h0)"
 

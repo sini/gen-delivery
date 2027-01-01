@@ -618,7 +618,7 @@ in
         };
       };
     };
-    # B2: `classes`, `elementIds` and `occurrenceIds.<n>` have one key set and one length per class at
+    # B2: `classes`, `elementIds` and `instanceIds.<n>` have one key set and one length per class at
     # every node; `nx`, reached with no class content, is in none of the lists. RED (ids over every
     # reached item): a's lengths differ.
     test-element-ids-align-with-classes = {
@@ -628,11 +628,11 @@ in
           node = sx.shared.nodes.${n};
         in
         builtins.attrNames node.elementIds == builtins.attrNames node.classes
-        && builtins.attrNames sx.shared.occurrenceIds.${n} == builtins.attrNames node.classes
+        && builtins.attrNames sx.shared.instanceIds.${n} == builtins.attrNames node.classes
         && builtins.all (
           k:
           builtins.length node.elementIds.${k} == builtins.length node.classes.${k}
-          && builtins.length sx.shared.occurrenceIds.${n}.${k} == builtins.length node.classes.${k}
+          && builtins.length sx.shared.instanceIds.${n}.${k} == builtins.length node.classes.${k}
         ) (builtins.attrNames node.classes)
       ) sx.dc;
       expected = {

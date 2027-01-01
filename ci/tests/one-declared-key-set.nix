@@ -1,5 +1,5 @@
 # ONE DECLARED KEY SET (den-hoag-7z9yc arm 1). A node's `classes`, `elementIds` and
-# `occurrenceIds.<n>` share one key set, the declared delivery classes, `[ ]` where a class has no
+# `instanceIds.<n>` share one key set, the declared delivery classes, `[ ]` where a class has no
 # content there, so reading one class decides no other. Each cell names the defect that turns it red.
 #
 # The throwing class condition stands in for any condition a read must not ask (`mkIf user.wantsHome`
@@ -183,7 +183,7 @@ let
   oneClassRead = p: n: {
     realize = safe (realized both p).nixos.${n};
     elementIds = safe (builtins.length p.nodes.${n}.elementIds.nixos);
-    occurrenceIds = safe (builtins.length p.occurrenceIds.${n}.nixos);
+    instanceIds = safe (builtins.length p.instanceIds.${n}.nixos);
     home = safe ((realized both p).home.${n} or "ABSENT");
   };
 
@@ -248,7 +248,7 @@ let
   keysAndLengths = p: n: {
     classes = builtins.mapAttrs (_: builtins.length) p.nodes.${n}.classes;
     elementIds = builtins.mapAttrs (_: builtins.length) p.nodes.${n}.elementIds;
-    occurrenceIds = builtins.mapAttrs (_: builtins.length) p.occurrenceIds.${n};
+    instanceIds = builtins.mapAttrs (_: builtins.length) p.instanceIds.${n};
   };
   homeEmpty = {
     home = 0;
@@ -297,7 +297,7 @@ let
 
   # ── FORWARDING ONE OF TWO MODULES ──
   # `h0` lists `a` and `b`, each with nixos content; a route from nixos@h0 into home@h0 selects
-  # b's occurrence, named by its element id (a field the occurrence ids are checked against).
+  # b's instance, named by its element id (a field the instance ids are checked against).
   twoMods = staticOf {
     files = defs "a" [ { nixos = mark "A"; } ] ++ defs "b" [ { nixos = mark "B"; } ];
     nodes.h0 = [
@@ -316,7 +316,7 @@ let
               from = {
                 class = "nixos";
                 node = "h0";
-                select.occurrence = {
+                select.instance = {
                   node = "h0";
                   class = "nixos";
                   id = bId;
@@ -330,8 +330,8 @@ let
     {
       home = safe (realized both f.projected).home.h0;
       nixos = safe (realized both f.projected).nixos.h0;
-      ids = safe f.projected.occurrenceIds.h0.home;
-      bIsTheSecond = bId == builtins.elemAt twoMods.occurrenceIds.h0.nixos 1;
+      ids = safe f.projected.instanceIds.h0.home;
+      bIsTheSecond = bId == builtins.elemAt twoMods.instanceIds.h0.nixos 1;
     };
 
   # ── THE COLLISION'S DEMAND SCOPE ──
@@ -374,7 +374,7 @@ in
         one = {
           realize = "x";
           elementIds = 1;
-          occurrenceIds = 1;
+          instanceIds = 1;
           home = "REFUSED";
         };
         set = "s x";
@@ -396,21 +396,21 @@ in
           h0 = {
             realize = "p";
             elementIds = 1;
-            occurrenceIds = 1;
+            instanceIds = 1;
             # `realize`'s home spine asks every node's home, h1's included: the control fires here too.
             home = "REFUSED";
           };
           h1 = {
             realize = "p";
             elementIds = 1;
-            occurrenceIds = 1;
+            instanceIds = 1;
             home = "REFUSED";
           };
         };
         once = {
           realize = "k";
           elementIds = 1;
-          occurrenceIds = 1;
+          instanceIds = 1;
           home = "REFUSED";
         };
       };
@@ -427,8 +427,8 @@ in
       };
     };
     # ── 3: a route from a declared class with no content at its node ──
-    # RED (`elementIds`/`occurrenceIds` keyed by content): `forward` refuses that the projection
-    # carries no `occurrenceIds.h0.home`. The populated-source route is the control.
+    # RED (`elementIds`/`instanceIds` keyed by content): `forward` refuses that the projection
+    # carries no `instanceIds.h0.home`. The populated-source route is the control.
     test-a-route-from-a-declared-empty-class-is-accepted = {
       expr = {
         empty = safe (genDelivery.realize { } both (forwarded "nixos" "home")).nixos.h0;
@@ -440,7 +440,7 @@ in
       };
     };
     # ── 4: the three key sets agree, with a declared, empty class, on both strata ──
-    # RED (ids keyed by content): `elementIds` and `occurrenceIds` lack `home`.
+    # RED (ids keyed by content): `elementIds` and `instanceIds` lack `home`.
     test-the-three-key-sets-are-the-declared-classes = {
       expr = {
         static = keysAndLengths onlyNixos "h0";
@@ -450,12 +450,12 @@ in
         static = {
           classes = homeEmpty;
           elementIds = homeEmpty;
-          occurrenceIds = homeEmpty;
+          instanceIds = homeEmpty;
         };
         strata = {
           classes = homeEmpty;
           elementIds = homeEmpty;
-          occurrenceIds = homeEmpty;
+          instanceIds = homeEmpty;
         };
       };
     };
@@ -467,7 +467,7 @@ in
       expr = {
         classes = builtins.attrNames lawProjection.nodes.n1.classes;
         elementIds = builtins.attrNames lawProjection.nodes.n1.elementIds;
-        occurrenceIds = builtins.attrNames lawProjection.occurrenceIds.n1;
+        instanceIds = builtins.attrNames lawProjection.instanceIds.n1;
         lengths = keysAndLengths lawProjection "n1";
       };
       expected = {
@@ -479,25 +479,25 @@ in
           "metrics"
           "nixos"
         ];
-        occurrenceIds = [
+        instanceIds = [
           "metrics"
           "nixos"
         ];
         lengths = {
           classes = declaredOnly;
           elementIds = declaredOnly;
-          occurrenceIds = declaredOnly;
+          instanceIds = declaredOnly;
         };
       };
     };
-    # ── 11: forwarding one of two modules by its occurrence ──
-    # RED (the occurrence ids permuted at the same length, which `forward`'s checks accept): `A`.
+    # ── 11: forwarding one of two modules by its instance ──
+    # RED (the instance ids permuted at the same length, which `forward`'s checks accept): `A`.
     test-forwarding-one-of-two-modules-takes-that-module = {
       expr = pickB;
       expected = {
         home = "B";
         nixos = "A B";
-        # A relayed module is no occurrence of the class it is relayed into.
+        # A relayed module is no instance of the class it is relayed into.
         ids = [ null ];
         bIsTheSecond = true;
       };

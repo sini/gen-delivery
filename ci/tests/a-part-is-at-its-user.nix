@@ -3,7 +3,7 @@
 # `w` is a function of a user, so ann has `w.ann` and bob `w.bob`, and a missing part shows whose it is. The value
 # that holds it stands several times on the host: in two users' functions, inside another value, in a package that
 # another of its path drops, or in two aspects of which one cuts. The host has it once, and it leads to what each of
-# them leads to. Every program is read by `membershipGraph` (`items` and `itemAt`), `occurrenceGraph`, `project` and
+# them leads to. Every program is read by `membershipGraph` (`items` and `itemAt`), `contentGraph`, `project` and
 # `realize`, with every list as written and reversed. RED where the parts are looked for at the delivered value alone,
 # or are taken for found where a dropped value holds them, or are named by where they are written.
 {
@@ -81,7 +81,7 @@ let
     r:
     let
       asked = r.projected.membershipGraph.h;
-      built = r.projected.occurrenceGraph.h;
+      built = r.projected.contentGraph.h;
       itemAt = try (walk asked asked.itemAt);
       items = try (walk asked (k: asked.items.${k}));
       occurrences = try (walk built (k: built.items.${k}));
@@ -606,7 +606,7 @@ in
             in
             {
               asked = all r.projected.membershipGraph.h;
-              built = all r.projected.occurrenceGraph.h;
+              built = all r.projected.contentGraph.h;
               undecided = try (builtins.attrNames r.projected.membershipGraph.h.undecided.items);
             };
           cutting = includes: cut [ "x" ] // inc [ (value includes) ];
@@ -724,7 +724,7 @@ in
             in
             sort (map (k: words (map name (at k).successors)) guards);
           asked = r.projected.membershipGraph.h;
-          built = r.projected.occurrenceGraph.h;
+          built = r.projected.contentGraph.h;
         in
         {
           asked = leads asked asked.itemAt;

@@ -7,7 +7,7 @@
 #
 # Every program is read three ways and in both list orders (`../cuts-fixture.nix`): the names delivered,
 # the ids with their copy numbers, and their order, which must be one in the membership graph, the
-# occurrence graph, `project` and `realize`.
+# content graph, `project` and `realize`.
 {
   aspects,
   doorOver,
@@ -67,9 +67,9 @@ let
           marks = names member;
           ids = map (i: i.eid) member;
         };
-        occurrence = {
-          marks = names (rows r.projected.occurrenceGraph.h);
-          ids = map (i: i.eid) (rows r.projected.occurrenceGraph.h);
+        content = {
+          marks = names (rows r.projected.contentGraph.h);
+          ids = map (i: i.eid) (rows r.projected.contentGraph.h);
         };
         project = {
           marks = builtins.concatMap marks r.projected.nodes.h.classes.T;

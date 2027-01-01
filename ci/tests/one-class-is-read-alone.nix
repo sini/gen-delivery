@@ -148,12 +148,12 @@ in
 {
   flake.tests.one-class-is-read-alone = {
     # What `forward` writes into an entry keeps its provenance: each
-    # `elementIds` row stays the entry's own (its ids `e:`-prefixed here, so an `occurrenceIds` row in
-    # its place reads differently), each class's list, `elementIds` row and `occurrenceIds` row stay
+    # `elementIds` row stays the entry's own (its ids `e:`-prefixed here, so an `instanceIds` row in
+    # its place reads differently), each class's list, `elementIds` row and `instanceIds` row stay
     # aligned, the class keys are the declared and received ones, a receiver-local key (`mark`) and the
     # bindings pass through, and the receiver's own value outranks the forwarded `mkDefault`
     # (`spindle = "receiver"`).
-    # RED where the rewrite writes `occurrenceIds` as `elementIds` (`[ "own" null ]` at `pewter`).
+    # RED where the rewrite writes `instanceIds` as `elementIds` (`[ "own" null ]` at `pewter`).
     test-forward-keeps-provenance-and-receiver-keys =
       let
         given = fx.cellsToProjected {
@@ -201,13 +201,13 @@ in
                 })
               ];
             } fx.terminals projected;
-            occ = f.projected.occurrenceIds;
+            occ = f.projected.instanceIds;
           in
           {
             nodes = builtins.mapAttrs (n: e: {
               classKeys = builtins.attrNames e.classes;
               elementIds = e.elementIds;
-              occurrenceIds = occ.${n};
+              instanceIds = occ.${n};
               aligned = builtins.all (
                 c:
                 builtins.length e.classes.${c} == builtins.length e.elementIds.${c}
@@ -229,7 +229,7 @@ in
                 "e:own"
                 null
               ];
-              occurrenceIds.c = [
+              instanceIds.c = [
                 "own"
                 null
               ];
@@ -240,7 +240,7 @@ in
             damask = {
               classKeys = [ "s" ];
               elementIds.s = [ ];
-              occurrenceIds.s = [ ];
+              instanceIds.s = [ ];
               aligned = true;
               mark = "m-damask";
               bound = "damask";
@@ -248,7 +248,7 @@ in
             loom = {
               classKeys = [ "c" ];
               elementIds.c = [ "e:o2" ];
-              occurrenceIds.c = [ "o2" ];
+              instanceIds.c = [ "o2" ];
               aligned = true;
               mark = "m-loom";
               bound = "loom";

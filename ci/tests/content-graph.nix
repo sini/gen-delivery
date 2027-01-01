@@ -1,10 +1,10 @@
-# THE PUBLISHED DELIVERY RELATION (`project(...).occurrenceGraph.<node>`) AND THE REQUESTED ORDER
+# THE PUBLISHED DELIVERY RELATION (`project(...).contentGraph.<node>`) AND THE REQUESTED ORDER
 # (`project { order = "preorder"; }`), den-hoag-zln6g stage 1.
 #
 # The record is the graph both orders walk: roots, successors and each item's attribution (`eid`,
 # `oid`) and content (`entry`) on one table. A consumer reads content from `entry`, never by resolving
 # an id; the three item-domain cells below each hold that against OWNER-ONLY attribution (every item's
-# `eid` and `entry` replaced by its contributing occurrence's), evaluated on every run as the cell's
+# `eid` and `entry` replaced by its contributing instance's), evaluated on every run as the cell's
 # red arm, which must fail each assertion on its own. Keys, successors and class outputs are the
 # plant's unchanged, so only attribution can red it.
 {
@@ -114,7 +114,7 @@ let
         // opts
       ) config values;
     };
-  # The plant: every item's element and entry become its contributing occurrence's. Keys and
+  # The plant: every item's element and entry become its contributing instance's. Keys and
   # successors are untouched.
   ownerOnly =
     g:
@@ -205,11 +205,11 @@ let
       hostOccurrence = cs != [ ] && c.oid == hostId;
     };
 
-  # ── CELL 2: PRUNING AT A USER-BOUND OCCURRENCE ──
+  # ── CELL 2: PRUNING AT A USER-BOUND INSTANCE ──
   # The host member `h` holds an unbound inline sibling emitting `keep` and a placed `{ user }`
   # guard whose inline descendant emits `member`. A host-only poison sits below the cut. The host
-  # block walks from the roots and never descends an occurrence whose instance binds `user`; each
-  # member block walks from one bound occurrence.
+  # block walks from the roots and never descends an instance whose instance binds `user`; each
+  # member block walks from one bound instance.
   pruned = run {
     n = [ "h" ];
     mods = [
@@ -225,7 +225,7 @@ let
             })
           ];
         };
-        aspects.poison.hostOnly = [ (throw "POISON: the host block descended a user-bound occurrence") ];
+        aspects.poison.hostOnly = [ (throw "POISON: the host block descended a user-bound instance") ];
       }
     ];
   };
@@ -241,7 +241,7 @@ let
       v = g.items.${k}.entry.hostOnly or null;
     in
     if v == null then [ ] else v;
-  # `cut = false` is the cut-bypass plant: the host block then descends the bound occurrences.
+  # `cut = false` is the cut-bypass plant: the host block then descends the bound instances.
   cell2 =
     r: g: cut:
     let
@@ -256,18 +256,18 @@ let
       # The host block reads every channel of every item it visits, the poison's included.
       host = map (c: c.v) (contributions g hostBlock) ++ builtins.concatMap (hostOnlyOf g) hostBlock;
       members = map memberBlock bound;
-      # The poison is live: an item of the relation, reached from each bound occurrence.
+      # The poison is live: an item of the relation, reached from each bound instance.
       poisonLive = map (k: builtins.elem poisonKey (preorderFrom g [ k ] (_: false))) bound;
     };
   bypassReds =
     let
-      v = builtins.tryEval (builtins.deepSeq (cell2 pruned pruned.p.occurrenceGraph.n false).host null);
+      v = builtins.tryEval (builtins.deepSeq (cell2 pruned pruned.p.contentGraph.n false).host null);
     in
     !v.success;
 
   # ── CELL 3: REALIZED THROUGH AN APPLIED BODY'S INLINE POSITION ──
   # A reached `{ host }` instance carries no class or channel itself; its body's inline position
-  # carries the sole nonempty channel. `realizedAt` reads entries over the occurrence's subgraph.
+  # carries the sole nonempty channel. `realizedAt` reads entries over the instance's subgraph.
   realized =
     body:
     run {
@@ -303,7 +303,7 @@ let
       # The unrelated host reaches no realizing item.
       unrelated =
         let
-          o = r.p.occurrenceGraph.o;
+          o = r.p.contentGraph.o;
         in
         builtins.any (j: qOf o j != [ ]) (preorderFrom o o.roots (_: false));
     };
@@ -366,17 +366,17 @@ let
         );
         inherit opts;
       };
-      g = r.p.occurrenceGraph.n;
+      g = r.p.contentGraph.n;
       nameOfKey = k: back.${g.items.${k}.eid};
       sequence = map (e: back.${e}) r.p.nodes.n.elementIds.nixos;
     in
     {
       inherit sequence;
       graph = g;
-      # The payload and occurrence lists align with the element list, item for item.
+      # The payload and instance lists align with the element list, item for item.
       aligned =
         map marksOfModule r.p.nodes.n.classes.nixos == sequence
-        && map (e: back.${e}) r.p.occurrenceIds.n.nixos == sequence;
+        && map (e: back.${e}) r.p.instanceIds.n.nixos == sequence;
       roots = map nameOfKey g.roots;
       successors = builtins.listToAttrs (
         map (k: {
@@ -459,7 +459,7 @@ let
     in
     {
       delivered = map marksOfModule r.p.nodes.n.classes.nixos;
-      items = builtins.length (builtins.attrNames r.p.occurrenceGraph.n.items);
+      items = builtins.length (builtins.attrNames r.p.contentGraph.n.items);
     };
   # A poisoned entry and a poisoned second receiver: `o`'s member does not exist, so `o` refuses
   # wherever it is read.
@@ -490,7 +490,7 @@ let
     d.items == d.reached && d.items != [ ];
 in
 {
-  flake.tests.occurrence-graph = {
+  flake.tests.content-graph = {
     test-a-list-can-ask-another-receiver-before-delivery =
       let
         observe =
@@ -604,7 +604,7 @@ in
             ids = r.p.nodes.n.elementIds.nixos;
             full = builtins.genList (i: [
               (builtins.elemAt ids i)
-              (builtins.elemAt r.p.occurrenceIds.n.nixos i)
+              (builtins.elemAt r.p.instanceIds.n.nixos i)
             ]) (builtins.length ids);
             sorted = xs: builtins.sort builtins.lessThan (map builtins.toJSON xs);
           in
@@ -666,7 +666,7 @@ in
         } cnf r.values;
       in
       {
-        expr = builtins.deepSeq p.occurrenceGraph.n.roots (map marksOfModule p.nodes.n.classes.nixos);
+        expr = builtins.deepSeq p.contentGraph.n.roots (map marksOfModule p.nodes.n.classes.nixos);
         expected = [ "here" ];
       };
     # ── THE RECORD ──
@@ -674,9 +674,9 @@ in
     # anonymous, instance and applied-body content.
     test-the-record-domain-is-the-reachable-item-set = {
       expr = map sameDomain [
-        inline.p.occurrenceGraph.n
-        pruned.p.occurrenceGraph.n
-        (realized { q = [ "x" ]; }).p.occurrenceGraph.n
+        inline.p.contentGraph.n
+        pruned.p.contentGraph.n
+        (realized { q = [ "x" ]; }).p.contentGraph.n
         (toy { }).graph
       ];
       expected = [
@@ -691,7 +691,7 @@ in
     test-roots-and-successors-force-no-entry-and-no-other-node = {
       expr =
         let
-          g = lazyRun.p.occurrenceGraph.n;
+          g = lazyRun.p.contentGraph.n;
         in
         {
           shape = forces {
@@ -699,7 +699,7 @@ in
             s = builtins.mapAttrs (_: it: it.successors) g.items;
           };
           entry = forces (builtins.mapAttrs (_: it: it.entry.hostOnly or null) g.items);
-          other = forces lazyRun.p.occurrenceGraph.o.roots;
+          other = forces lazyRun.p.contentGraph.o.roots;
         };
       expected = {
         shape = false;
@@ -711,8 +711,8 @@ in
     # ── THE THREE ITEM-DOMAIN DISCRIMINATORS, each against owner-only attribution ──
     test-a-static-inline-anonymous-channel-is-its-own-contribution = {
       expr = {
-        record = cell1 inline.p.occurrenceGraph.n;
-        ownerOnly = cell1 (ownerOnly inline.p.occurrenceGraph.n);
+        record = cell1 inline.p.contentGraph.n;
+        ownerOnly = cell1 (ownerOnly inline.p.contentGraph.n);
       };
       expected = {
         record = {
@@ -729,10 +729,10 @@ in
         };
       };
     };
-    test-a-user-bound-occurrence-is-pruned-from-the-host-block = {
+    test-a-user-bound-instance-is-pruned-from-the-host-block = {
       expr = {
-        record = cell2 pruned pruned.p.occurrenceGraph.n true;
-        ownerOnly = (cell2 pruned (ownerOnly pruned.p.occurrenceGraph.n) true).host;
+        record = cell2 pruned pruned.p.contentGraph.n true;
+        ownerOnly = (cell2 pruned (ownerOnly pruned.p.contentGraph.n) true).host;
         inherit bypassReds;
       };
       expected = {
@@ -753,10 +753,10 @@ in
     };
     test-realized-through-an-applied-body-inline-position = {
       expr = {
-        record = cell3 (realized { q = [ "x" ]; }) (realized { q = [ "x" ]; }).p.occurrenceGraph.n;
-        removed = (cell3 (realized (marked "m")) (realized (marked "m")).p.occurrenceGraph.n).realized;
+        record = cell3 (realized { q = [ "x" ]; }) (realized { q = [ "x" ]; }).p.contentGraph.n;
+        removed = (cell3 (realized (marked "m")) (realized (marked "m")).p.contentGraph.n).realized;
         ownerOnly =
-          (cell3 (realized { q = [ "x" ]; }) (ownerOnly (realized { q = [ "x" ]; }).p.occurrenceGraph.n))
+          (cell3 (realized { q = [ "x" ]; }) (ownerOnly (realized { q = [ "x" ]; }).p.contentGraph.n))
           .realized;
       };
       expected = {

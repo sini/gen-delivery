@@ -1,8 +1,8 @@
 # The `forward` fixture, shared by `tests/forward.nix` and `tests-error-forward.nix`.
 #
 # Invented names only (ADR-0035). A projection is written as CELLS, `{ <node>.<class> = [ [ <id>
-# <module> ] ]; }`: each pair is one module of the cell's list and the instance (occurrence) it
-# belongs to, which is `project`'s `occurrenceIds`. The receiver is nixpkgs' module system with an
+# <module> ] ]; }`: each pair is one module of the cell's list and the instance (instance) it
+# belongs to, which is `project`'s `instanceIds`. The receiver is nixpkgs' module system with an
 # attrsOf-submodule option `spools` (`shorthandOnlyDefinesConfig = true`, a `lines` and a `str`
 # option), so the bytes a target reads are the native merge of the emitted structure.
 { genDelivery, lib }:
@@ -17,7 +17,7 @@ let
       classes = builtins.mapAttrs (_: map (p: builtins.elemAt p 1)) per;
       elementIds = builtins.mapAttrs (_: map builtins.head) per;
     }) cells;
-    occurrenceIds = builtins.mapAttrs (_: builtins.mapAttrs (_: map builtins.head)) cells;
+    instanceIds = builtins.mapAttrs (_: builtins.mapAttrs (_: map builtins.head)) cells;
   };
   recv = {
     options.spools = mkOption {
@@ -78,7 +78,7 @@ let
       };
       recipe.importsAt = path;
     };
-  occ = node: class: id: { occurrence = { inherit node class id; }; };
+  occ = node: class: id: { instance = { inherit node class id; }; };
   # Forward, then realize with the receiver terminal (and any extra terminals).
   run =
     {

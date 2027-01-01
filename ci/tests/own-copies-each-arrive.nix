@@ -1,4 +1,4 @@
-# A NODE'S OWN DIFFERING COPIES EACH ARRIVE, each under its own occurrence key.
+# A NODE'S OWN DIFFERING COPIES EACH ARRIVE, each under its own key.
 #
 # gen-aspects classes a named value fleet-wide by `==`: copies that compare equal anywhere in the tree
 # are one class, one id. `==` is not transitive over numbers past 2^53, so another node's copy can

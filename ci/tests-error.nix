@@ -1803,7 +1803,7 @@ in
     };
     test-a-placed-guard-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
       expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
+        read = p: builtins.mapAttrs (_: it: it.successors) p.contentGraph.n.items;
       } [ "memPlaced" ]) null;
       expectedError.msg = exactly (
         builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")
@@ -1811,7 +1811,7 @@ in
     };
     test-a-placed-guard-two-plain-hops-under-a-bound-occurrence-refuses-as-sealed-in-the-record = {
       expr = builtins.deepSeq (twoUserRunWith {
-        read = p: builtins.mapAttrs (_: it: it.successors) p.occurrenceGraph.n.items;
+        read = p: builtins.mapAttrs (_: it: it.successors) p.contentGraph.n.items;
       } [ "memPlaced2" ]) null;
       expectedError.msg = exactly (
         builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'Pplaced'" ] (sealedInclude "0")

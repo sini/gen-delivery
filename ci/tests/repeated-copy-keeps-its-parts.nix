@@ -126,7 +126,7 @@ let
               };
             };
       } cnf config;
-      items = builtins.attrValues p.occurrenceGraph.h.items;
+      items = builtins.attrValues p.contentGraph.h.items;
       sorted = builtins.sort builtins.lessThan;
     in
     {

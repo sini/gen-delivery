@@ -110,7 +110,7 @@ let
   # ── THE REALIZATION PREDICATE ──
   # ADR-0028's Rider: a delivery class realizes only on DECLARED CONTENT, never on structural
   # shape. The two limbs do two jobs. Limb 1 KEYS the projection: every node's `classes`,
-  # `elementIds` and `occurrenceIds` carry one key per declared delivery class, read off the
+  # `elementIds` and `instanceIds` carry one key per declared delivery class, read off the
   # declaration and never off content, so asking for one class decides no other. Limb 2 FILLS each
   # list and drives `realize`: an entry is an element of class `a`'s list iff it carries content
   # there, and a class with none is `[ ]`. A key is a delivery class iff:
@@ -275,7 +275,7 @@ let
   # (see `project`). Yields
   #   { <node> = { bindings = { node = <resolved instance>; }; classes = { <delivery class> = [ <deferredModule> ]; };
   #                elementIds = { <delivery class> = [ <id or null> ]; }; }; }
-  # keyed, in `classes`, `elementIds` and `occurrenceIds` alike, by the node's DECLARED delivery
+  # keyed, in `classes`, `elementIds` and `instanceIds` alike, by the node's DECLARED delivery
   # classes, `[ ]` where a class has no content there. The populated classes are a query over the
   # lists, `classes.<c> != [ ]`, never a key set.
   # PURE — no nixpkgs; the deferredModules stay unforced (opaque) until the terminal imports them.
@@ -966,7 +966,7 @@ let
           # structural address (`reachedBy`), so projecting its content forces no class id and no digest;
           # its id is read only by `elementIds` (`cid`) or where a second sighting at its key needs it.
           lazy = item.inst != null && (item.S or null) != null && item.S ? ${addr};
-          # THE OCCURRENCE KEY. A named value's item is keyed `[ "@" <name and its position> <n> ]`: the
+          # THE KEY OF A COPY. A named value's item is keyed `[ "@" <name and its position> <n> ]`: the
           # receiver's `n`-th delivered copy of it (`tableFor` counts), and content below it by the index
           # path under that. It reads no class id, which another node's values can move.
           k2 =
@@ -977,7 +977,7 @@ let
             else
               (site.info or { }).k2 or null;
           below = item ? k2 || item ? under;
-          occurrence =
+          copyKey =
             if k2 != null then
               {
                 inherit k2;
@@ -1015,7 +1015,7 @@ let
           )
           // (if isClass.${site.target} || item ? src then { inherit src; } else { })
           // (if inClass.${site.target} then { inherit (site) sites; } else { })
-          // occurrence
+          // copyKey
         else
           # An applied body's content (its id instance-relative), or an inline position that is no
           # node (no `target`: a named element, content past the depth budget), which keeps its
@@ -1060,7 +1060,7 @@ let
             else
               { }
           )
-          // occurrence;
+          // copyKey;
       # The successor rule, in site order: O's `includes` edges.
       succ =
         nodeName: item:
@@ -1114,7 +1114,7 @@ let
       # A placed guard is delivered at node scope only where a way of the node's OWN reaches it: its static
       # closure (its members, through static nodes and inline content), or one through instances that
       # received only what the node holds, which the relation says (`unboundPlaced`). Reached only from inside
-      # another instance's body, under a bound occurrence, its binding is undecided (den-hoag-vy2fy): its site
+      # another instance's body, where that received a coordinate, its binding is undecided: its site
       # refuses as sealed, and gen-aspects mints it on no vertex's account.
       ownStatic = builtins.mapAttrs (
         nodeName: _:
@@ -1219,15 +1219,15 @@ let
       # (ADR-0006, ADR-0010 §1). Its answer set is the node's projection, and the vertex set of the
       # node's order scope (stratum O, below).
       # Vertices: each receiver (keyed `toJSON [ <node> ]`, a key space no hash identity enters),
-      # each facts node (anonymous declarations included), each instance OCCURRENCE (keyed
+      # each facts node (anonymous declarations included), each instance AT A NODE (keyed
       # `toJSON [ <node> <iid> ]`, one per node that reaches the instance), and each applied body's
-      # anonymous content (`<iid>/includes/<i>`), shared by the occurrences of its instance. Edges, every one a fact of an earlier stratum:
+      # anonymous content (`<iid>/includes/<i>`), shared by every node that has the instance. Edges, every one a fact of an earlier stratum:
       #   members  receiver → each member's facts id
-      #   reaches  receiver → the occurrence of every instance the relation lists at its scope
-      #   includes facts node, occurrence or applied-body content → each local target and each
+      #   reaches  receiver → every instance the relation lists at its scope, at this node
+      #   includes facts node, instance at a node or applied-body content → each local target and each
       #            anonymous declaration at its sites, through inline content that is no node (static
       #            targets; at a facts node also the guard declarations reached at node scope)
-      #   nested   occurrence → the occurrences, at its node, of the instances the relation lists
+      #   nested   instance at a node → the instances, at the same node, that the relation lists
       #            inside it (`nestedAt.<node>.<iid>`)
       # Edges are total over malformed relation shapes: the named doors fire in O's edges.
       rid = n: builtins.toJSON [ n ];
@@ -1251,7 +1251,7 @@ let
       # what that copy holds, through the copy's own sites (`localTargets`), so no copy speaks for another.
       edgesOf = v: if inClass.${v} then [ ] else localTargets facts.includeSitesOf.${v};
       # Every applied body's anonymous content, by its STRUCTURAL address `<iid>/includes/<i>…` (an
-      # instance id's prefix, disjoint from facts ids, occurrences and receivers): its sites and its
+      # instance id's prefix, disjoint from facts ids, instances at a node and receivers): its sites and its
       # node id. The lift is
       # built over addresses, which read the classifier's structure only, so listing every vertex's
       # content forces no class decision; the id is read where an answer is named (`reachedBy`), for
@@ -1308,9 +1308,9 @@ let
         else
           [ ];
       instTargets = v: instLocal v (sitesOfInstance v);
-      # ONE shared lift: an instance vertex is lifted once per node that reaches it, as an OCCURRENCE
+      # ONE shared lift: an instance vertex is lifted once per node that reaches it, as
       # `[ node iid ]`, so the per-node nested edges are edges of one receiver-independent graph and
-      # the lift is linear in the occurrences.
+      # the lift is linear in those pairs.
       occ =
         n: iid:
         builtins.toJSON [
@@ -3444,7 +3444,7 @@ let
       # guard leaf, or that the instance relation lists, takes the per-node strata whole: its
       # instances live at its own scope.
       # The static stratum's own graph: the facts vertices and their `includes` edges, the shared
-      # lift without its receivers and occurrences, so a static reach reads neither and its vertex
+      # lift without its receivers and instances, so a static reach reads neither and its vertex
       # set does not grow with the node set.
       staticWf = scope.wellFormed {
         alphabet = [ "includes" ];
@@ -3605,7 +3605,7 @@ let
           in
           if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
       # O's half of a node: its element list over M's projection and the positional projections of it
-      # (classes; element and occurrence ids). It reads the node's static facts in place
+      # (classes; element and instance ids). It reads the node's static facts in place
       # (`sharedOf.<node>`, null on the per-node strata): a select bound as an argument would cost each
       # node a thunk on the fleet read (tests-process `fleet-per-host`).
       orderOf =
@@ -3650,7 +3650,7 @@ let
                 # here (an instance's) decides its own, once.
                 has = item.has or (hasOf entry);
                 eid = eidOf item;
-                # The contributing instance: inline content belongs to its host's occurrence.
+                # The contributing instance: inline content belongs to its host's instance.
                 oid = item.host or item.id;
               }
             ) elements
@@ -3665,7 +3665,7 @@ let
               a: sharedOf.${nodeName}.countOf.${a} > 0;
           # Per delivery class: its one authored class with content here (or none) and the reached
           # elements carrying it, in closure order, built only where a list is read. `classes`,
-          # `elementIds` and `occurrenceIds` are three positional projections of this list, so their
+          # `elementIds` and `instanceIds` are three positional projections of this list, so their
           # positions agree by construction.
           delivered = builtins.mapAttrs (
             dc: as:
@@ -3707,7 +3707,7 @@ let
           # allocates no thunk for the second.
           ids = {
             elementIds = builtins.mapAttrs (_: d: map (r: r.eid) d.elements) delivered;
-            occurrenceIds = builtins.mapAttrs (_: d: map (r: r.oid) d.elements) delivered;
+            instanceIds = builtins.mapAttrs (_: d: map (r: r.oid) d.elements) delivered;
           };
         };
       # A node's classes on the shared path: each list's length from the shared count, its elements
@@ -3740,10 +3740,10 @@ let
                   builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
                 }
           ) (authoredBy nodeName);
-      # Per node, shared by its entry and by `occurrenceIds`.
+      # Per node, shared by its entry and by `instanceIds`.
       sharedOf = builtins.mapAttrs (if rooted then (_: _: null) else sharedReach) nodes;
       ordersOf = builtins.mapAttrs orderOf nodes;
-      # Per node, the one relation its order and its `occurrenceGraph` read, over its O table.
+      # Per node, the one relation its order and its `contentGraph` read, over its O table.
       relsOf = builtins.mapAttrs (
         nodeName: inst:
         relationOf nodeName inst (
@@ -3770,7 +3770,7 @@ let
       # INSTANCE, positional beside `elementIds`. Inline content belongs to its host,
       # so an anonymous declaration's or an applied body's `<iid>/includes/<i>` is never one. Held at
       # the projection's top level, so a node entry allocates nothing for it.
-      occurrenceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.occurrenceIds) nodes;
+      instanceIds = builtins.mapAttrs (nodeName: _: ordersOf.${nodeName}.ids.instanceIds) nodes;
       # `{ <node> = { roots = [ itemKey ]; items.<itemKey> = { successors; eid; oid; entry; }; undecided; }; }`:
       # the node's delivery relation, the graph both orders walk. Its domain is the node's O table:
       # every reachable item, contentless and target-less positions and applied-body content
@@ -3779,7 +3779,7 @@ let
       # position, repetitions kept. An item key is opaque: a traversal key, never an id. Lazy per
       # node, item and field: reading roots or successors forces no entry. `undecided` names what the items
       # cannot show (`undecidedOf`), beside them and never in them; no read of the others forces it.
-      occurrenceGraph = builtins.mapAttrs (
+      contentGraph = builtins.mapAttrs (
         nodeName: _:
         let
           rel = relsOf.${nodeName};
@@ -4092,12 +4092,11 @@ let
 
             # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
             # node's `aspects` membership. This is what the terminal builds from. Beside it, each
-            # element's contributing instance (`occurrenceIds`), the attribution `forward` reads.
-            # Enumeration and class delivery share the same occurrence table.
-            inherit (full) nodes occurrenceIds occurrenceGraph;
+            # element's contributing instance (`instanceIds`), the attribution `forward` reads.
+            # Enumeration and class delivery share the same table.
+            inherit (full) nodes instanceIds contentGraph;
             membershipGraph =
-              (projectNodes true full.occurrenceGraph declaration facts o instances order nodes values)
-              .occurrenceGraph;
+              (projectNodes true full.contentGraph declaration facts o instances order nodes values).contentGraph;
             # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
             # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
             # `instances`.

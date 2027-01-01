@@ -63,7 +63,7 @@ let
       );
       read = "l4";
     };
-  # t takes x (relaying s's occurrence `os`) at [ "sub" ], and s's `os` directly at `pb`.
+  # t takes x (relaying s's instance `os`) at [ "sub" ], and s's `os` directly at `pb`.
   occWith = pb: {
     cells = {
       t = ownCell "t";
