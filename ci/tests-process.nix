@@ -328,8 +328,8 @@
           at oneWithInstances 64 '[ "a" ]'; tr64=$thunks
           at oneWithInstances 128 '[ "a" ]'; tr128=$thunks
           echo "one-host-realize-with-instances: $tr16 / $tr64 / $tr128 thunks at n = 16 / 64 / 128"
-          [ $((tr64 - tr16)) = $((1866 * 48)) ] && [ $((tr128 - tr64)) = $((1866 * 64)) ] \
-            || die one-host-realize-with-instances "expected 1866 thunks per receiver, measured $((tr64 - tr16)) / $((tr128 - tr64)) over 48 / 64"
+          [ $((tr64 - tr16)) = $((1794 * 48)) ] && [ $((tr128 - tr64)) = $((1794 * 64)) ] \
+            || die one-host-realize-with-instances "expected 1794 thunks per receiver, measured $((tr64 - tr16)) / $((tr128 - tr64)) over 48 / 64"
 
           # G1c: the three-member arm, a static reach that is a union: the resolve count flat, and at
           # most 43 thunks per host above its floor (measured on all three evaluators).

@@ -75,6 +75,8 @@ rec {
       nodeKinds ? null,
       # whether the cut key is declared at all
       keyed ? true,
+      # the class keys beside `T`
+      classes ? [ ],
       wrap ? (ref: ref),
     }:
     let
@@ -84,7 +86,9 @@ rec {
       door = doorOver (fns // placed);
       config = cnf // {
         inherit nodeKinds;
-        keySemantics = if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ];
+        keySemantics =
+          (if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ])
+          // builtins.listToAttrs (map (k: entry k { category = "class"; }) classes);
         ref = wrap door.ref;
       };
       values =
