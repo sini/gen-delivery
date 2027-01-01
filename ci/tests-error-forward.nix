@@ -545,6 +545,34 @@ in
       ];
       expectedError.msg = exactly "${pre}: route damask/r2: selects instance [\"damask\",\"x\",\"o9\"], which source cell x.damask neither declares nor receives";
     };
+    # A route selects an instance. An occurrence is an item and for whom it was included, which no route can name: the
+    # word is refused, alone and beside `instance`, and never read as the one or the other.
+    test-forward-select-by-occurrence-names-the-shapes = {
+      expr = at [
+        (route {
+          name = "r2";
+          order = [ 1 ];
+          from = x "damask";
+          select = {
+            occurrence = (occ "damask" "x" "o1").instance;
+          };
+        })
+      ];
+      expectedError.msg = exactly "${pre}: route into c.pewter: damask/r2: `from.select` is \"cell\" (W1, declared plus received), \"declared\" (W2) or { instance = { node; class; id; }; }";
+    };
+    test-forward-select-by-both-words-names-the-shapes = {
+      expr = at [
+        (route {
+          name = "r2";
+          order = [ 1 ];
+          from = x "damask";
+          select = occ "damask" "x" "o1" // {
+            occurrence = (occ "damask" "x" "o1").instance;
+          };
+        })
+      ];
+      expectedError.msg = exactly "${pre}: route into c.pewter: damask/r2: `from.select` is \"cell\" (W1, declared plus received), \"declared\" (W2) or { instance = { node; class; id; }; }";
+    };
     # D4 under an aborting group body: named, and the abort never reached.
     test-forward-duplicate-under-an-aborting-body-is-named = {
       expr =
