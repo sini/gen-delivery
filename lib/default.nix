@@ -3826,6 +3826,7 @@ let
                 nodeItem
                 ;
               inherit (rel) keyIn;
+              items = if rel.split != null then { } else table;
               row = rows.${nodeName};
               itemOf = k: if rel.split != null then rel.split.at k else table.${k} or null;
               reach = reach nodeName;

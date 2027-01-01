@@ -16,8 +16,9 @@
   nodeName,
   row,
   itemOf,
-  # the published item under a key
+  # the published item under a key, and the items that are made once
   itemAt,
+  items,
   roots,
   # the key that an item is delivered under, and its steps as the order takes them
   keyIn,
@@ -100,6 +101,25 @@ let
         if x.site.kind == "content" && !(c ? k2) then within c else [ ]
       )
     ) (sitesAt i);
+  # An item's successors, each with its place among them: the instances by aspect and id. One table for all who ask, so
+  # that the question for one of them does not pass over what the item leads to for the others.
+  stepsOf =
+    item:
+    let
+      steps = builtins.partition (x: x.to != null && isInstance x.to) (
+        prelude.imap0 (n: k: {
+          inherit n k;
+          to = itemOf k;
+        }) (itemAt item).successors
+      );
+    in
+    {
+      others = steps.wrong;
+      instances = builtins.mapAttrs (_: builtins.groupBy (x: x.to.inst)) (
+        builtins.groupBy (x: builtins.head row.instantiates.${x.to.inst}) steps.right
+      );
+    };
+  shared = builtins.mapAttrs (item: _: stepsOf item) items;
 in
 key:
 let
@@ -188,21 +208,33 @@ let
       value = n;
     }) found.successors
   );
+  steps = shared.${item} or (stepsOf item);
+  # the instances that it leads to
+  applied =
+    builtins.concatMap
+      (
+        aspect:
+        builtins.concatMap (
+          o:
+          map (x: {
+            inherit (x) n;
+            keys = [ (keyFor x.k o null) ];
+          }) (steps.instances.${aspect}.${occurrences.${o}.instance or o} or [ ])
+        ) known.leads.${aspect}
+      )
+      (
+        builtins.filter (a: a != holder && follows a) (
+          builtins.attrNames (builtins.intersectAttrs steps.instances known.leads)
+        )
+      );
   next =
-    n: k:
-    let
-      to = itemOf k;
-      aspect = builtins.head row.instantiates.${to.inst};
-    in
+    {
+      n,
+      k,
+      to,
+    }:
     if to == null then
       [ k ]
-    else if isInstance to then
-      if aspect == holder || !(follows aspect) then
-        [ ]
-      else
-        map (o: keyFor k o null) (
-          builtins.filter (o: occurrences.${o}.instance or o == to.inst) (known.leads.${aspect} or [ ])
-        )
     else if to.pos == [ ] then
       (if follows to.id then [ (keyFor k of null) ] else [ ])
     else if to ? k2 then
@@ -268,5 +300,14 @@ else
       if known.follows == { } then
         [ ]
       else
-        builtins.concatLists (prelude.imap0 next found.successors) ++ own;
+        builtins.concatMap (x: x.keys) (
+          builtins.sort (a: b: a.n < b.n) (
+            map (x: {
+              inherit (x) n;
+              keys = next x;
+            }) steps.others
+            ++ applied
+          )
+        )
+        ++ own;
   }
