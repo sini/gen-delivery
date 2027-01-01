@@ -789,8 +789,11 @@ let
       # own (`attrNames entry`, the read limb 1 always made); no value is forced to make a key.
       # A record delivers class `a` iff `(r.has).${a} or false`: its shared decision, false where the
       # entry has no key, and a record with no `has` at all is a malformed record, never an empty one.
-      hasOf =
-        entry: builtins.mapAttrs (_: aspects.hasClassContent) (builtins.intersectAttrs declaredSet entry);
+      # An applied entry's decision says more where the class value says a priority: gen-aspects' `classContentsOf`
+      # record, which `delivered` ranks and settles.
+      hasOf = aspects.classContentsOf false declaredSet;
+      hasInList = aspects.classContentsOf true declaredSet;
+      nothing.elements = [ ];
       # Per node: the authored classes keyed under each delivery class (`deliveryClasses`), the
       # identity shared by every node with no entry.
       authoredSelf = builtins.mapAttrs (a: _: [ a ]) declaredSet;
@@ -2968,7 +2971,7 @@ let
               let
                 c = contentItem item i site;
               in
-              if c ? k2 then [ ] else [ (c // { has = hasOf (contentOf c); }) ] ++ unnamedBelow c
+              if c ? k2 then [ ] else [ (c // { has = hasInList (contentOf c); }) ] ++ unnamedBelow c
           ) (itemSites item)
         );
       # The item keys a relation (`relationOf`) reaches from its start keys.
@@ -3569,9 +3572,10 @@ let
           else
             facts.nodeData.${w.anchor}
         ) w.pos;
-      # The entry as the node delivers it, for its classes and its graphs alike. Where another definition of the same
+      # The entry as the node delivers it, for its classes and its graphs alike, but that a class priority is ranked in
+      # the classes alone (`ranked`). Where another definition of the same
       # aspect, in an instance of its own, outranks a class value here (gen-aspects `outranked`), that class is an
-      # empty module, so the lists stay positional. A value's WHNF asks nothing.
+      # empty module, so the lists stay positional. A value's WHNF asks nothing. Null where nothing is outranked.
       entryOf =
         nodeName:
         let
@@ -3579,7 +3583,7 @@ let
           gone = if rooted then lost else lost.${nodeName} or { };
         in
         if gone == { } then
-          _: entry: entry
+          null
         else
           item: entry:
           if item.inst == null || item.pos != [ ] then
@@ -3777,6 +3781,79 @@ let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
           in
           if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
+      # A PRIORITY ON A WHOLE CLASS RANKS THE INSTANCES OF ONE DEFINITION AT THIS NODE, and ends there (ADR-0029): a
+      # function of the user has one for each, and the strongest of them stands. The instances that it outranks
+      # deliver an empty module, as `entryOf` does, so the lists stay positional. Asked of class `a` where an
+      # element says a priority for it, and of that element's aspect alone.
+      ranked =
+        nodeName: elements: reached: a:
+        let
+          relation = if rooted then rows.${nodeName} else instances;
+          own = i: (builtins.elemAt reached i).has.${a} or false;
+          instanceAt = i: (builtins.elemAt elements i).inst;
+          rankAt = i: if own i == true then 100 else (own i).priority;
+          content = builtins.filter (i: own i != false) (builtins.genList (i: i) (builtins.length reached));
+          aspectOf = id: builtins.head relation.instantiates.${id};
+          byAspect = builtins.groupBy (i: aspectOf (instanceAt i)) (
+            builtins.filter (i: instanceAt i != null && (builtins.elemAt elements i).pos == [ ]) content
+          );
+          # The aspects with a function in a list of an instance here. It is a definition of its own under the same
+          # aspect, so there each instance is asked which definition it is of.
+          parted =
+            let
+              nestedAt = if rooted then relation.nestedAt else relation.nestedAt.${nodeName} or { };
+            in
+            builtins.groupBy aspectOf (
+              builtins.filter (id: nestedAt.${id} ? ${aspectOf id}) (builtins.attrNames nestedAt)
+            );
+          # Those of one aspect's instances that a stronger one of the same definition outranks.
+          lostAmong =
+            aspect: is:
+            if builtins.tail is == [ ] || builtins.all (i: rankAt i == rankAt (builtins.head is)) is then
+              [ ]
+            else if parted ? ${aspect} then
+              let
+                x = builtins.head (builtins.filter (i: own i != true) is);
+                made = builtins.partition (
+                  i:
+                  i == x
+                  || (own x).madeBy == null
+                  || (own x).madeBy (instanceAt i) relation.vertices.${instanceAt i}.formals
+                ) is;
+              in
+              weaker made.right
+              ++ (if builtins.any (i: own i != true) made.wrong then lostAmong aspect made.wrong else [ ])
+            else
+              weaker is;
+          weaker =
+            is:
+            let
+              best = builtins.foldl' (
+                p: i: if p == null || rankAt i != null && rankAt i < p then rankAt i else p
+              ) null is;
+            in
+            builtins.filter (i: rankAt i != null && rankAt i > best) is;
+          lost = builtins.groupBy toString (
+            builtins.concatLists (builtins.attrValues (builtins.mapAttrs lostAmong byAspect))
+          );
+          withValue =
+            r: v:
+            r
+            // {
+              entry = r.entry // {
+                ${a} = v;
+              };
+            };
+        in
+        map (
+          i:
+          if lost ? ${toString i} then
+            withValue (builtins.elemAt reached i) { imports = [ ]; }
+          else if own i == true then
+            builtins.elemAt reached i
+          else
+            withValue (builtins.elemAt reached i) (own i).module
+        ) (builtins.filter (i: own i == true || lost ? ${toString i} || (own i).module != null) content);
       # O's half of a node: its element list over M's projection and the positional projections of it
       # (classes; element and instance ids). It reads the node's static facts in place
       # (`sharedOf.<node>`, null on the per-node strata): a select bound as an argument would cost each
@@ -3834,38 +3911,69 @@ let
                 entry = contentOf item;
               in
               {
-                entry = entryAt item entry;
+                entry = if entryAt == null then entry else entryAt item entry;
                 # The item's shared content decisions where it is a table's record; a record built
                 # here (an instance's) decides its own, once.
-                has = item.has or (hasOf entry);
+                has = item.has or (if item.pos == [ ] then hasOf entry else hasInList entry);
                 eid = eidOf item;
                 # The contributing instance: inline content belongs to its host's instance.
                 oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
               }
             ) elements
           );
-          # Whether an authored class has content here. On the static path it is read off the member
-          # set's shared counts, so no element is asked; on the per-node strata, off the elements'
-          # own decisions for that class alone.
-          populated =
-            if sharedOf.${nodeName} == null then
-              a: builtins.any (r: (r.has).${a} or false) reached
-            else
-              a: sharedOf.${nodeName}.countOf.${a} > 0;
           # Per delivery class: its one authored class with content here (or none) and the reached
           # elements carrying it, in closure order, built only where a list is read. `classes`,
           # `elementIds` and `instanceIds` are three positional projections of this list, so their
-          # positions agree by construction.
+          # positions agree by construction. Whether an authored class has content here is read off the member
+          # set's shared counts on the static path, so no element is asked; on the per-node strata, off the
+          # elements' own decisions for that class alone, in one pass.
           delivered = builtins.mapAttrs (
             dc: as:
-            let
-              w = oneAuthored nodeName dc (builtins.filter populated as);
-              a = builtins.head w;
-            in
-            {
-              inherit a;
-              elements = if w == [ ] then [ ] else builtins.filter (r: (r.has).${a} or false) reached;
-            }
+            if sharedOf.${nodeName} != null then
+              let
+                w = oneAuthored nodeName dc (builtins.filter (a: sharedOf.${nodeName}.countOf.${a} > 0) as);
+                a = builtins.head w;
+              in
+              {
+                inherit a;
+                elements = if w == [ ] then [ ] else builtins.filter (r: (r.has).${a} or false) reached;
+              }
+            else
+              let
+                held = builtins.concatMap (
+                  a:
+                  if builtins.any (r: (r.has).${a} or false != false) reached then
+                    let
+                      by = builtins.groupBy (
+                        r:
+                        if (r.has).${a} or false == true then
+                          "content"
+                        else if (r.has).${a} or false == false then
+                          "none"
+                        else
+                          "ranks"
+                      ) reached;
+                      held = if by ? ranks then ranked nodeName elements reached a else by.content;
+                    in
+                    if held == [ ] then
+                      [ ]
+                    else
+                      [
+                        {
+                          inherit a;
+                          elements = held;
+                        }
+                      ]
+                  else
+                    [ ]
+                ) as;
+              in
+              if held == [ ] then
+                nothing
+              else
+                builtins.head (
+                  if builtins.tail held == [ ] then held else oneAuthored nodeName dc (map (d: d.a) held)
+                )
           ) (authoredBy nodeName);
         in
         {
@@ -3988,7 +4096,7 @@ let
             # `orderOf`'s `reached` attribution, item for item.
             eid = eidOf item;
             oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
-            entry = entryAt item (contentOf item);
+            entry = if entryAt == null then contentOf item else entryAt item (contentOf item);
           }) table;
         in
         if rooted then
@@ -4032,7 +4140,7 @@ let
                       if variableAt nodeName item then items.${k}.successors else map rel.keyIn (shown nodeName item);
                     eid = eidOf item;
                     oid = if item.inst == null && item ? k2 then item.cid else item.host or item.id;
-                    entry = entryAt item (contentOf item);
+                    entry = if entryAt == null then contentOf item else entryAt item (contentOf item);
                   }
               else if !(known ? ${k}) then
                 items.${k} or null

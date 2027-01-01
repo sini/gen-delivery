@@ -216,6 +216,15 @@ relation *node delivers element*, where an element is a named aspect or an insta
 so they cannot disagree; one instance that two nodes reach is one id in both nodes' lists, which is
 how shared evaluation is observed. `realize` reads only `classes`.
 
+**A priority on a whole class ends at its aspect.** `nixos = mkForce { … }` ranks what one aspect says of `nixos`
+and nothing beside it. A function of the user has one instance for each user, and those rank against each other at
+the node that receives them: where ann's value is forced and bob's is not, the host has ann's, and bob has his own.
+An instance that is outranked delivers an empty module. A function in an aspect's list ranks with its own instances,
+and named content with nothing. `project` does this for `classes`, which `realize` reads. To override other aspects,
+put the priority on the option (`nixos.packages = mkForce [ … ]`), which the host ranks as ever. An `entry` of
+`contentGraph` and `membershipGraph` is the relation's own: a class value there still carries the priority, and
+evaluated beside others it acts on them all. Take class content from `classes`.
+
 **Fan-out siblings** are delivered in the relation's edge order, which gen-aspects derives from
 `containment`: the descendants' identifiers in canonical order (ruling 13), never by identity or
 instance id, so the order is invariant under presentation by construction. A terminal's list merge
@@ -251,7 +260,7 @@ order within a site, with repetitions kept. An item is there once for all who in
 its includes stand for at this node, for anybody, each function written in a body at the place it is written at: right for counting and delivering content, and no answer about one who
 includes it ([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
 `instanceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
-from the record and never resolves an id itself. An item key is opaque and names one
+from the record and never resolves an id itself (a priority on a whole class is ranked in `classes` alone). An item key is opaque and names one
 delivered item within this one record: it is no identity, so it is never stored, published, parsed, or
 compared across nodes or evaluations, and no module `key`: two nodes' keys can be equal. **An id may repeat within a node** (as
 `{ id; copy; }` in `elementIds` and `eid`, as an equal string in `instanceIds` and `oid`), so a consumer that indexes, deduplicates or stamps a module `key` by id drops content:
