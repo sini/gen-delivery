@@ -71,6 +71,13 @@ members, in declared order:
 
 - a **reference** to an aspect delivers that aspect, once per node however many paths reach it; an
   include cycle between named aspects terminates;
+- an **edited copy**, an aspect included by value after `//`, delivers what the copy says, its classes and its own
+  includes, at the nodes that reach it: `includes = [ (config.aspects.role // { nixos.marks = [ "new" ]; }) ];` gives `new`.
+  A node takes one body for one aspect, the first it reaches (gen-aspects, "Edited copies of registered aspects"), and two that
+  visibly differ are refused by name. Three things in a copy are refused where that class is asked, and nowhere else: a
+  raw function at a class key, a class written anew while the function its source wrote there still stands in the list, and
+  a list written anew without the function of a class the copy kept. Declare such an aspect separately, as
+  `aspects.fresh = { … };`, and include that;
 - **inline content** written at an include position (an aspect literal, or the part gen-aspects
   coerces a split aspect's `{ config, ... }:` definition into) is delivered at its position, and
   its own includes are followed the same way, so an aspect split across modules delivers every part.
@@ -295,7 +302,9 @@ part of the same relation that this node reaches, and it reads another node only
 depends on it. Where both views answer, the answer is the same, and what is undecided in one is
 undecided in the other.
 
-For a listed receiver, its row in `instances.byNode` is the authority. To alter a relation by hand,
+For a listed receiver, its row in `instances.byNode` is the authority. The row's `supplied`, which a
+relation made by hand may leave out, names each aspect whose body here is an edited copy: `{ holder; pos; sites; }`, the
+element at the include positions `pos` of `holder`, and what the copy's own includes lead to. `project` reads the body there. To alter a relation by hand,
 edit that receiver's row. A change to a fleet map alone is not read by delivery from that row.
 Two receivers can see different placed guards under the same instance id, so join each guard to its instance by receiver and instance id.
 
