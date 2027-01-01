@@ -76,7 +76,7 @@ members, in declared order:
   A node takes one body for one aspect, the first it reaches (gen-aspects, "Edited copies of registered aspects"), and two that
   visibly differ are refused by name. Three things in a copy are refused where that class is asked, and nowhere else: a
   raw function at a class key, a class written anew while the function its source wrote there still stands in the list, and
-  a list written anew without the function of a class the copy kept. Declare such an aspect separately, as
+  a list written anew without the function of a class the copy kept. A priority on a whole class of a copy ends at the copy. Declare such an aspect separately, as
   `aspects.fresh = { … };`, and include that;
 - **inline content** written at an include position (an aspect literal, or the part gen-aspects
   coerces a split aspect's `{ config, ... }:` definition into) is delivered at its position, and
