@@ -219,8 +219,12 @@ how shared evaluation is observed. `realize` reads only `classes`.
 **A priority on a whole class ends at its aspect.** `nixos = mkForce { … }` ranks what one aspect says of `nixos`
 and nothing beside it. A function of the user has one instance for each user, and those rank against each other at
 the node that receives them: where ann's value is forced and bob's is not, the host has ann's, and bob has his own.
-An instance that is outranked delivers an empty module. A function in an aspect's list ranks with its own instances,
-and named content with nothing. `project` does this for `classes`, which `realize` reads. To override other aspects,
+An instance that is outranked delivers an empty module. A function in an aspect's list ranks with its own instances
+below the same instance of that aspect, and named content ranks with nothing. Below a function of the user, ann's and
+bob's stand side by side: in `x = { user, ... }: { includes = [ ({ user, bobbin, ... }: { nixos = …; }) ]; }` a force on
+one of ann's bobbins drops ann's others and leaves bob's. Below `x = { host, ... }: …` it drops bob's too. A function
+that reads only what its holder takes is content of the holder and ranks with nothing. `project` does this for
+`classes`, which `realize` reads. To override other aspects,
 put the priority on the option (`nixos.packages = mkForce [ … ]`), which the host ranks as ever. An `entry` of
 `contentGraph` and `membershipGraph` is the relation's own: a class value there still carries the priority, and
 evaluated beside others it acts on them all. Take class content from `classes`.
