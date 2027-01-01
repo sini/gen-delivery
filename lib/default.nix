@@ -2054,26 +2054,48 @@ let
               # same. What else the two say is not read and not told apart: they open the same includes for the same user.
               # This is no identity of guards, and serves nothing else.
               twins =
-                g: iid:
-                builtins.concatMap (
-                  c: if c.i.inst == null then alikeIn.${c.place}.${alikeKey iid} or [ ] else [ ]
-                ) (others g);
+                g: iid: held:
+                let
+                  key = alikeKey iid held;
+                in
+                builtins.concatMap (c: if c.i.inst == null then alikeIn.${c.place}.${key} or [ ] else [ ]) (
+                  others g
+                );
               alikeKey =
-                iid:
+                iid: held:
                 builtins.toJSON [
                   (appliedTo iid)
-                  (includedIn iid)
+                  held
                 ];
               includedIn = iid: ways "" (if rooted then relation.sites.${iid} else sitesOfInstance iid);
-              # One of those for which the same includes are stopped speaks for all.
+              # Of several, one for each set of stopped includes speaks for all.
               alikeIn = builtins.mapAttrs (
                 _: ids:
-                builtins.mapAttrs (
-                  _: iids:
-                  map builtins.head (builtins.attrValues (builtins.groupBy (iid: builtins.toJSON (stopsIn iid)) iids))
-                ) (builtins.groupBy alikeKey (builtins.concatMap (listedAt null) ids))
+                builtins.mapAttrs
+                  (
+                    _: xs:
+                    map (x: x.iid) (
+                      if builtins.tail xs == [ ] then
+                        xs
+                      else
+                        map builtins.head (
+                          builtins.attrValues (builtins.groupBy (x: builtins.toJSON (stopsIn x.iid x.held)) xs)
+                        )
+                    )
+                  )
+                  (
+                    builtins.groupBy (x: alikeKey x.iid x.held) (
+                      builtins.concatMap (
+                        id:
+                        map (iid: {
+                          inherit iid;
+                          held = includedIn iid;
+                        }) (listedAt null id)
+                      ) ids
+                    )
+                  )
               ) (builtins.groupBy (id: written.${id}.copy.place) (builtins.attrNames written));
-              stopsIn = iid: builtins.filter (w: isCut nodeName "${iid}${w.below}" w.target) (includedIn iid);
+              stopsIn = iid: builtins.filter (w: isCut nodeName "${iid}${w.below}" w.target);
               # An instance of such a guard, and what is written in it, stands at the same place in each of its twins,
               # which is asked where something is cut at it.
               placed =
@@ -2082,7 +2104,9 @@ let
                   own = placesOf item;
                   g = guardOf item.inst;
                   cut = copyPlaces.cutAt own;
-                  doubted = item.pos == [ ] && inDoubt && !quiet;
+                  whole = item.pos == [ ];
+                  doubted = whole && inDoubt && !quiet;
+                  sites = itemSites item;
                 in
                 # the guards are read only where something is cut at this one, or behind one of them
                 if !(cut || doubted) || g == null then
@@ -2092,12 +2116,14 @@ let
                 else if cut then
                   item
                   // {
+                    # read for the key, and handed on
+                    inherit sites;
                     places =
                       own
                       ++ map (inst: {
                         inherit inst;
                         place = placeIn inst item.pos;
-                      }) (twins g item.inst);
+                      }) (twins g item.inst (if whole then ways "" sites else includedIn item.inst));
                   }
                 else
                   item;
@@ -2146,7 +2172,7 @@ let
                 in
                 open != [ ]
                 && delivered g.copy
-                && stopsBehind (i: if i == iid then twins g iid else [ ]) [ iid ]
+                && stopsBehind (i: if i == iid then twins g iid (includedIn iid) else [ ]) [ iid ]
                 && refusal (builtins.head open).i g.pos;
               # Whether a cut stops something on a way from these instances on. `twinsOf` are those an instance stands for:
               # what one of them still leads to is not stopped.
