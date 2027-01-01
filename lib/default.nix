@@ -3854,6 +3854,24 @@ let
           else
             withValue (builtins.elemAt reached i) (own i).module
         ) (builtins.filter (i: own i == true || lost ? ${toString i} || (own i).module != null) content);
+      # Where the class value of an applied element was written, in the words of the mint's own label: the aspect of its
+      # instance, and the place in that one's body, or the name of named content.
+      placeOfClass =
+        nodeName: r: a:
+        let
+          aspect = builtins.head (if rooted then rows.${nodeName} else instances).instantiates.${r.oid};
+          meta = facts.nodeData.${aspect}.meta or { };
+          place =
+            if r.entry ? name then
+              ".includes.${r.entry.name}"
+            else if r.eid == r.oid then
+              ""
+            else
+              builtins.replaceStrings [ "/" ] [ "." ] (prelude.removePrefix r.oid (r.eid.id or r.eid));
+        in
+        "${meta.file or "<unknown-file>"}, via option ${
+          builtins.concatStringsSep "." (meta.loc or [ aspect ])
+        }${place}.${a}";
       # O's half of a node: its element list over M's projection and the positional projections of it
       # (classes; element and instance ids). It reads the node's static facts in place
       # (`sharedOf.<node>`, null on the per-node strata): a select bound as an argument would cost each
@@ -3977,7 +3995,17 @@ let
           ) (authoredBy nodeName);
         in
         {
-          classes = builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered;
+          # No module system need take a `mkMerge` for a module, so an applied one is handed on as its parts.
+          classes = builtins.mapAttrs (
+            _: d:
+            map (
+              r:
+              if r.entry.${d.a} ? _type && (r.entry.${d.a}._type != "if" || r.entry.${d.a}.content ? _type) then
+                aspects.classModuleAt (placeOfClass nodeName r d.a) r.entry.${d.a}
+              else
+                r.entry.${d.a}
+            ) d.elements
+          ) delivered;
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
           ids = {

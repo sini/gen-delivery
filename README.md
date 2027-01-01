@@ -225,6 +225,12 @@ put the priority on the option (`nixos.packages = mkForce [ … ]`), which the h
 `contentGraph` and `membershipGraph` is the relation's own: a class value there still carries the priority, and
 evaluated beside others it acts on them all. Take class content from `classes`.
 
+**A `mkMerge` at a class means its parts.** `nixos = mkMerge [ … ]` delivers what each part says, in a plain aspect, a
+function, a guard and named content alike. A part is any module: settings, a function, a path, or one with `imports` or
+`options`. A condition on a part stays unread here, so it may ask what the host itself came to. Over a part with `imports`
+or `options` it is read to load the host, so there it cannot ask the host, as in nixpkgs. An `entry` of `contentGraph`
+still holds the merge as it was written.
+
 **Fan-out siblings** are delivered in the relation's edge order, which gen-aspects derives from
 `containment`: the descendants' identifiers in canonical order (ruling 13), never by identity or
 instance id, so the order is invariant under presentation by construction. A terminal's list merge
