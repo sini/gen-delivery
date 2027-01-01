@@ -369,34 +369,44 @@ in
         ]
       ];
     };
-    # Two packages of one path are one item. What the second does not list, it does not lead to for its user; and an aspect that lists itself in
-    # such a value leads to itself for each.
+    # Two packages of one path are one item. What the second does not list, it does not lead to, though what stands
+    # around it leads there. And an aspect that lists itself in a value written for several leads to itself for each.
     test-a-package-written-for-several = {
       expr = [
         (says
           [
-            "a.ann>x"
-            "a.ann>y"
-            "a.bob>x"
-            "a.bob>y"
+            "in.first>x"
+            "in.first>y"
+            "in.second>x"
+            "in.second>y"
+            "second>x"
           ]
           (byOccurrence {
+            members = [
+              "first"
+              "second"
+            ];
             tree = {
               x = m "x";
               y = m "y";
-              a =
-                { user, ... }:
-                m "a.${user}"
+              first =
+                m "first"
                 // inc [
-                  (package "d" (
-                    if user == "ann" then
-                      [
+                  (
+                    m "in.first"
+                    // inc [
+                      (package "d" [
                         "x"
                         "y"
-                      ]
-                    else
-                      [ "y" ]
-                  ))
+                      ])
+                    ]
+                  )
+                ];
+              second =
+                m "second"
+                // inc [
+                  (m "in.second" // inc [ (package "d" [ "y" ]) ])
+                  "x"
                 ];
             };
           })
@@ -420,6 +430,7 @@ in
           true
           true
           false
+          true
           true
         ]
         [
