@@ -1031,7 +1031,9 @@ let
           # The places of the named copies this position is written inside, outermost first.
           within = (item.within or [ ]) ++ (if item ? k2 then [ (placeOf item) ] else [ ]);
         in
-        if !rooted && item.inst == null && site ? target && facts.nodeData ? ${site.target} then
+        if
+          !rooted && item.inst == null && !(item ? given) && site ? target && facts.nodeData ? ${site.target}
+        then
           # A static anonymous declaration is a node: reached, and delivered, as one. A named one is
           # its class's node, delivered with the value written here.
           nodeItem site.target
@@ -1064,7 +1066,8 @@ let
                 site.target or null;
           in
           {
-            key = if site ? target then [ nm ] else [ (anchorOf item) ] ++ pos;
+            # The content of an edited copy is what stands in the copy, each element at its place there.
+            key = if site ? target && !(item ? given) then [ nm ] else [ (anchorOf item) ] ++ pos;
             id = nm;
             cid = site.target or null;
             S = item.S or null;
@@ -1092,6 +1095,8 @@ let
                 sighting = true;
                 digest = site.info.digest or null;
               }
+            else if item ? given && k2 != null then
+              { sighting = true; }
             else if !lazy && item.inst != null && site ? target && isClass.${nm} or false then
               {
                 sighting = true;
@@ -3143,7 +3148,7 @@ let
           w = writtenAt item;
         in
         {
-          elem = contentOf item;
+          elem = if item ? given then published.copiedElem w.anchor (contentOf item) else contentOf item;
           applied = item.inst != null;
           digest = item.digest or facts.includeDigestsOf.${w.host}.${builtins.toJSON (w.base ++ w.pos)};
         };
@@ -3420,10 +3425,13 @@ let
             )
         );
       suppliedEntry =
-        id: value:
-        if takesAway value then suppliedKeys id value // takenAway id value else suppliedKeys id value;
+        id: was: value:
+        if takesAway value then
+          suppliedKeys id was value // takenAway id value
+        else
+          suppliedKeys id was value;
       suppliedKeys =
-        id: value:
+        id: was: value:
         let
           checked =
             key: v:
@@ -3440,12 +3448,12 @@ let
         value
         // builtins.mapAttrs (
           key: v:
-          if published.suppliedClass id value key v == null then
+          if published.suppliedClass was value key v == null then
             # A property on a whole class ends at the copy, as it does in the class option of a declared aspect.
             if v ? _type then published.optionValue key (checked key v) else checked key v
           else
             throw "gen-delivery: project: supplied aspect '${id}' ${
-              published.suppliedClass id value key v
+              published.suppliedClass was value key v
             }. Declare the changed aspect separately and include that declaration."
         ) (builtins.intersectAttrs declaredSet value);
       staticBase =
@@ -3457,7 +3465,7 @@ let
               let
                 item = nodeItem v // {
                   inherit (bodies.${v}) sites;
-                  given = suppliedEntry v bodies.${v}.given;
+                  given = suppliedEntry v facts.nodeData.${v} bodies.${v}.given;
                 };
               in
               map (i: entry (i // { has = hasOf (contentOf i); })) ([ item ] ++ contentTree item)
@@ -3829,17 +3837,26 @@ let
       # site's position inside its anchor's `includes`, descending through each level's `includes`.
       contentOf =
         item:
-        let
-          w = writtenAt item;
-        in
-        builtins.foldl' (e: i: builtins.elemAt e.includes i) (
-          if item ? given then
+        if item ? given then
+          # What stands in the list of a copy can be edited too, and is read as the copy itself is.
+          if item.pos == [ ] then
             item.given
-          else if item.inst != null then
-            (if rooted then rows.${item.sourceNode} else instances).vertices.${item.inst}.entry
           else
-            facts.nodeData.${w.anchor}
-        ) w.pos;
+            let
+              w = writtenAt item;
+              elem = builtins.foldl' (e: i: builtins.elemAt e.includes i) item.given w.pos;
+            in
+            suppliedEntry w.anchor (published.writtenElem w.anchor elem) elem
+        else
+          let
+            w = writtenAt item;
+          in
+          builtins.foldl' (e: i: builtins.elemAt e.includes i) (
+            if item.inst != null then
+              (if rooted then rows.${item.sourceNode} else instances).vertices.${item.inst}.entry
+            else
+              facts.nodeData.${w.anchor}
+          ) w.pos;
       # The entry as the node delivers it, for its classes and its graphs alike, but that a class priority is ranked in
       # the classes alone (`ranked`). Where another definition of the same
       # aspect, in an instance of its own, outranks a class value here (gen-aspects `outranked`), that class is an
@@ -4001,31 +4018,56 @@ let
       staticAt = builtins.mapAttrs (v: _: staticFacts [ v ]) facts.nodeData;
       # A member set's key: its member vertex ids, sorted and deduplicated (`setOf`'s names), since
       # `S` depends on neither the order nor the repetition of the members, unless an edited copy and another value of its
-      # aspect are both in reach (`byOrder`). A key is graph identity only: no user value is forced or rendered to make it.
+      # aspect are both in reach (`ordered`). A key is graph identity only: no user value is forced or rendered to make it.
       setKeyOf = ids: builtins.toJSON (builtins.attrNames (setOf ids));
-      # The facts of one member list, where its order decides which body an aspect has. The keys ask no closure, so a
-      # peer's stays unread.
-      byOrder =
-        let
-          lists = builtins.listToAttrs (
-            builtins.concatMap (
-              nodeName:
-              if setKeyAt.${nodeName} == null then
-                [ ]
-              else
-                let
-                  ids = map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects;
-                in
-                [
-                  {
-                    name = builtins.toJSON ids;
-                    value = staticFacts ids;
-                  }
-                ]
-            ) (builtins.attrNames nodes)
-          );
-        in
-        nodeName: lists.${builtins.toJSON (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects)};
+      # Whether a declaration leads to an include by value: its own preorder, up to the first. It reads the lists that a walk
+      # of any node reads before it meets a copy, and no other, so a node that asks its members in its own order opens nothing
+      # that its walk would leave shut. One fact per declaration, for every node.
+      bears = builtins.mapAttrs (v: _: leadsFrom { } v == null) facts.nodeData;
+      # the declarations passed, or null from the first include by value on
+      leadsFrom =
+        seen: v:
+        if seen ? ${v} || !(facts.nodeData ? ${v}) || guardAt v then
+          seen
+        else
+          leadsIn (seen // { ${v} = null; }) facts.includeSitesOf.${v};
+      leadsIn = builtins.foldl' (
+        seen: site:
+        if seen == null then
+          null
+        else if site.kind == "local" then
+          if site ? given then null else leadsFrom seen site.target
+        else if site.kind == "content" then
+          leadsIn seen site.sites
+        else
+          seen
+      );
+      # One member list's own walk, and the facts over it where its order decides which body an aspect has. Only a walk in
+      # the order that the host wrote can tell: in another one a copy would be met that this host never follows.
+      staticByList = listsOf (ids: rec {
+        closure = closeOver null ids;
+        facts = factsOver closure;
+      });
+      listsOf =
+        make:
+        builtins.listToAttrs (
+          builtins.concatMap (
+            nodeName:
+            if setKeyAt.${nodeName} == null then
+              [ ]
+            else
+              let
+                ids = idsAt nodeName;
+              in
+              [
+                {
+                  name = builtins.toJSON ids;
+                  value = make ids;
+                }
+              ]
+          ) (builtins.attrNames nodes)
+        );
+      idsAt = nodeName: map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects;
       # Each selected node's member-set key, made once per node and read both by the memo's domain and
       # by the node's own lookup. Null where the node takes no several-member entry:
       # it is on the per-node strata, it has one member, or a member does not resolve, which then
@@ -4056,16 +4098,7 @@ let
             [
               {
                 name = setKeyAt.${nodeName};
-                value =
-                  let
-                    closure = closeOver null (
-                      builtins.attrNames (setOf (map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects))
-                    );
-                  in
-                  {
-                    inherit (closure) ordered;
-                    facts = factsOver closure;
-                  };
+                value = staticByList.${builtins.toJSON (idsAt nodeName)}.facts;
               }
             ]
         ) (builtins.attrNames nodes)
@@ -4075,18 +4108,18 @@ let
         if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
           null
         else if setKeyAt.${nodeName} != null then
-          if staticBySet.${setKeyAt.${nodeName}}.ordered then
-            byOrder nodeName
+          if
+            builtins.any (v: bears.${v}) (idsAt nodeName)
+            && staticByList.${builtins.toJSON (idsAt nodeName)}.closure.ordered
+          then
+            staticByList.${builtins.toJSON (idsAt nodeName)}.facts
           else
-            staticBySet.${setKeyAt.${nodeName}}.facts
+            staticBySet.${setKeyAt.${nodeName}}
         else
           let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
           in
-          if builtins.length ids == 1 then
-            staticAt.${builtins.head ids}
-          else
-            staticBySet.${setKeyOf ids}.facts;
+          if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
       # A PRIORITY ON A WHOLE CLASS RANKS THE INSTANCES OF ONE DEFINITION AT THIS NODE, and ends there (ADR-0029): a
       # function of the user has one for each, and the strongest of them stands. The instances that it outranks
       # deliver an empty module, as `entryOf` does, so the lists stay positional. Asked of class `a` where an
