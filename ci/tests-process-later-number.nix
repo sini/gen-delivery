@@ -96,6 +96,38 @@ let
       inherit (r.projectWith { }) nodes;
     in
     builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 (builtins.attrNames nodes);
+  # `n` hosts that each have a list of sixteen, by name or by value, where one of them cuts one of those
+  cutIncludes =
+    by:
+    let
+      names = builtins.genList (j: "a${toString j}") 16;
+      hosts = [ "h" ] ++ builtins.genList (i: "h${toString i}") (builtins.fromJSON n - 1);
+      r = cuts.run {
+        keyed = false;
+        cuts.h = [ "a1" ];
+        scopes = builtins.listToAttrs (
+          map (name: {
+            inherit name;
+            value = [ "box" ];
+          }) hosts
+        );
+        defs = [
+          (
+            builtins.listToAttrs (
+              map (name: {
+                inherit name;
+                value = cuts.m name;
+              }) names
+            )
+            // {
+              box = cuts.inc (map (by r.values.aspects) names);
+            }
+          )
+        ];
+      };
+      inherit (r.projected) nodes;
+    in
+    builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 hosts;
 in
 {
   later-number = builtins.stringLength fixture.lastNumber;
@@ -129,6 +161,8 @@ in
     in
     builtins.length r.projected.nodes.h.classes.T;
   # sixteen hosts with the same `n` members, all in one order, or each starting at a member of its own
+  cut-includes-name = cutIncludes (_: name: name);
+  cut-includes-value = cutIncludes (a: name: a.${name});
   member-orders = memberOrders false;
   member-orders-rotated = memberOrders true;
 }
