@@ -557,28 +557,42 @@ let
     );
     inherit aspects genMerge term;
   };
-  # S3: `reaches.na` over-lists `nei`'s instance of `ei`, minted at another scope.
-  eiAtNei = builtins.head fx.rel.reaches.nei.ei;
-  overlisted = fx.withView (
-    fx.rel
+  editRow =
+    relation: n: edit:
+    relation
     // {
-      reaches = fx.rel.reaches // {
-        na = fx.rel.reaches.na // {
-          inherit (fx.rel.reaches.nei) ei;
-        };
+      byNode = relation.byNode // {
+        ${n} = edit relation.byNode.${n};
+      };
+    };
+  # S3: na lists nei's instance of ei, minted at another scope.
+  eiAtNei = builtins.head fx.rel.byNode.nei.reaches.ei;
+  overlisted = fx.withView (editRow fx.rel "na" (
+    row:
+    row
+    // {
+      reaches = row.reaches // {
+        inherit (fx.rel.byNode.nei.reaches) ei;
+      };
+      vertices = row.vertices // {
+        ${eiAtNei} = fx.rel.byNode.nei.vertices.${eiAtNei};
+      };
+      instantiates = row.instantiates // {
+        ${eiAtNei} = fx.rel.byNode.nei.instantiates.${eiAtNei};
+      };
+      sites = row.sites // {
+        ${eiAtNei} = fx.rel.byNode.nei.sites.${eiAtNei};
       };
     }
-  ) "na";
-  # The parametric fixture's views, each planted with one fault on `na`'s edge to `p`.
+  )) "na";
+  naRow = fx.rel.byNode.na;
   pAtNa = fx.iidOf "na" "p";
-  plant = view: fx.withView (fx.rel // view) "na";
+  plant = view: fx.withView (editRow fx.rel "na" (row: row // view)) "na";
   plantEdge =
     e:
     plant {
-      reaches = fx.rel.reaches // {
-        na = fx.rel.reaches.na // {
-          p = e;
-        };
+      reaches = naRow.reaches // {
+        p = e;
       };
     };
   edgeFrom = "gen-delivery: project: the instance relation's edge";
@@ -735,6 +749,22 @@ in
 {
   # An unknown root argument is refused by name before `forced` resolves anything, so the throwing
   # `src` is never reached.
+  flake.testsError.placed-guard-collision =
+    let
+      fixture = import ./placed-guard-collision-fixture.nix { inherit aspects genDelivery genMerge; };
+      refuses = expr: {
+        inherit expr;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-aspects: ambiguous cross-tree collision at placed guard 'w/includes/["a:1","aspects","w","includes",0]' under 'p' and 'q' (unlabelled origins). Set a distinct providerPrefix on mkAspectOption for each independent tree, or include one shared declaration by reference.'';
+        };
+      };
+    in
+    {
+      test-classes-refuse = refuses (builtins.deepSeq (fixture.classes "both") null);
+      test-membership-refuses = refuses (builtins.deepSeq (fixture.membership "both") null);
+    };
+
   flake.testsError.root-entry.test-an-unknown-root-argument-is-refused-by-name-before-any-dependency = {
     expr = builtins.deepSeq (import ../default.nix {
       inherit prelude;
@@ -1277,6 +1307,33 @@ in
       expr = fxEmptied.withRel.nodes.na.elementIds;
       expectedError.msg = exactly (parity "na" (fx.factIdOf "web") false);
     };
+    test-lost-inline-position-names-the-parity-door =
+      let
+        inline = "${fx.iidOf "nei" "ei"}/includes/0";
+        items = fx.withRel.contentGraph.nei.items;
+        key = builtins.head (builtins.filter (k: items.${k}.eid == inline) (builtins.attrNames items));
+        trimmed = import ./parametric-fixture.nix {
+          genDelivery = genDeliveryWith (
+            scope
+            // {
+              resolve =
+                o: reader: from:
+                let
+                  r = scope.resolve o reader from;
+                in
+                if from == builtins.toJSON [ ] then
+                  r // { answers = builtins.filter (a: a.node != key) r.answers; }
+                else
+                  r;
+            }
+          );
+          inherit aspects genMerge term;
+        };
+      in
+      {
+        expr = builtins.deepSeq trimmed.withRel.nodes.nei.elementIds null;
+        expectedError.msg = exactly (parity "nei" inline true);
+      };
     # S3: an instance `reaches.na` lists and `na`'s include sites never reach refuses by the first
     # arm, naming the least over-listed vertex (`ei@nei` or an instance nested in it). RED (the walk
     # alone): `na` delivers unchanged at rc 0.
@@ -1284,7 +1341,7 @@ in
       expr = overlisted;
       expectedError.msg = exactly (
         parity "na" (least (
-          [ eiAtNei ] ++ builtins.concatLists (builtins.attrValues (fx.rel.nestedAt.na.${eiAtNei} or { }))
+          [ eiAtNei ] ++ builtins.concatLists (builtins.attrValues (naRow.nestedAt.${eiAtNei} or { }))
         )) true
       );
     };
@@ -1335,60 +1392,41 @@ in
         eu = builtins.head fx.relCw.reaches.nhe.eu;
       in
       {
-        expr = fx.withViewCw (
-          fx.relCw
-          // {
-            nestedAt = fx.relCw.nestedAt // {
-              nhe = removeAttrs fx.relCw.nestedAt.nhe [ eu ];
-            };
-          }
-        ) "nhe";
+        expr = fx.withViewCw (editRow fx.relCw "nhe" (
+          row: row // { nestedAt = removeAttrs row.nestedAt [ eu ]; }
+        )) "nhe";
         expectedError.msg = exactly (noInstance "nhe" "hm" eu);
       };
     test-declined-not-a-list-names-the-door = {
-      expr = fx.withViewCw (
-        fx.relCw
+      expr = fx.withViewCw (editRow fx.relCw "nh" (
+        row:
+        row
         // {
-          declined = fx.relCw.declined // {
-            reaches = fx.relCw.declined.reaches // {
-              nh = "hm";
-            };
+          declined = row.declined // {
+            reaches = "hm";
           };
         }
-      ) "nh";
+      )) "nh";
       expectedError.msg = exactly (declinedNotList "nh" "string");
     };
-    # K1's boundary: a carrier (`s`, split) admits every tuple, so no listed instance in a handed
-    # scope is never a FALSE condition; it refuses.
+    # A carrier admits every tuple, so a missing instance is undecided.
     test-carrier-without-an-instance-in-a-handed-scope-names-the-node-scope-door = {
-      expr = plant {
-        reaches = fx.rel.reaches // {
-          na = removeAttrs fx.rel.reaches.na [ "s" ];
-        };
-      };
+      expr = plant { reaches = removeAttrs naRow.reaches [ "s" ]; };
       expectedError.msg = exactly (noInstance "na" "s" null);
     };
-    # W4: `e@nb`'s nested entry is absent, so its `q` is undecided there.
     test-instance-without-a-nested-entry-names-the-instance-scope-door = {
-      expr = fx.withView (
-        fx.rel
-        // {
-          nestedAt = fx.rel.nestedAt // {
-            nb = { };
-          };
-        }
-      ) "nb";
+      expr = fx.withView (editRow fx.rel "nb" (row: row // { nestedAt = { }; })) "nb";
       expectedError.msg = exactly (noInstance "nb" "q" (fx.iidOf "nb" "e"));
     };
     # W8a: the edge names an instance the relation holds no vertex for.
     test-edge-to-a-missing-vertex-names-it = {
-      expr = plant { vertices = removeAttrs fx.rel.vertices [ pAtNa ]; };
+      expr = plant { vertices = removeAttrs naRow.vertices [ pAtNa ]; };
       expectedError.msg = exactly "${edgeFrom} from 'na' names instance '${pAtNa}', which it holds no vertex for";
     };
     # W8b: the vertex listed under `p` instantiates another declaration.
     test-edge-to-another-declarations-instance-names-the-i-edge = {
       expr = plant {
-        instantiates = fx.rel.instantiates // {
+        instantiates = naRow.instantiates // {
           ${pAtNa} = [ "q" ];
         };
       };
@@ -1405,8 +1443,8 @@ in
     };
     test-vertex-entry-not-an-attrset-names-it = {
       expr = plant {
-        vertices = fx.rel.vertices // {
-          ${pAtNa} = fx.rel.vertices.${pAtNa} // {
+        vertices = naRow.vertices // {
+          ${pAtNa} = naRow.vertices.${pAtNa} // {
             entry = 5;
           };
         };
@@ -1415,9 +1453,7 @@ in
     };
     test-scope-edges-not-an-attrset-names-it = {
       expr = plant {
-        reaches = fx.rel.reaches // {
-          na = 5;
-        };
+        reaches = 5;
       };
       expectedError.msg = exactly "${edgeFrom}s from 'na' must be an attrset { <aspect> = [ <instance id> ]; }, got int";
     };
@@ -1426,50 +1462,55 @@ in
       expr =
         (fx.projectWith {
           instances = fx.rel // {
+            byNode = { };
             vertices = "x";
           };
-        }).nodes;
+        }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     # An earlier gen-aspects says nothing of cuts, and would take a scope's own list without a word.
     test-a-relation-that-says-nothing-of-cuts = {
-      expr = (fx.projectWith { instances = removeAttrs fx.rel [ "cut" ]; }).nodes;
+      expr = (fx.projectWith { instances = removeAttrs fx.rel [ "cut" ]; }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     test-bad-instantiates-refuses-when-delivery-opens-the-full-relation = {
       expr =
         (fx.projectWith {
           instances = fx.rel // {
+            byNode = { };
             instantiates = "x";
           };
-        }).nodes;
+        }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     test-bad-reaches-refuses-when-delivery-opens-the-full-relation = {
       expr =
         (fx.projectWith {
           instances = fx.rel // {
+            byNode = { };
             reaches = "x";
           };
-        }).nodes;
+        }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     test-bad-nestedAt-refuses-when-delivery-opens-the-full-relation = {
       expr =
         (fx.projectWith {
           instances = fx.rel // {
+            byNode = { };
             nestedAt = "x";
           };
-        }).nodes;
+        }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     test-bad-declined-refuses-when-delivery-opens-the-full-relation = {
       expr =
         (fx.projectWith {
           instances = fx.rel // {
+            byNode = { };
             declined = "x";
           };
-        }).nodes;
+        }).contentGraph.na;
       expectedError.msg = exactly instancesShape;
     };
     test-instances-not-a-relation-names-it = {

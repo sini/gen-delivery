@@ -661,7 +661,7 @@ in
           false
         ];
       };
-    test-class-delivery-does-not-open-the-membership-row =
+    test-class-delivery-does-not-open-the-fleet-map =
       let
         r = run {
           n = [ "north" ];
@@ -670,7 +670,7 @@ in
         p = genDelivery.project {
           selectNodes = v: v.hosts;
           instances = r.instances // {
-            byNode.n = throw "membership";
+            reaches = throw "fleet reaches";
           };
         } cnf r.values;
       in
