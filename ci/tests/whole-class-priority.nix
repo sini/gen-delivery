@@ -245,6 +245,141 @@ in
       };
     };
 
+    # Two properties around each other, either way, in named content, inline content and the body itself: one answer. The
+    # priority ends at the aspect, a condition that is off takes its content with it, and nothing refuses the host.
+    # RED a merge folded below a condition that stays: 18 rows of named content are REFUSED.
+    # RED a merge's pieces folded as they are written: `merge-force-ranked` and `merge-order-ranked` lose `y`.
+    test-two-properties-around-each-other =
+      let
+        wrappers = {
+          "if" = mkIf true;
+          off = mkIf false;
+          merge =
+            v:
+            mkMerge [
+              v
+              (of "q")
+            ];
+          force = mkForce;
+          default = mkDefault;
+          order = lib.mkBefore;
+        };
+        places = {
+          named =
+            value:
+            { host, ... }:
+            inc [
+              {
+                name = "o";
+                T = value;
+              }
+            ];
+          inline = value: { host, ... }: inc [ { T = value; } ];
+          body = value: { host, ... }: { T = value; };
+        };
+        # with a merge in which a piece ranks, for the pairs whose own two say no priority
+        inner = {
+          plain = of "p";
+          ranked = mkMerge [
+            (mkForce (of "p"))
+            (of "r")
+          ];
+        };
+        rows = lib.concatMapAttrs (
+          outer: f:
+          lib.concatMapAttrs (
+            within: g:
+            lib.mapAttrs' (kind: value: lib.nameValuePair "${outer}-${within}-${kind}" (f (g value))) inner
+          ) wrappers
+        ) wrappers;
+        # A merge in which nothing ranks is the host's as it is written, and nixpkgs takes no merge for a module.
+        unranked =
+          name:
+          lib.hasInfix "merge" name && builtins.match "(if|off|merge)-(if|off|merge)-plain" name != null;
+        read =
+          place:
+          lib.mapAttrs (
+            name: value: (if unranked name then on "gm" "marks" else marks) (run { x = place value; }) "h"
+          ) rows;
+        # what is left: nothing under a condition that is off, and a merge's other piece where its first ranks below it
+        expectedOf =
+          name:
+          let
+            parts = lib.splitString "-" name;
+            outer = builtins.elemAt parts 0;
+            within = builtins.elemAt parts 1;
+            step =
+              wrapper: below:
+              if wrapper == "off" then
+                {
+                  marks = [ ];
+                  rank = null;
+                }
+              else if wrapper == "merge" then
+                {
+                  marks =
+                    if below.rank == null || below.rank > 100 then
+                      [ "q" ]
+                    else if below.rank < 100 then
+                      below.marks
+                    else
+                      below.marks ++ [ "q" ];
+                  rank = if below.rank == null || below.rank > 100 then 100 else below.rank;
+                }
+              else if wrapper == "force" || wrapper == "default" then
+                below
+                // {
+                  rank =
+                    if below.rank == null then
+                      null
+                    else if wrapper == "force" then
+                      50
+                    else
+                      1000;
+                }
+              else if wrapper == "order" then
+                below // { rank = if below.rank == null then null else 100; }
+              else
+                below;
+            start = {
+              marks = [ "p" ];
+              rank = if builtins.elemAt parts 2 == "ranked" then 50 else 100;
+            };
+          in
+          words (lib.sort lib.lessThan ((step outer (step within start)).marks ++ [ "y" ]));
+      in
+      {
+        expr = lib.mapAttrs (_: read) places;
+        expected = lib.mapAttrs (_: _: lib.mapAttrs (name: _: expectedOf name) rows) places;
+      };
+
+    # A condition over a priority in named content may ask what the host itself came to.
+    # RED the condition decided where the content is delivered: infinite recursion.
+    test-a-condition-over-a-priority-may-ask-the-host =
+      let
+        r = run {
+          x =
+            { host, ... }:
+            inc [
+              {
+                name = "o";
+                T = mkIf (host'.text == "on") (mkForce (of "p"));
+              }
+            ];
+          others.z.T.text = "on";
+          members = [
+            "x"
+            "y"
+            "z"
+          ];
+        };
+        host' = terminals.gm ([ { options = optionsOf.gm; } ] ++ r.projected.nodes.h.classes.T);
+      in
+      {
+        expr = words (F.sort host'.marks);
+        expected = "p y";
+      };
+
     # What nobody asks for stays unread: the value of a user who is outranked, a condition in named content that says
     # no priority, and the priority of an aspect with nothing to rank.
     # RED `own i` forced through its module for the ranking: `outranked`.
