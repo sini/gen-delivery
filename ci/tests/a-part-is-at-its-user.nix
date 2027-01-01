@@ -48,6 +48,10 @@ let
     x = m "x";
     y = m "y";
     s = m "s" // inc [ "w" ];
+    t = m "t" // inc [ "x" ];
+    far = m "far" // inc [ "gx" ];
+    gx = g [ "x" ];
+    mine = guard (pred.eq [ "user" ] "ann") (m "mine");
   };
   w = { user, ... }: m "w.${user}";
   # a guard on the user, written where it stands
@@ -389,6 +393,234 @@ in
         elsewhere = "u u v x";
         beside = "u u v w.ann w.bob x";
         cut = "REFUSED";
+      };
+    };
+    # The cut stands further behind the guard: at an aspect it leads to, in a value of its body, or where only one
+    # user's way is stopped. RED where it is looked for at the guard itself: the readings then answer without what the
+    # function's way brings. `s` leads to each user's own `w`, `t` to `x`.
+    test-what-is-cut-further-behind-such-a-guard = {
+      expr =
+        let
+          holding = includes: v [ (g includes) ];
+          program = value: own: more: o: {
+            scopes.h =
+              o [
+                "a"
+                "f"
+              ]
+              ++ builtins.attrNames (removeAttrs more [ "k" ])
+              ++ (if more ? k then [ "k" ] else [ ]);
+            fns = {
+              inherit w;
+              f = { user, ... }: inc (o (own user));
+              k = { user, ... }: inc (o ((more.k or (_: [ ])) user));
+            };
+            defs = [
+              leaves
+              (
+                {
+                  a =
+                    cut [
+                      "w"
+                      "x"
+                    ]
+                    // inc [ value ];
+                }
+                // removeAttrs more [ "k" ]
+              )
+            ];
+          };
+          everyone = value: both (program value (_: [ value ]) { });
+        in
+        {
+          aspect = everyone (holding [ "t" ]);
+          value = everyone (holding [ (p [ "x" ]) ]);
+          two = everyone (holding [ (p [ (inc [ "t" ]) ]) ]);
+          guard = everyone (holding [ "far" ]);
+          aspectUser = everyone (holding [ "s" ]);
+          aspectAnn = both (program (holding [ "s" ]) (onlyFor "ann" [ (holding [ "s" ]) ]) { });
+          # ann reaches `s` by a way of her own, so nothing is cut at it: bob's part is still in doubt
+          other = both (
+            program (holding [ "s" ]) (onlyFor "bob" [ (holding [ "s" ]) ]) { k = onlyFor "ann" [ "s" ]; }
+          );
+          # CONTROLS: an aspect that cuts nothing has the value too, so its guard says what there is; and a cut that is
+          # not behind the guard leaves no doubt
+          opened = both (
+            program (holding [ (p [ "x" ]) ]) (_: [ (holding [ (p [ "x" ]) ]) ]) {
+              b = inc [ (holding [ (p [ "x" ]) ]) ];
+            }
+          );
+          declined = everyone (holding [ "mine" ]);
+          beside = both (
+            program (holding [ "y" ]) (_: [ (holding [ "y" ]) ]) { b = cut [ "x" ] // inc [ "t" ]; }
+          );
+        };
+      expected = {
+        aspect = "REFUSED";
+        value = "REFUSED";
+        two = "REFUSED";
+        guard = "REFUSED";
+        aspectUser = "REFUSED";
+        aspectAnn = "REFUSED";
+        other = "REFUSED";
+        opened = "p u u v x";
+        declined = "mine u u v";
+        beside = "t u u v y";
+      };
+    };
+    # A reader that takes the items as a set, and follows no successor, is refused too. So is one of a guard that only a
+    # dropped package holds, in a function: no copy of an aspect answers for it. `undecided` names nothing where the
+    # answer is whole.
+    test-the-items-as-a-set-say-all-or-refuse = {
+      expr =
+        let
+          value = includes: v [ (g includes) ];
+          all =
+            graph:
+            words (
+              try (
+                sort (
+                  builtins.concatMap (k: marksOf (graph.items.${k}.entry.T or null)) (builtins.attrNames graph.items)
+                )
+              )
+            );
+          program =
+            others: own:
+            let
+              r = F.run {
+                scopes.h = builtins.attrNames others ++ [ "f" ];
+                fns.f = { user, ... }: inc own;
+                defs = [
+                  leaves
+                  others
+                ];
+              };
+            in
+            {
+              asked = all r.projected.membershipGraph.h;
+              built = all r.projected.occurrenceGraph.h;
+              undecided = try (builtins.attrNames r.projected.membershipGraph.h.undecided.items);
+            };
+          cutting = includes: cut [ "x" ] // inc [ (value includes) ];
+          sets = p: { inherit (p) asked built; };
+        in
+        {
+          behind = sets (program { a = cutting [ "t" ]; } [ (value [ "t" ]) ]);
+          dropped = sets (
+            program { } [
+              (d [ ])
+              (d [ (value [ "x" ]) ])
+            ]
+          );
+          # each of the two cuts what the other leads to
+          opened =
+            program
+              {
+                a = cutting [
+                  "x"
+                  "y"
+                ];
+                b =
+                  cut [ "y" ]
+                  // inc [
+                    (value [
+                      "x"
+                      "y"
+                    ])
+                  ];
+              }
+              [
+                (value [
+                  "x"
+                  "y"
+                ])
+              ];
+        };
+      expected = {
+        behind = {
+          asked = "REFUSED";
+          built = "REFUSED";
+        };
+        dropped = {
+          asked = "REFUSED";
+          built = "REFUSED";
+        };
+        opened = {
+          asked = "u u v x y";
+          built = "u u v x y";
+          undecided = [ ];
+        };
+      };
+    };
+    # What the refusal says to write instead: the guard declared, and named in the value. Every answer comes back.
+    test-the-guard-declared-answers = {
+      expr =
+        let
+          program = own: cuts: brought: o: {
+            scopes.h = o [
+              "a"
+              "f"
+            ];
+            cuts.h = cuts;
+            fns.f = { host, ... }: brought // inc [ (v [ "ux" ]) ];
+            defs = [
+              leaves
+              {
+                ux = g [ "x" ];
+                a = own // inc [ (v [ "ux" ]) ];
+              }
+            ];
+          };
+          cx = cut [ "x" ];
+        in
+        {
+          one = both (program cx [ ] { });
+          both = both (program cx [ ] cx);
+          host = both (program { } [ "x" ] { });
+        };
+      expected = {
+        one = "u u v x";
+        both = "u u v";
+        host = "u u v";
+      };
+    };
+    # The guard's own text names no user, its parts do: ann's guard leads to ann's part alone. RED where a guard is given
+    # the instances that the same guard has for the other user.
+    test-each-users-guard-leads-to-its-own = {
+      expr =
+        let
+          r = F.run (twoCuts [ "w" ] [ ] [ (v [ (g [ "w" ]) ]) ] [ (v [ (g [ "w" ]) ]) ] (xs: xs));
+          leads =
+            graph: at:
+            let
+              next = builtins.concatMap (k: (at k).successors);
+              guards = builtins.attrNames (
+                builtins.listToAttrs (
+                  map (name: {
+                    inherit name;
+                    value = null;
+                  }) (next (next graph.roots))
+                )
+              );
+              name = k: words (marksOf (at k).entry.T);
+            in
+            sort (map (k: words (map name (at k).successors)) guards);
+          asked = r.projected.membershipGraph.h;
+          built = r.projected.occurrenceGraph.h;
+        in
+        {
+          asked = leads asked asked.itemAt;
+          built = leads built (k: built.items.${k});
+        };
+      expected = {
+        asked = [
+          "w.ann"
+          "w.bob"
+        ];
+        built = [
+          "w.ann"
+          "w.bob"
+        ];
       };
     };
     # Bob's function alone writes the value there, so what ann's guard leads to is not in doubt.

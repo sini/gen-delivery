@@ -146,9 +146,13 @@ A copy counts at every place it is written at, for what it lists there, also whe
 it. That matters for packages: two with one output path are equal to Nix although they include unlike things, and one
 can stand inside the other. The node has the first, which leads to what it includes itself. Another copy keeps such an
 include open below a cut if it includes it too. What only the other copy includes is no item of its own, but it still
-opens the way for an equal value that the node has. A guard written in the value stands at as many places as the value,
-and each opens its way. In a function's body the relation applies no such guard, so where a cut stops something behind the
-guard and the same value stands in a function too, the node is refused: declare the guard as a named aspect.
+opens the way for an equal value that the node has.A guard written in the value stands at as many places as the value,
+and each opens its way.
+
+In a function's body the relation applies no such guard. The same guard in an aspect answers for it, unless a cut stops
+something behind that one, at the guard or further on. Whether the function's way is cut too is not known then, so the
+node is refused, also where the answer would be whole because the same thing comes another way or is cut for the whole
+node. The way out is to declare the guard as an aspect and to name it in the value: then every way has its answer.
 
 *Successors are the union of all routes.* Following them from the roots gives what the node has. No answer about a
 single route is promised: with `a` cutting `x` above a shared `s`, and `b` listing `s` too, a walk from `a`'s item
