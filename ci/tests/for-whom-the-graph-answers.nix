@@ -637,6 +637,33 @@ in
           a-copy-for-each = both each;
         };
     };
+    # A piece that names the aspect it stands in leads to that aspect, in one step, and to no function written beside it.
+    test-a-body-that-names-itself-leads-to-itself-alone = {
+      expr =
+        let
+          g = graphOf {
+            members = [ "b" ];
+            tree.b =
+              { host, ... }:
+              m "b"
+              // inc [
+                (m "A" // inc [ ({ user, ... }: m "P.${user}") ])
+                (m "C" // inc [ "b" ])
+              ];
+          };
+          marksAt = key: marksOf ((g.itemAt key).entry.T or null);
+          at = builtins.filter (key: marksAt key == [ "C" ]) (builtins.attrNames g.items);
+          stepsOf = it: map marksAt it.successors;
+        in
+        {
+          items = map (key: stepsOf g.items.${key}) at;
+          itemAt = map (key: stepsOf (g.itemAt key)) at;
+        };
+      expected = {
+        items = [ [ [ "b" ] ] ];
+        itemAt = [ [ [ "b" ] ] ];
+      };
+    };
     # What is delivered does not read those places: the lines come in the order they always had.
     test-the-delivered-order-of-written-functions = {
       expr = map (order: builtins.concatMap marksOf (linesOf order)) [
