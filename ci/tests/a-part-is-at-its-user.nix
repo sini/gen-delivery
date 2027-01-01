@@ -297,13 +297,14 @@ in
               ])
             ]
         );
-        # the other package has it behind something else
+        # the other package has it behind other things, another guard among them
         moved = both (
           twoCuts [ "x" ] [ ]
             [ (d [ (g [ "x" ]) ]) ]
             [
               (d [
                 "y"
+                (g [ "y" ])
                 (g [ "x" ])
               ])
             ]

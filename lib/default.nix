@@ -2072,6 +2072,31 @@ let
                   value = g;
                 }) all
               );
+              # A copy's guards, halved down to the single ones, so that the equal ones are found without a step for each.
+              halved = builtins.mapAttrs (
+                _:
+                let
+                  halve =
+                    gs:
+                    let
+                      n = builtins.length gs;
+                      half = n / 2;
+                    in
+                    {
+                      guards = map (g: g.guard) gs;
+                      ${if n == 1 then "single" else null} = gs;
+                      left = halve (builtins.genList (builtins.elemAt gs) half);
+                      right = halve (builtins.genList (i: builtins.elemAt gs (half + i)) (n - half));
+                    };
+                in
+                halve
+              ) written;
+              equalIn =
+                guard: part:
+                if builtins.elem guard part.guards then
+                  part.single or (equalIn guard part.left ++ equalIn guard part.right)
+                else
+                  [ ];
               relation = if rooted then rows.${nodeName} else instances;
               appliedTo = iid: relation.vertices.${iid}.formals or { inherit iid; };
               # An instance of such a guard, and what is written in it, where something is cut at it: it stands at the same
@@ -2090,25 +2115,18 @@ let
                       here = byPosition.${at c g.pos} or null;
                       from = appliedTo c.i.inst;
                     in
-                    builtins.concatMap
-                      (
-                        o:
-                        if o ? id then
-                          map (inst: {
-                            inherit inst;
-                            place = placeIn inst item.pos;
-                          }) (o.instances.${key} or [ ])
-                        else if builtins.intersectAttrs from to == builtins.intersectAttrs to from then
-                          [ o.refusal ]
-                        else
-                          [ ]
-                      )
-                      (
-                        if here != null && here.guard == g.guard then
-                          [ here ]
-                        else
-                          builtins.filter (o: o.guard == g.guard) written.${c.place}
-                      );
+                    builtins.concatMap (
+                      o:
+                      if o ? id then
+                        map (inst: {
+                          inherit inst;
+                          place = placeIn inst item.pos;
+                        }) (o.instances.${key} or [ ])
+                      else if builtins.intersectAttrs from to == builtins.intersectAttrs to from then
+                        [ o.refusal ]
+                      else
+                        [ ]
+                    ) (if here != null && here.guard == g.guard then [ here ] else equalIn g.guard halved.${c.place});
                 in
                 if !(copyPlaces.cutAt own) || g == null then
                   item
