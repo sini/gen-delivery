@@ -111,6 +111,87 @@ let
     // {
       hosts.h.aspects = [ "good" ];
     };
+  # The same relation supplies either a static member or one applied member shared by shape.
+  oneRow =
+    shared:
+    let
+      k = builtins.fromJSON n;
+      door =
+        import "${genAspectsSrc}/ci/fixtures/closure-door.nix"
+          {
+            inherit aspects;
+            T = (import "${genAspectsAlgebraSrc}/lib").term identity.hashIdentity;
+          }
+          {
+            f = { host, ... }: { includes = [ "y" ]; };
+          };
+      cnf = {
+        nodeKinds = null;
+        keySemantics.T.category = "class";
+        inherit (door) ref;
+      };
+      values =
+        (genMerge.evalModuleTree { } [
+          ((aspects.mkAspectSchema cnf).mkAspectModule { })
+          {
+            aspects = door.nodes // {
+              x.T.mark = "x";
+              y.T.mark = "y";
+            };
+          }
+        ]).config;
+      names = builtins.genList (i: "d${toString (i + 1)}") k;
+      by =
+        key: f:
+        builtins.listToAttrs (
+          map (h: {
+            name = key h;
+            value = f h;
+          }) names
+        );
+      source = h: "entity:${builtins.hashString "sha256" h}";
+      members = if shared then [ "f" ] else [ "x" ];
+      instances =
+        aspects.instancesFor cnf values.aspects
+          {
+            cuts = { };
+            suppliers = by source (h: {
+              host = h;
+            });
+            containment = by (h: h) (h: {
+              parent = null;
+              key = "host";
+              identity = source h;
+              marked = false;
+              bindings = { };
+            });
+          }
+          (
+            by (h: h) (h: {
+              inherit members;
+              sources.host = source h;
+            })
+          );
+      projected = genDelivery.project {
+        inherit instances;
+        selectNodes =
+          _:
+          by (h: h) (_: {
+            aspects = members;
+          });
+      } cnf values;
+      marks = map (
+        module:
+        (genMerge.evalModuleTree { } [
+          { options.mark = genMerge.mkOption { type = genMerge.types.str; }; }
+          module
+        ]).config.mark
+      );
+    in
+    {
+      floor = builtins.length (builtins.attrNames instances.byNode);
+      classes = marks projected.nodes.d1.classes.T;
+    };
   cells0 = {
     # THE BYTE INSTRUMENT'S OWN FIXTURES (den-hoag-trbso §3a.2), library-free so the instrument's
     # properties do not move with the library. `instrumentPlant`: n forced list elements, each one
@@ -141,6 +222,15 @@ let
     # Every host's declared members, the floor a content-decided key set reads; its value is the
     # host count.
     members = hostsIn (at 1).members;
+    rowStatic = (oneRow false).classes;
+    rowStaticFloor = (oneRow false).floor;
+    rowShared = (oneRow true).classes;
+    rowSharedFloor = (oneRow true).floor;
+    oneWithInstances =
+      (fixture {
+        n = builtins.fromJSON n;
+        withInstances = true;
+      }).one;
     # The three-member arm: every host a member of `a`, `b` and `c`, where `c` includes `a`.
     one3 = (at 3).one;
     members3 = hostsIn (at 3).members;

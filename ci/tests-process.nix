@@ -302,6 +302,35 @@
           [ "$s" -le $((15 * 20)) ] \
             || die one-host-slope "one host's read costs more than 20 thunks per host above the floor: $s over 15 hosts"
 
+          # Read one projected class with a handed relation. The producer's row names are the floor.
+          rowSlope() {
+            local arm="$1" expected="$2" limit="$3" prev=0 k read floor calls first=0 step priorRead priorFloor
+            for k in 16 64 128; do
+              at "$arm" "$k" "$expected"; read=$thunks; calls=$resolves
+              at "$arm"Floor "$k" "$k"; floor=$thunks
+              echo "$arm: n=$k read=$read floor=$floor resolves=$calls"
+              [ "$calls" -gt 0 ] || die "$arm" "projection resolve spy did not fire"
+              [ "$first" = 0 ] && first=$calls
+              [ "$calls" = "$first" ] || die "$arm" "one class's resolve calls grew to $calls from $first"
+              if [ "$prev" -gt 0 ]; then
+                step=$((read - priorRead - floor + priorFloor))
+                [ "$step" -gt 0 ] && [ "$step" -le $((limit * (k - prev))) ] \
+                  || die "$arm" "projection cost over the row-name floor: $step thunks over n=$prev..$k, limit $limit per receiver"
+              fi
+              prev=$k priorRead=$read priorFloor=$floor
+            done
+          }
+          rowSlope rowStatic '[ "x" ]' 10
+          rowSlope rowShared '[ "y" ]' 89
+
+          # The precise realized extent reads every receiver's class even for a single artifact.
+          at oneWithInstances 16 '[ "a" ]'; tr16=$thunks
+          at oneWithInstances 64 '[ "a" ]'; tr64=$thunks
+          at oneWithInstances 128 '[ "a" ]'; tr128=$thunks
+          echo "one-host-realize-with-instances: $tr16 / $tr64 / $tr128 thunks at n = 16 / 64 / 128"
+          [ $((tr64 - tr16)) = $((1882 * 48)) ] && [ $((tr128 - tr64)) = $((1882 * 64)) ] \
+            || die one-host-realize-with-instances "expected 1882 thunks per receiver, measured $((tr64 - tr16)) / $((tr128 - tr64)) over 48 / 64"
+
           # G1c: the three-member arm, a static reach that is a union: the resolve count flat, and at
           # most 43 thunks per host above its floor (measured on all three evaluators).
           at one3 1 '[ "a" "b" "c" ]'; u1=$thunks q1=$resolves
@@ -659,8 +688,8 @@
           [ $((nested32 - nested16)) -le $((3 * (nested16 - nested8))) ] \
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "157" ] || die runner "expected 157 evaluations, ran $ran"
-          echo "tests-process: 44 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "172" ] || die runner "expected 172 evaluations, ran $ran"
+          echo "tests-process: 47 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

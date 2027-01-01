@@ -4241,7 +4241,7 @@ let
           throw instancesShapeRefusal;
       receivers = projectNodes true full.contentGraph declaration facts o instances order nodes values;
       # A receiver whose row the relation states.
-      settled = n: o ? instances && instances.byNode ? ${n} && receivers.settled.${n};
+      settled = n: instances.byNode ? ${n} && receivers.settled.${n};
       # One facts record per `project` call, shared by the flat registry and the node projection: each
       # node's sites are a thunk in it, resolved at most once however many nodes reach that node.
       facts = aspects.projectionFacts declaration (values.aspects or { });
@@ -4266,38 +4266,47 @@ let
     builtins.seq declaration (
       builtins.seq _deliveryClassesCheck (
         builtins.seq order (
-          builtins.seq instances {
-            # The FLAT aspect registry (keyed by aspect path): each entry carries its per-class
-            # deferredModule fields. The deferredModules are inspectable but unforced, so class bodies
-            # cross into a target's evaluation unevaluated. Absent an `aspects` surface, this is empty.
-            aspects = registry;
+          builtins.seq instances (
+            {
+              # The FLAT aspect registry (keyed by aspect path): each entry carries its per-class
+              # deferredModule fields. The deferredModules are inspectable but unforced, so class bodies
+              # cross into a target's evaluation unevaluated. Absent an `aspects` surface, this is empty.
+              aspects = registry;
 
-            # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
-            # node's `aspects` membership. This is what the terminal builds from. Beside it, each
-            # element's contributing instance (`instanceIds`), the attribution `forward` reads.
-            # Enumeration and class delivery share the same table.
-            contentGraph = builtins.mapAttrs (
-              n: _:
-              if settled n then
-                {
-                  inherit (receivers.contentGraph.${n}) roots items undecided;
-                }
+              membershipGraph = receivers.contentGraph;
+              # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
+              # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
+              # `instances`.
+              inherit (instances) containment innermost;
+            }
+            // (
+              # The per-node build projection — a node-keyed reshape of the flat registry, driven by each
+              # node's `aspects` membership. This is what the terminal builds from. Beside it, each
+              # element's contributing instance (`instanceIds`), the attribution `forward` reads.
+              # Enumeration and class delivery share the same table.
+              if !(o ? instances) then
+                { inherit (full) nodes instanceIds contentGraph; }
               else
-                full.contentGraph.${n}
-            ) nodes;
-            nodes = builtins.mapAttrs (n: _: {
-              inherit (receivers.nodes.${n}) bindings;
-              inherit (if settled n then receivers.nodes.${n} else full.nodes.${n}) classes elementIds;
-            }) nodes;
-            instanceIds = builtins.mapAttrs (
-              n: _: if settled n then receivers.instanceIds.${n} else full.instanceIds.${n}
-            ) nodes;
-            membershipGraph = receivers.contentGraph;
-            # The entity graph, carried from the relation (one hand-off, den-hoag-esbvg §2.4): the one-step
-            # `containment` and the `innermost` view, read by `forward`'s subtree routes; `null` without
-            # `instances`.
-            inherit (instances) containment innermost;
-          }
+                {
+                  contentGraph = builtins.mapAttrs (
+                    n: _:
+                    if settled n then
+                      {
+                        inherit (receivers.contentGraph.${n}) roots items undecided;
+                      }
+                    else
+                      full.contentGraph.${n}
+                  ) nodes;
+                  nodes = builtins.mapAttrs (n: _: {
+                    inherit (receivers.nodes.${n}) bindings;
+                    inherit (if settled n then receivers.nodes.${n} else full.nodes.${n}) classes elementIds;
+                  }) nodes;
+                  instanceIds = builtins.mapAttrs (
+                    n: _: if settled n then receivers.instanceIds.${n} else full.instanceIds.${n}
+                  ) nodes;
+                }
+            )
+          )
         )
       )
     );

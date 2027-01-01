@@ -22,6 +22,7 @@
   plant ? null,
   members ? 1,
   named ? null,
+  withInstances ? false,
 }:
 let
   t = genMerge.types;
@@ -78,10 +79,41 @@ let
         );
       }
     ]).config;
+  source = h: "entity:${builtins.hashString "sha256" h}";
+  byHost = f: builtins.mapAttrs f values.hosts;
+  instances =
+    aspects.instancesFor cnf values.aspects
+      {
+        cuts = { };
+        suppliers = builtins.listToAttrs (
+          map (h: {
+            name = source h;
+            value.host = h;
+          }) (builtins.attrNames values.hosts)
+        );
+        containment = byHost (
+          h: _: {
+            parent = null;
+            key = "host";
+            identity = source h;
+            marked = false;
+            bindings = { };
+          }
+        );
+      }
+      (
+        byHost (
+          h: value: {
+            members = value.aspects;
+            sources.host = source h;
+          }
+        )
+      );
   projected = genDelivery.project (
     {
       selectNodes = v: v.hosts;
     }
+    // (if withInstances then { inherit instances; } else { })
     // (if plant == "collision" then { deliveryClasses.${last}.U = "T"; } else { })
   ) cnf values;
   # A class value is a deferred module: its marks are read through each `imports` layer.
