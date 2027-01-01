@@ -1540,14 +1540,10 @@ let
           );
           # What a declaration leads to, once for every receiver.
           staticExits = builtins.mapAttrs (_: exits) facts.includeSitesOf;
-          vertex =
-            n: id:
-            builtins.toJSON [
-              n
-              id
-            ];
-          key = n: builtins.toJSON [ n ];
-          reader = {
+          # Only this receiver enters the query. Its root is r and every vertex starts with v.
+          vertex = id: "v${id}";
+          untag = address: builtins.substring 1 (-1) address;
+          reader = n: {
             node = id: {
               inherit id;
               parent = null;
@@ -1555,10 +1551,8 @@ let
             get =
               address: attr:
               let
-                segments = builtins.fromJSON address;
-                n = builtins.head segments;
-                root = builtins.length segments == 1;
-                v = builtins.elemAt segments 1;
+                root = address == "r";
+                v = untag address;
                 row = rows.${n};
                 links =
                   edges:
@@ -1589,7 +1583,7 @@ let
               if attr == "marks" then
                 [ ]
               else
-                map (vertex n) (
+                map vertex (
                   if root then
                     if attr == "edges-members" then
                       map (memberId n) (nodes.${n}.aspects or [ ])
@@ -1615,13 +1609,13 @@ let
         builtins.listToAttrs (
           map
             (answer: {
-              name = builtins.elemAt (builtins.fromJSON answer.node) 1;
+              name = untag answer.node;
               value = false;
             })
             (scope.resolve {
               inherit wf;
               dataFilter = _: true;
-            } reader (key n)).answers
+            } (reader n) "r").answers
         );
       reachedByOf = builtins.mapAttrs (
         n: _:
