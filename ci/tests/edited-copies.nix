@@ -347,6 +347,11 @@ in
               "clash"
               "role"
             ];
+            # in name order the copy of `mid`, and the copies in it, would come first
+            e = [
+              "r"
+              "a"
+            ];
           };
           keyed = false;
           defs = [
@@ -356,6 +361,17 @@ in
               left = inc [ (result.values.aspects.role // m "new") ];
               clash = inc [ (added result.values.aspects) ];
               added = m "added";
+              mid = m "mid" // inc [ "role" ];
+              a = inc [
+                (
+                  result.values.aspects.mid
+                  // inc [ (result.values.aspects.role // inc (throw "a copy that is never followed")) ]
+                )
+              ];
+              r = inc [
+                "mid"
+                "role"
+              ];
             }
           ];
         };
@@ -367,12 +383,14 @@ in
           "b"
           "c"
           "d"
+          "e"
         ];
         expected = [
           "new other"
           "old other"
           "new other"
           "REFUSED"
+          "mid old"
         ];
       };
     # An include by value asks the list it came from and no other, whatever that list holds: an aspect that nobody reaches stays
@@ -433,6 +451,148 @@ in
             "leaf named new"
             "leaf named old"
           ]
+        ];
+      };
+    # The elements of the original's list are the copy's to move, to leave out, to repeat and to change, with a relation and
+    # without one. Each is known by where it was written, so none is taken for what stands at its place in the original; and a
+    # value that the copy changed is another one than the value that the original, or a third aspect, has.
+    test-a-copy-arranges-the-elements-of-its-list =
+      let
+        named = name: includes: { inherit name; } // m name // inc includes;
+        kinds = {
+          named = [
+            (named "n" [ "leaf" ])
+            (named "o" [ ])
+          ];
+          unnamed = [
+            (m "n" // inc [ "leaf" ])
+            (m "o")
+          ];
+        };
+        at =
+          members: listed: arrange:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = members;
+              defs = [
+                {
+                  role = m "old" // inc listed;
+                  other = m "other" // inc listed;
+                  leaf = m "leaf";
+                  extra = m "extra";
+                  box = inc [ (a.role // inc (arrange a.role.includes)) ];
+                }
+              ];
+            };
+            rooted = try (via result);
+            plain = try (sort (builtins.concatMap marksOf (result.projectWith { }).nodes.h.classes.T));
+          in
+          words (if rooted == plain then rooted else { inherit rooted plain; });
+        head = builtins.head;
+        last = l: builtins.elemAt l 1;
+        q = map (e: e // m "q");
+        ways = [
+          (l: [ "extra" ] ++ l)
+          (l: [
+            (last l)
+            (head l)
+          ])
+          builtins.tail
+          (l: [
+            (head l)
+            "extra"
+            (last l)
+          ])
+          q
+          (
+            l:
+            [
+              "extra"
+              (last l)
+            ]
+            ++ q [ (head l) ]
+          )
+          (map (e: e // inc [ "extra" ]))
+          (map (e: e // { T = genMerge.mkForce { marks = [ "q" ]; }; }))
+          (l: l ++ l)
+          (map (e: e // { T = { host, ... }: { marks = [ host ]; }; }))
+        ];
+      in
+      {
+        expr = builtins.mapAttrs (_: listed: {
+          alone = map (at [ "box" ] listed) ways;
+          beside = map (at [ "other" "box" ] listed) [
+            (l: [
+              (last l)
+              (head l)
+            ])
+            q
+          ];
+        }) kinds;
+        expected =
+          let
+            alone = twice: [
+              "extra leaf n o old"
+              "leaf n o old"
+              "o old"
+              "extra leaf n o old"
+              "leaf old q q"
+              "extra leaf o old q"
+              "extra n o old"
+              "leaf old q q"
+              twice
+              "REFUSED"
+            ];
+          in
+          {
+            named = {
+              alone = alone "leaf n o old";
+              beside = [
+                "leaf n o old other"
+                "leaf n o old other q q"
+              ];
+            };
+            unnamed = {
+              alone = alone "leaf n n o o old";
+              beside = [
+                "leaf n n o o old other"
+                "leaf n o old other q q"
+              ];
+            };
+          };
+      };
+    # A function in the list has no fields, so an edit of one would be lost.
+    test-an-edit-of-a-function-in-a-copied-list-is-refused =
+      let
+        at =
+          arrange:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              placed.written = { host, ... }: m host;
+              defs = [
+                {
+                  role = m "old" // inc [ result.door.nodes.written ];
+                  extra = m "extra";
+                  box = inc [ (a.role // inc (arrange a.role.includes)) ];
+                }
+              ];
+            };
+          in
+          words (try (via result));
+      in
+      {
+        expr = map at [
+          (l: [ "extra" ] ++ l)
+          (map (e: e // m "q"))
+        ];
+        expected = [
+          "extra h old"
+          "REFUSED"
         ];
       };
     # What an aspect module writes is in the value that is copied: a class written anew replaces it, a list written anew leaves
