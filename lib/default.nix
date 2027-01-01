@@ -931,7 +931,13 @@ let
         };
       reach =
         nodeName: inst: id:
-        if guardAt id then instancesAt nodeName inst id else [ (nodeItem id) ];
+        if guardAt id then
+          if rooted && inst == null && !settled.${nodeName} then
+            builtins.seq (checkPlacedName nodeName id) (instancesAt nodeName inst id)
+          else
+            instancesAt nodeName inst id
+        else
+          [ (nodeItem id) ];
       # An item's coordinates. `anchor` is the node (or instance) whose value `pos` indexes into
       # (`contentOf`); `host` is the node or instance its content was written in, and `base` the
       # anchor's include path from there, so a refusal reads the position its author wrote.
@@ -1594,7 +1600,12 @@ let
                   else if attr == "edges-includes" then
                     next
                   else if attr == "edges-nested" && applied then
-                    links (row.nestedAt.${v} or { })
+                    links (
+                      let
+                        e = row.nestedAt.${v} or { };
+                      in
+                      if builtins.isAttrs e then e else throw (edgesNotAttrsRefusal v e)
+                    )
                   else
                     [ ]
                 );
@@ -3904,6 +3915,12 @@ let
         ids == [ ]
         || builtins.length ids == builtins.length (builtins.attrNames (builtins.groupBy (id: id) ids))
       ) placedNamesOf;
+      checkPlacedName =
+        n: id:
+        if builtins.length (builtins.filter (x: x == id) placedNamesOf.${n}) > 1 then
+          builtins.seq (published.parentOf.${id} or null) null
+        else
+          null;
       checkPlaced =
         n:
         if settled.${n} then

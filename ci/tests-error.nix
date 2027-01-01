@@ -762,7 +762,78 @@ in
     {
       test-classes-refuse = refuses (builtins.deepSeq (fixture.classes "both") null);
       test-membership-refuses = refuses (builtins.deepSeq (fixture.membership "both") null);
-    };
+    }
+    // builtins.listToAttrs (
+      builtins.concatMap
+        (
+          order:
+          builtins.concatMap
+            (
+              {
+                shape,
+                via ? false,
+                through ? false,
+              }:
+              let
+                variant =
+                  if via then
+                    "via"
+                  else if through then
+                    "fn"
+                  else
+                    shape;
+                reader = import ./placed-guard-collision-fixture.nix {
+                  inherit
+                    aspects
+                    genDelivery
+                    genMerge
+                    order
+                    shape
+                    via
+                    through
+                    ;
+                };
+                cell = kind: occurrence: {
+                  name = "test-${order}-${variant}-${kind}-refuses";
+                  value = {
+                    expr = builtins.deepSeq (reader.walk "both" occurrence) null;
+                    expectedError = {
+                      type = "ThrownError";
+                      msg =
+                        if shape == "flat" then
+                          (refuses null).expectedError.msg
+                        else
+                          "^gen-aspects: two inline include declarations render one anonymous node id '.*'"
+                          + lib.escapeRegex " ('p' at include position 0, 'q' at include position 0). Each inclusion site is its own declaration and its own node, so this is a defect in the declaration key, not in the declarations; the node set refuses rather than keep one and drop the other."
+                          + "$";
+                    };
+                  };
+                };
+              in
+              [
+                (cell "items" false)
+                (cell "occurrences" true)
+              ]
+            )
+            [
+              { shape = "flat"; }
+              { shape = "inline"; }
+              { shape = "named"; }
+              {
+                shape = "flat";
+                via = true;
+              }
+              {
+                shape = "flat";
+                through = true;
+              }
+            ]
+        )
+        [
+          "shortlex"
+          "preorder"
+        ]
+    );
 
   flake.testsError.root-entry.test-an-unknown-root-argument-is-refused-by-name-before-any-dependency = {
     expr = builtins.deepSeq (import ../default.nix {
@@ -1416,6 +1487,14 @@ in
         reaches = 5;
       };
       expectedError.msg = exactly "${edgeFrom}s from 'na' must be an attrset { <aspect> = [ <instance id> ]; }, got int";
+    };
+    test-nested-scope-edges-not-an-attrset-names-the-instance = {
+      expr = plant {
+        nestedAt = naRow.nestedAt // {
+          ${pAtNa} = 5;
+        };
+      };
+      expectedError.msg = exactly "${edgeFrom}s from '${pAtNa}' must be an attrset { <aspect> = [ <instance id> ]; }, got int";
     };
     # W12 (and D4): the relation is the producer's whole record; a non-record and a partial one refuse.
     test-bad-vertices-refuses-when-delivery-opens-the-full-relation = {

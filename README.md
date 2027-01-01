@@ -127,8 +127,9 @@ detects a member a scope omitted and an id the relation's tree never walked, bot
 door, and an instance `reaches.<node>` lists that the node's include sites never reach, by the
 projection-parity door below. It cannot detect a wrong source or containment record (it never sees a source, and it carries `containment` and `innermost` to `forward` unchecked against the nodes), nor a relation over
 another tree that walks the same id: one that decides it FALSE delivers nothing, and one that lists
-an instance delivers that tree's content, both at rc 0. Every `project` call carrying `instances`
-forces the whole relation at its root, a `bindings` read included.
+an instance delivers that tree's content, both at rc 0. At its root, `project` checks the
+relation's fields and the shape of `byNode`, `containment`, `innermost` and `cut`. Reading
+`bindings` leaves the receiver row and fleet instance maps unread.
 
 `instances` refuses by name when it is not the record `{ byNode; vertices; instantiates; reaches; nestedAt; declined = { reaches; nestedAt; }; containment; innermost; cut; }` of attrsets (`cut` is `null` when nothing is cut; a relation from an older gen-aspects, which says nothing of cuts, is refused, never read as nothing cut), and where the order query's edges read it: an edge set, edge list or declined list of the wrong
 type, an id that is not a string, an id with no vertex, a vertex without an attrset `entry`, and an
@@ -291,9 +292,16 @@ different names, or to make what they hold readable.
 Copies held by different instances are told apart by their digests, and a digest that cannot be read can
 still refuse the whole node.
 
-**Which graph to read.** Ordinary delivery, `instanceIds`, `contentGraph` and the full instance
-maps check the fleet. They share one full read. They pay no traversal per receiver for the separate
-membership query. Asking both ways can fire the same function twice.
+**Which graph to read.** Ordinary delivery, `instanceIds` and `contentGraph` share the row
+projection for a listed receiver unless it reaches the same placed guard name from two places.
+That case and receivers without a row use the full projection. Explicit reads of the fleet
+instance maps check the fleet.
+
+`realize` checks class presence across all receivers to produce precise class keys and extent.
+A broken receiver can therefore refuse realization for every receiver even when another receiver's
+projected classes are readable. In a tree with a named value, reading ids can require every
+aspect for the name census. Where undecided written functions leave two parts pending in a holder,
+enumerating graph items can read the fleet to determine which items that receiver holds.
 
 Use `g = projected.membershipGraph.${node}` to answer a question that may itself decide an include
 list. It opens the receiver's `instances.byNode` row. Follow keys from `g.roots` with `g.itemAt key`: that
