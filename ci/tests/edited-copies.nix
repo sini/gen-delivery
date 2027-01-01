@@ -226,6 +226,65 @@ in
           ]
         ];
       };
+    # A priority on a whole class of a copy ends at the copy, and one of its original at the original.
+    test-a-forced-class-in-a-copy-ranks-nothing-beside-it =
+      let
+        force = name: { T = genMerge.mkForce { marks = [ name ]; }; };
+        at =
+          role: copy:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  inherit role;
+                  other = m "other";
+                  box = inc [
+                    (copy a)
+                    "other"
+                  ];
+                }
+              ];
+            };
+          in
+          [
+            (via result)
+            (sort (builtins.concatMap marksOf (result.projectWith { }).nodes.h.classes.T))
+          ];
+        both = [
+          [
+            "new"
+            "other"
+          ]
+          [
+            "new"
+            "other"
+          ]
+        ];
+      in
+      {
+        expr = [
+          (at (m "old") (a: a.role // force "new"))
+          (at (m "old") (
+            a:
+            a.role
+            // {
+              T = genMerge.mkMerge [
+                (force "new").T
+                (m "weak").T
+              ];
+            }
+          ))
+          (at (force "old") (a: a.role // m "new"))
+        ];
+        expected = [
+          both
+          both
+          both
+        ];
+      };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
     test-a-scope-that-cuts-refuses-a-visible-copy-it-follows =
       let

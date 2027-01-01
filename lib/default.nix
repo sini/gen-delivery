@@ -3396,12 +3396,22 @@ let
                 v // { content = checked key v.content; }
             else
               v;
+          # A priority on a whole class ends at the copy, as it does in the class option of a declared aspect.
+          ended =
+            key: v:
+            if v ? _type then
+              let
+                said = (aspects.classContentsOf true { ${key} = null; } { ${key} = v; }).${key};
+              in
+              if builtins.isAttrs said then said.module else v
+            else
+              v;
         in
         value
         // builtins.mapAttrs (
           key: v:
           if published.suppliedClass id value key v == null then
-            checked key v
+            ended key (checked key v)
           else
             throw "gen-delivery: project: supplied aspect '${id}' ${
               published.suppliedClass id value key v
