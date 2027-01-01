@@ -589,6 +589,76 @@ in
           [ "other" ]
         ];
       };
+    # A copy whose class alone is edited gives the edit where something is cut, as it does where nothing is.
+    test-a-class-edit-is-delivered-where-something-is-cut =
+      let
+        at =
+          {
+            cuts ? { },
+            keyed ? false,
+            list ? (
+              a: [
+                (a.role // m "new")
+                a.other
+              ]
+            ),
+          }:
+          let
+            a = result.values.aspects;
+            result = run {
+              inherit cuts keyed;
+              scopes = {
+                h = [ "box" ];
+                k = [ "other" ];
+              };
+              defs = [
+                {
+                  role = m "old" // inc [ "below" ];
+                  below = m "below";
+                  other = m "other";
+                  unreached = inc (throw "an unreached list");
+                  box = inc (list a);
+                  force = inc [ (a.role // { T = genMerge.mkForce { marks = [ "forced" ]; }; }) ];
+                }
+              ];
+            };
+          in
+          words (try (sort (builtins.concatMap marksOf result.projected.nodes.h.classes.T)));
+      in
+      {
+        expr = [
+          (at { cuts.h = [ "other" ]; })
+          (at { cuts.k = [ "other" ]; })
+          (at { cuts.h = [ "below" ]; })
+          (at { cuts.h = [ "role" ]; })
+          (at { cuts.h.role = [ "below" ]; })
+          (at { keyed = true; })
+          (at {
+            cuts.h = [ "below" ];
+            list = _: [
+              "force"
+              "other"
+            ];
+          })
+          (at {
+            cuts.h = [ "below" ];
+            list = a: [
+              "role"
+              (a.role // m "new")
+            ];
+          })
+        ];
+        expected = [
+          "below new"
+          "below new other"
+          "new other"
+          "other"
+          "new other"
+          "below new other"
+          "forced other"
+          "old"
+        ];
+      };
     # A function written at a class key stands in the include list, marked with that key. The copy that keeps both has both; one
     # that parts them is refused where the class is asked, and nowhere else.
     test-a-class-function-and-its-class-are-kept-or-refused-together = {
