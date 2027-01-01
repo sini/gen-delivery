@@ -435,6 +435,115 @@ in
           ]
         ];
       };
+    # What an aspect module writes is in the value that is copied: a class written anew replaces it, a list written anew leaves
+    # out what the module listed, and a module's forced class ends at the aspect and at its copy. Each reader has its own.
+    test-a-module-that-writes-into-the-copied-aspect =
+      let
+        at =
+          written: copy:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes = {
+                h = [
+                  "role"
+                  "other"
+                ];
+                k = [ "box" ];
+              };
+              modules = [ ({ name, ... }: { config = genMerge.mkIf (name == "role") written; }) ];
+              defs = [
+                {
+                  role = m "old";
+                  added = m "added";
+                  other = m "other";
+                  box = inc [
+                    (copy a)
+                    "other"
+                  ];
+                }
+              ];
+            };
+            read =
+              node: words (try (sort (builtins.concatMap marksOf result.projected.nodes.${node}.classes.T)));
+          in
+          [
+            (read "h")
+            (read "k")
+          ];
+        rows =
+          written:
+          map (at written) [
+            (a: a.role)
+            (a: a.role // m "new")
+            (a: a.role // inc [ a.added ])
+            (a: a.role // inc (a.role.includes ++ [ a.added ]))
+          ];
+      in
+      {
+        expr = {
+          class = rows (m "mod");
+          list = rows (inc [ "added" ]);
+          forced = rows { T = genMerge.mkForce { marks = [ "mod" ]; }; };
+        };
+        expected = {
+          class = [
+            [
+              "mod old other"
+              "mod old other"
+            ]
+            [
+              "mod old other"
+              "new other"
+            ]
+            [
+              "mod old other"
+              "added mod old other"
+            ]
+            [
+              "mod old other"
+              "added mod old other"
+            ]
+          ];
+          list = [
+            [
+              "added old other"
+              "added old other"
+            ]
+            [
+              "added old other"
+              "added new other"
+            ]
+            [
+              "added old other"
+              "added old other"
+            ]
+            [
+              "added old other"
+              "added old other"
+            ]
+          ];
+          forced = [
+            [
+              "mod other"
+              "mod other"
+            ]
+            [
+              "mod other"
+              "new other"
+            ]
+            [
+              "mod other"
+              "added mod other"
+            ]
+            [
+              "mod other"
+              "added mod other"
+            ]
+          ];
+        };
+      };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
     test-a-scope-that-cuts-refuses-a-visible-copy-it-follows =
       let

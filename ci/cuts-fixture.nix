@@ -77,6 +77,8 @@ rec {
       keyed ? true,
       # the class keys beside `T`
       classes ? [ ],
+      # what is mounted into every aspect
+      modules ? [ ],
       wrap ? (ref: ref),
     }:
     let
@@ -86,6 +88,7 @@ rec {
       door = doorOver (fns // placed);
       config = cnf // {
         inherit nodeKinds;
+        ${if modules == [ ] then null else "aspectModules"} = modules;
         keySemantics =
           (if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ])
           // builtins.listToAttrs (map (k: entry k { category = "class"; }) classes);
