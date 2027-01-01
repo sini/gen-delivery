@@ -1748,9 +1748,14 @@ let
           keys = x: builtins.attrNames (x.given or facts.nodeData.${x.key});
           shape =
             x:
-            map (site: [
+            prelude.imap0 (i: site: [
               site.kind
-              (site.target or null)
+              (
+                if site.kind == "content" then
+                  (builtins.elemAt (x.given or facts.nodeData.${x.key}).includes i).key or null
+                else
+                  site.target or null
+              )
             ]) (x.sites or facts.includeSitesOf.${x.key});
           visit =
             seen: x:

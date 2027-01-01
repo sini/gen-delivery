@@ -375,6 +375,66 @@ in
           "REFUSED"
         ];
       };
+    # An include by value asks the list it came from and no other, whatever that list holds: an aspect that nobody reaches stays
+    # unread.
+    test-an-include-by-value-opens-no-other-list =
+      let
+        at =
+          listed: box:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  role = m "old" // inc listed;
+                  leaf = m "leaf";
+                  unreached.T = throw "an unreached class";
+                  unreached.includes = throw "an unreached list";
+                  box = inc (box a);
+                }
+              ];
+            };
+          in
+          words (try (via result));
+        boxes = [
+          (_: [ "role" ])
+          (a: [ a.role ])
+          (a: [ (a.role // m "new") ])
+          (a: [
+            a.role
+            (a.role // m "new")
+          ])
+        ];
+      in
+      {
+        expr = map (listed: map (at listed) boxes) [
+          [ ({ name = "n"; } // m "named") ]
+          [ (m "plain") ]
+          [ ({ name = "n"; } // m "named" // inc [ "leaf" ]) ]
+        ];
+        expected = [
+          [
+            "named old"
+            "named old"
+            "named new"
+            "named old"
+          ]
+          [
+            "old plain"
+            "old plain"
+            "new plain"
+            "old plain"
+          ]
+          [
+            "leaf named old"
+            "leaf named old"
+            "leaf named new"
+            "leaf named old"
+          ]
+        ];
+      };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
     test-a-scope-that-cuts-refuses-a-visible-copy-it-follows =
       let
