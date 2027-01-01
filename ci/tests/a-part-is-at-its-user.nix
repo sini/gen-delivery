@@ -313,7 +313,8 @@ in
               ])
             ]
         );
-        # and has it twice, once below a cut of its own: the one at the same position speaks
+        # and has it twice, once below a cut of its own: nothing cuts `x` behind the other, so the host has it, and the
+        # one guard that the host has leads there, as for an include that is listed twice
         twice = both (
           twoCuts [ "x" ] [ ]
             [ (d [ (inc [ (g [ "x" ]) ]) ]) ]
@@ -349,11 +350,118 @@ in
         package = "d u u x";
         named = "p u u v x";
         moved = "d u u x";
-        twice = "d u u";
+        twice = "d u u x";
         unlike = "other>u other>u u>x u>x v>u v>u";
         each = "u u v w.ann w.bob x";
         cutTwice = "u u v";
         another = "d u u";
+      };
+    };
+    # Guards of an equal package that include the same and say otherwise something else. They open the same for the same
+    # user, so they are not told apart, and what they say is not read: nor is the condition, which held where there is an
+    # instance. RED where the text decides: the host then lacks what the way by `b` brings.
+    test-guards-that-include-the-same-open-the-same = {
+      expr =
+        let
+          other = condition: includes: guard condition (m "other" // inc includes);
+          beside =
+            targets: first: second:
+            both (twoCuts targets [ ] [ (d first) ] [ (d ([ "y" ] ++ second)) ]);
+          any = pred.has "user";
+          # bound once; a leaf of its text cannot be read
+          unread = guard any (
+            m "u"
+            // inc [ "w" ]
+            // {
+              T.marks = [ "u" ];
+              T.leaf = { }.leaf;
+            }
+          );
+          graph =
+            (F.run (
+              twoCuts [ "w" ] [ ]
+                [ (d [ unread ]) ]
+                [
+                  (d [
+                    "y"
+                    unread
+                  ])
+                ]
+                (xs: xs)
+            )).projected.membershipGraph.h;
+          next = builtins.concatMap (k: (graph.itemAt k).successors);
+        in
+        {
+          aspect = beside [ "x" ] [ (g [ "x" ]) ] [ (other any [ "x" ]) ];
+          # each user's guard opens the way to that user's part
+          parts = beside [ "w" ] [ (g [ "w" ]) ] [ (other any [ "w" ]) ];
+          annOnly = beside [ "w" ] [ (g [ "w" ]) ] [ (other (pred.eq [ "user" ] "ann") [ "w" ]) ];
+          bobOnly = beside [ "w" ] [ (g [ "w" ]) ] [ (other (pred.eq [ "user" ] "bob") [ "w" ]) ];
+          # two that include the same, one of them cut for its user, by the aspect or by what it says itself
+          oneCut =
+            beside [ "w" ]
+              [ (g [ "w" ]) ]
+              [
+                (cut [ "w" ] // inc [ (g [ "w" ]) ])
+                (other any [ "w" ])
+              ];
+          ownCut =
+            beside [ "w" ]
+              [ (g [ "w" ]) ]
+              [
+                (guard any (m "u" // cut [ "w" ] // inc [ "w" ]))
+                (other any [ "w" ])
+              ];
+          # one for ann is cut, and the one for bob is not
+          annCut =
+            beside [ "w" ]
+              [ (g [ "w" ]) ]
+              [
+                (cut [ "w" ] // inc [ (other (pred.eq [ "user" ] "ann") [ "w" ]) ])
+                (other (pred.eq [ "user" ] "bob") [ "w" ])
+              ];
+          unreadable = sort (
+            map (k: words (marksOf (graph.itemAt k).entry.T)) (
+              next (next (next [ (builtins.head graph.roots) ]))
+            )
+          );
+          # CONTROLS: every one is cut; one that includes more is another guard
+          allCut =
+            beside [ "w" ]
+              [ (g [ "w" ]) ]
+              [
+                (
+                  cut [ "w" ]
+                  // inc [
+                    (g [ "w" ])
+                    (other any [ "w" ])
+                  ]
+                )
+              ];
+          more =
+            beside [ "x" ]
+              [ (g [ "x" ]) ]
+              [
+                (g [
+                  "x"
+                  "y"
+                ])
+              ];
+        };
+      expected = {
+        aspect = "d u u x";
+        parts = "d u u w.ann w.bob";
+        annOnly = "d u u w.ann";
+        bobOnly = "d u u w.bob";
+        oneCut = "d u u w.ann w.bob";
+        ownCut = "d u u w.ann w.bob";
+        annCut = "d u u w.bob";
+        unreadable = [
+          "w.ann"
+          "w.bob"
+        ];
+        allCut = "d u u";
+        more = "d u u";
       };
     };
     # The relation applies no guard written in a function's body. Where the host has the same value from an aspect, what
