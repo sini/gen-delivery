@@ -168,6 +168,64 @@ in
         "REFUSED"
       ];
     };
+    # Two packages with one output path are equal, and the node has the first, also in the list of an aspect included by value.
+    test-equal-copies-in-a-copied-list-are-one =
+      let
+        package = includes: {
+          name = "k";
+          type = "derivation";
+          outPath = "/k";
+          T.marks = [ "k" ];
+          inherit includes;
+        };
+        at =
+          copy:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  role =
+                    m "old"
+                    // inc [
+                      (package [ "x" ])
+                      (package [ ({ name = "v"; } // m "v" // inc [ "y" ]) ])
+                    ];
+                  x = m "x";
+                  y = m "y";
+                  box = inc [ (copy a) ];
+                }
+              ];
+            };
+          in
+          via result;
+      in
+      {
+        expr = map at [
+          (_: "role")
+          (a: a.role)
+          (a: a.role // m "new")
+        ];
+        expected = [
+          [
+            "k"
+            "old"
+            "x"
+          ]
+          [
+            "k"
+            "old"
+            "x"
+          ]
+          [
+            "k"
+            "new"
+            "x"
+          ]
+        ];
+      };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
     test-a-scope-that-cuts-refuses-a-visible-copy-it-follows =
       let
