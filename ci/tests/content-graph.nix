@@ -9,12 +9,21 @@
 # plant's unchanged, so only attribution can red it.
 {
   aspects,
+  doorOver,
   genDelivery,
   genMerge,
   ...
 }:
 let
   t = genMerge.types;
+  F = import ../cuts-fixture.nix {
+    inherit
+      aspects
+      doorOver
+      genDelivery
+      genMerge
+      ;
+  };
   inherit (aspects) guard pred;
   cnf = {
     keySemantics = {
@@ -894,6 +903,39 @@ in
           "A"
           "C"
         ];
+      };
+    };
+    # A user's definition of `x` forces the class value, so the host's definition delivers none there, and the graph
+    # holds none either, whoever lists `x`: each row is one text where the graph, `project` and `realize` agree. What
+    # the host's definition lists is content of its own, and stays.
+    test-a-class-value-that-lost-is-in-no-entry = {
+      expr =
+        let
+          at =
+            members: a:
+            F.has (F.run {
+              scopes.h = members;
+              defs = [
+                {
+                  i = F.m "i";
+                  x = guard (pred.has "user") { T = genMerge.mkForce { marks = [ "won" ]; }; };
+                }
+              ];
+              fns = {
+                inherit a;
+                x = { host, ... }: F.m "lost" // F.inc [ "i" ];
+              };
+            }) "h";
+        in
+        {
+          host = at [ "x" ] ({ user, ... }: { });
+          ann = at [ "a" ] ({ user, ... }: F.inc (if user == "ann" then [ "x" ] else [ ]));
+          both = at [ "a" ] ({ user, ... }: F.inc [ "x" ]);
+        };
+      expected = {
+        host = "i won won";
+        ann = "i won";
+        both = "i won won";
       };
     };
     # Equal payload is not identity: two equal literals are two items, both delivered.

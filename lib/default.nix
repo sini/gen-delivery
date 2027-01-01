@@ -3431,6 +3431,35 @@ let
           else
             facts.nodeData.${w.anchor}
         ) w.pos;
+      # The entry as the node delivers it, for its classes and its graphs alike. Where another definition of the same
+      # aspect, in an instance of its own, outranks a class value here (gen-aspects `outranked`), that class is an
+      # empty module, so the lists stay positional. A value's WHNF asks nothing.
+      entryOf =
+        nodeName:
+        let
+          lost = (if rooted then rows.${nodeName} else instances).outranked or { };
+          gone = if rooted then lost else lost.${nodeName} or { };
+        in
+        if gone == { } then
+          _: entry: entry
+        else
+          item: entry:
+          if item.inst == null || item.pos != [ ] then
+            entry
+          else
+            entry
+            // builtins.mapAttrs (
+              a: v:
+              let
+                isLost = gone.${a} ? ${item.inst};
+              in
+              if builtins.isAttrs v && builtins.attrNames v == [ "imports" ] then
+                v // { imports = if isLost then [ ] else v.imports; }
+              else if isLost then
+                { imports = [ ]; }
+              else
+                v
+            ) (builtins.intersectAttrs gone entry);
       # ── EACH LIST'S LENGTH IS DECIDED FROM SHARED FACTS; THE ORDER STAYS PER NODE ──
       # A node's key set is the declaration's, and each list's length is its element SET's, never
       # its ORDER's. M distributes over the first step: `members (includes | nested)*` from a
@@ -3638,6 +3667,7 @@ let
               missing = builtins.filter (v: delivers v && !(inOrder ? ${v})) (builtins.attrNames inQuery);
             in
             if missing != [ ] then undelivered nodeName inst tabled inQuery elements missing else null;
+          entryAt = entryOf nodeName;
           reached = builtins.seq _parity (
             map (
               item:
@@ -3645,7 +3675,7 @@ let
                 entry = contentOf item;
               in
               {
-                inherit entry;
+                entry = entryAt item entry;
                 # The item's shared content decisions where it is a table's record; a record built
                 # here (an instance's) decides its own, once.
                 has = item.has or (hasOf entry);
@@ -3680,29 +3710,7 @@ let
           ) (authoredBy nodeName);
         in
         {
-          classes =
-            if (instances.outranked or { }).${nodeName} or { } == { } then
-              builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered
-            else
-              # Another definition of the same aspect, in an instance of its own, outranks a class
-              # value here (gen-aspects `outranked`): its element is an empty module, so the lists
-              # stay positional. An element's WHNF asks nothing.
-              builtins.mapAttrs (
-                _: d:
-                map (
-                  r:
-                  let
-                    v = r.entry.${d.a};
-                    gone = r.eid == r.oid && instances.outranked.${nodeName}.${d.a} or { } ? ${r.oid};
-                  in
-                  if builtins.isAttrs v && builtins.attrNames v == [ "imports" ] then
-                    v // { imports = if gone then [ ] else v.imports; }
-                  else if gone then
-                    { imports = [ ]; }
-                  else
-                    v
-                ) d.elements
-              ) delivered;
+          classes = builtins.mapAttrs (_: d: map (r: r.entry.${d.a}) d.elements) delivered;
           # The two identity projections share one attribute, so a read of neither (`realize`'s)
           # allocates no thunk for the second.
           ids = {
@@ -3783,6 +3791,7 @@ let
         nodeName: _:
         let
           rel = relsOf.${nodeName};
+          entryAt = entryOf nodeName;
           table =
             if rel.dropped != [ ] && holdsInstance nodeName rel.tabled.answered rel.dropped then
               builtins.intersectAttrs (reachedIn rel) rel.table
@@ -3793,7 +3802,7 @@ let
             # `orderOf`'s `reached` attribution, item for item.
             eid = eidOf item;
             oid = if rooted && item.inst == null && item ? k2 then item.cid else item.host or item.id;
-            entry = contentOf item;
+            entry = entryAt item (contentOf item);
           }) table;
         in
         if rooted then
@@ -3836,7 +3845,7 @@ let
                       if variableAt nodeName item then items.${k}.successors else map rel.keyIn (succ nodeName item);
                     eid = eidOf item;
                     oid = if item.inst == null && item ? k2 then item.cid else item.host or item.id;
-                    entry = contentOf item;
+                    entry = entryAt item (contentOf item);
                   }
               else if !(known ? ${k}) then
                 items.${k} or null
