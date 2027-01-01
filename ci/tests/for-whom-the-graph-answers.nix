@@ -17,6 +17,7 @@ let
       genMerge
       ;
   };
+  inherit (aspects) guard pred;
   inherit (F)
     cut
     inc
@@ -42,10 +43,12 @@ let
       tree,
       members ? [ "a" ],
       scope ? members,
+      # further definitions, none of them a function
+      more ? [ ],
     }:
     F.run {
       scopes.h = scope;
-      defs = [ (removeAttrs tree (builtins.attrNames (fns tree))) ];
+      defs = [ (removeAttrs tree (builtins.attrNames (fns tree))) ] ++ more;
       fns = fns tree;
     };
   fns =
@@ -434,6 +437,102 @@ in
           true
         ]
         [
+          true
+          true
+          false
+        ]
+      ];
+    };
+    # A second definition of `c` forces the list for ann. Her `a` leads to `c` and to nothing that stands in that list;
+    # bob's does. RED where the row does not say that the list was lost: `a.ann>y`.
+    test-a-list-forced-away-leads-nowhere = {
+      expr =
+        builtins.mapAttrs
+          (
+            _: y:
+            says
+              [
+                "a.ann>c"
+                "a.ann>y"
+                "a.bob>y"
+              ]
+              (byOccurrence {
+                tree = {
+                  a = { user, ... }: m "a.${user}" // inc [ "c" ];
+                  c = { host, ... }: m "c" // inc [ y ];
+                  y = m "y";
+                };
+                more = [
+                  { c = guard (pred.eq [ "user" ] "ann") (inc (genMerge.mkForce [ ])); }
+                ];
+              })
+          )
+          {
+            plain = "y";
+            inline = m "y";
+            value = named "y" [ ];
+          };
+      expected =
+        builtins.mapAttrs
+          (_: _: [
+            true
+            false
+            true
+          ])
+          {
+            plain = null;
+            inline = null;
+            value = null;
+          };
+    };
+    # A function in the list of the plain `kit`, for each user. Where the host's `b` includes `kit`, both functions are
+    # there for it; where ann's `a` does, hers is.
+    test-a-function-in-a-plain-list = {
+      expr =
+        let
+          tree = {
+            a = { user, ... }: m "a.${user}" // inc [ "kit" ];
+            b = { host, ... }: m "b" // inc [ "kit" ];
+            kit =
+              m "kit"
+              // inc [
+                (guard (pred.eq [ "user" ] "ann") (m "w.ann"))
+                (guard (pred.eq [ "user" ] "bob") (m "w.bob"))
+              ];
+          };
+        in
+        map
+          (says [
+            "kit>w.ann"
+            "b>w.ann"
+            "b>w.bob"
+            "a.ann>w.ann"
+            "a.ann>w.bob"
+          ])
+          [
+            (byOccurrence {
+              inherit tree;
+              members = [ "b" ];
+            })
+            (byOccurrence {
+              inherit tree;
+              members = [
+                "a"
+                "b"
+              ];
+            })
+          ];
+      expected = [
+        [
+          true
+          true
+          true
+          false
+          false
+        ]
+        [
+          true
+          true
           true
           true
           false

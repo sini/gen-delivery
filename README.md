@@ -246,9 +246,9 @@ classes together. Both reads share the full traversal. The receiver's membership
 Its items are every item the node reaches: named aspects, instances, inline content (an applied
 body's `<instance>/includes/<i>` included) and positions that are no node. Roots are the members'
 reaches in authored order, and successors follow authored include position, the relation's instance
-order within a site, with repetitions kept. An item is there once for all who include it, and its `successors` are the union of
-what it leads to for any of them: right for counting and delivering content, and no answer about one of them
-([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
+order within a site, with repetitions kept. An item is there once for all who include it, and its `successors` are all that
+its includes stand for at this node, for anybody: right for counting and delivering content, and no answer about one who
+includes it ([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
 `instanceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
 from the record and never resolves an id itself. An item key is opaque and names one
 delivered item within this one record: it is no identity, so it is never stored, published, parsed, or
@@ -317,13 +317,15 @@ reach = key: map (x: x.key) (builtins.genericClosure {
 });
 ```
 
-- `null`: this node has no such occurrence. A root that only the way of somebody at another node brought is one, and so
-  is the key of a plain aspect's item that is no root.
+- `null`: this node has no such occurrence. Two keys give it: a root that the node did not ask for itself, which another
+  way brought, here or at another node; and a plain aspect's item that is no root.
 - A cut acts on the way it stands on: if ann reaches one occurrence twice and only one way cuts `greeting`, the occurrence leads
   there, by the other way. A named value that several wrote is one item, and for each of them it leads to what stands in
   the copy that one wrote, under the cuts around that copy.
 - It opens no entry, refuses where the item's own successors refuse, and reads gen-aspects' `byNode.<node>.occurrences`; a
   relation without it is refused by name when a key is asked.
+- A function in a plain aspect's list is there for everybody once the node asks for it. What it leads to for one user who
+  includes that aspect is not known, so that question is refused by name. Name the function to ask it.
 
 One undecided function beside a known include leaves the known edge available through
 `undecided.items.${key}.successors`. With two such functions another receiver may settle the

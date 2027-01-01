@@ -1,7 +1,7 @@
 # WHAT ONE OCCURRENCE LEADS TO (`membershipGraph.<node>.occurrenceAt`). An item is content, delivered once for all who
 # include it, and its successors are those of any of them. An occurrence is an item and for whom it was included: a key
 # names both, and what it leads to is read off the relation's row (gen-aspects `byNode.<node>.occurrences`), which says for
-# each occurrence what it leads to, and what each way of it stopped at a place. No entry of an item is read.
+# each occurrence what it leads to, and what it follows at each place. No entry of an item is read.
 #
 # A COPY THAT STANDS FOR SEVERAL. Equal copies of a named value are one item, which leads to what any of them leads to.
 # For one who wrote another copy than the delivered one, the key names that copy by where it is written (`at`), and its
@@ -142,16 +142,13 @@ let
   listed = builtins.mapAttrs (_: map (x: x.place)) (
     builtins.groupBy (x: x.site.target) (builtins.filter (x: x.site.kind == "local") copy)
   );
-  isStopped = place: target: builtins.elem target (known.stopped.${place} or [ ]);
   follows =
     target:
     let
       places = listed.${target} or [ ];
+      there = p: known.follows == null || builtins.elem target (known.follows.${p} or [ ]);
     in
-    if at == null || builtins.elem place places then
-      !(isStopped place target)
-    else
-      builtins.any (p: !(isStopped p target)) places;
+    if at == null || builtins.elem place places then there place else builtins.any there places;
 
   # ── the named values written here, each by its key and the places of this occurrence's copies ──
   writtenHere =
@@ -266,5 +263,10 @@ then
 else
   {
     inherit item;
-    successors = builtins.concatLists (prelude.imap0 next found.successors) ++ own;
+    # An occurrence that lost its list leads to nothing that stands in it.
+    successors =
+      if known.follows == { } then
+        [ ]
+      else
+        builtins.concatLists (prelude.imap0 next found.successors) ++ own;
   }
