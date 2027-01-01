@@ -6,7 +6,8 @@ The delivery-class realization surface. Six declared, unapplied root inputs (gen
 gen-graph, gen-identity, gen-prelude, gen-scope); substrate injected; nixpkgs-lib-free.
 `lib/default.nix` holds the projection and the fold as **one construct** — the realization
 predicate lives in the first half and the fold that trusts it lives in the second — and
-`lib/forward.nix` the data-only transformation between them, `project → forward → realize`.
+`lib/forward.nix` the data-only transformation between them, `project → forward → realize`. `lib/occurrence.nix` answers for
+one who includes: `membershipGraph.<node>.occurrenceAt`, over the relation's `byNode.<node>.occurrences`.
 
 ## published surface
 

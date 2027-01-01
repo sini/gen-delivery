@@ -1843,6 +1843,35 @@ in
         msg = "gen-delivery test: the leaf was compared";
       };
     };
+    # What an occurrence leads to is read off the relation's row; one that says nothing of it is refused where asked.
+    test-a-relation-without-occurrences = {
+      expr =
+        let
+          cutsFixture = import ./cuts-fixture.nix {
+            inherit
+              aspects
+              doorOver
+              genDelivery
+              genMerge
+              ;
+          };
+          r = cutsFixture.run {
+            scopes.h = [ "a" ];
+            defs = [ { a = cutsFixture.m "a"; } ];
+          };
+          g =
+            (r.projectWith {
+              instances = r.instances // {
+                byNode = builtins.mapAttrs (_: row: removeAttrs row [ "occurrences" ]) r.instances.byNode;
+              };
+            }).membershipGraph.h;
+        in
+        builtins.seq (g.itemAt (builtins.head g.roots)) (g.occurrenceAt (builtins.head g.roots));
+      expectedError = {
+        type = "ThrownError";
+        msg = exactly "gen-delivery: membershipGraph: node 'h': the instance relation says nothing of its occurrences (`byNode.h.occurrences`), which `occurrenceAt` reads. Make it with gen-aspects' `instancesFor`.";
+      };
+    };
     # One item is asked alone (`ci/tests/one-name-is-asked-alone.nix`), and what depends on the comparison is
     # refused there too: the second copy, and under a cut what the first one leads to, since a copy that stands
     # for both leads on from either place.

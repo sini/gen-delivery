@@ -229,7 +229,7 @@ reversible.
 **The delivery relation and its two orders.** `project` publishes, beside `occurrenceIds`, the graph
 each node's order walks, `occurrenceGraph.<node>`. Use it to enumerate contributions and deliver
 classes together. Both reads share the full traversal. The receiver's membership query,
-`membershipGraph.<node>`, has the same fields and adds `itemAt`.
+`membershipGraph.<node>`, has the same fields and adds `itemAt` and `occurrenceAt`.
 
 ```nix
 {
@@ -246,7 +246,9 @@ classes together. Both reads share the full traversal. The receiver's membership
 Its items are every item the node reaches: named aspects, instances, inline content (an applied
 body's `<instance>/includes/<i>` included) and positions that are no node. Roots are the members'
 reaches in authored order, and successors follow authored include position, the relation's instance
-order within a site, with repetitions kept. `eid` and `oid` are the `elementIds` and
+order within a site, with repetitions kept. An item is there once for all who include it, and its `successors` are the union of
+what it leads to for any of them: right for counting and delivering content, and no answer about one of them
+([below](#what-one-occurrence-leads-to)). `eid` and `oid` are the `elementIds` and
 `occurrenceIds` entries, and `entry` is the content the item delivers, so a consumer reads content
 from the record and never resolves an id itself. An item key is opaque and names one
 delivered item within this one record: it is no identity, so it is never stored, published, parsed, or
@@ -295,6 +297,33 @@ compares only the names on the way. A known item comes from the local table. On 
 the exact table where two parts are pending in one holder, and returns the item or `null`. That says only
 whether this key is in the table. Use `undecided` for a pending reach. Use `g.items` to enumerate every key;
 it needs every comparison at the node, so ask it for a list and never for one answer.
+
+#### What one occurrence leads to
+
+`g.occurrenceAt key` answers for whom: does ann's `shell` lead to bob's `greeting`? The items cannot say it, since `tools`,
+which both include, is one item. An occurrence is an item and for whom it was included.
+
+```nix
+g.occurrenceAt key = null | { item = itemKey; successors = [ key ]; }
+```
+
+A key is a root of `g`, or a successor of such a key; read the content with `g.itemAt item`. Follow it as you follow the
+items, and no step leads to what is somebody else's:
+
+```nix
+reach = key: map (x: x.key) (builtins.genericClosure {
+  startSet = [ { inherit key; } ];
+  operator = x: map (key: { inherit key; }) (g.occurrenceAt x.key).successors;
+});
+```
+
+- `null`: this node has no such occurrence. A root that only the way of somebody at another node brought is one, and so
+  is the key of a plain aspect's item that is no root.
+- A cut acts on the way it stands on: if ann reaches one occurrence twice and only one way cuts `greeting`, the occurrence leads
+  there, by the other way. A named value that several wrote is one item, and for each of them it leads to what stands in
+  the copy that one wrote, under the cuts around that copy.
+- It opens no entry, refuses where the item's own successors refuse, and reads gen-aspects' `byNode.<node>.occurrences`; a
+  relation without it is refused by name when a key is asked.
 
 One undecided function beside a known include leaves the known edge available through
 `undecided.items.${key}.successors`. With two such functions another receiver may settle the

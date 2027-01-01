@@ -407,7 +407,7 @@ let
             includeSitesOf = builtins.mapAttrs (id: _: declarationSites id) declarations;
             parentOf = { };
           };
-      # The fields of a row. `undecided` may be absent: a relation made by hand need not say it.
+      # The fields of a row. `undecided` and `occurrences` may be absent: a relation made by hand need not say them.
       rowFields = [
         "declined"
         "instantiates"
@@ -442,7 +442,9 @@ let
             outranked = { };
             openParts = { };
           }
-        else if builtins.isAttrs r && builtins.elem (builtins.attrNames r) rowShapes then
+        else if
+          builtins.isAttrs r && builtins.elem (builtins.attrNames (removeAttrs r [ "occurrences" ])) rowShapes
+        then
           r
         else
           throw instancesShapeRefusal
@@ -3798,9 +3800,28 @@ let
           let
             items = if variableParts.${nodeName} != { } then exact.${nodeName}.items else known;
           in
-          {
+          rec {
             roots = rel.startKeys;
             inherit items;
+            # `occurrenceAt <key>`: `{ item; successors; }`, or `null` where the node has no such occurrence
+            # (lib/occurrence.nix).
+            occurrenceAt = import ./occurrence.nix {
+              inherit
+                prelude
+                nodeName
+                itemAt
+                roots
+                itemSites
+                contentItem
+                placeIn
+                nodeItem
+                ;
+              inherit (rel) keyIn;
+              row = rows.${nodeName};
+              itemOf = k: if rel.split != null then rel.split.at k else table.${k} or null;
+              reach = reach nodeName;
+              instanceItem = rootedItem nodeName;
+            };
             itemAt =
               k:
               if rel.split != null then
