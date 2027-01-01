@@ -689,10 +689,11 @@
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
           # member-orders: hosts with one member set share its static facts in whatever order each lists them, where no
           # aspect is in reach both as a copy and otherwise.
+          # The 120 are the turned lists of the cell itself. RED, 4200 more, where a list is the key and not its set.
           at member-orders 32 512; oneOrder=$thunks
           at member-orders-rotated 32 512
           echo "member-orders: $oneOrder thunks for 16 hosts in one order, $thunks with each in its own"
-          [ "$thunks" -le $((oneOrder + 16)) ] \
+          [ "$thunks" -le $((oneOrder + 120)) ] \
             || die member-orders "hosts that list the same members in another order share nothing: $thunks thunks against $oneOrder"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
           [ "$ran" = "174" ] || die runner "expected 174 evaluations, ran $ran"
