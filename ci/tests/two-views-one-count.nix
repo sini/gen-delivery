@@ -142,8 +142,54 @@ let
   # every kind, one program each
   each = f: builtins.mapAttrs (_: x: f (named "p" x { })) held;
   all = v: builtins.mapAttrs (_: _: v) held;
+
+  v = m "v" // {
+    name = "v";
+  };
+  w = m "w" // {
+    name = "w";
+  };
+  staticCopies =
+    includes: expected:
+    let
+      r = F.run {
+        keyed = false;
+        scopes.h = [ "a" ];
+        defs = [ { a = inc includes; } ];
+      };
+      readGraph =
+        p:
+        let
+          g = p.membershipGraph.h;
+          names = items: text (F.sort (builtins.concatMap (i: marks (i.entry.T or null)) items));
+        in
+        {
+          content = names (builtins.attrValues p.contentGraph.h.items);
+          membership = names (builtins.attrValues g.items);
+          addressed = names (map g.itemAt (builtins.attrNames g.items));
+        };
+      want = {
+        content = expected;
+        membership = expected;
+        addressed = expected;
+      };
+    in
+    {
+      expr = {
+        static = readGraph (r.projectWith { });
+        instances = readGraph r.projected;
+      };
+      expected = {
+        static = want;
+        instances = want;
+      };
+    };
 in
 {
+  flake.tests.two-views-one-count.test-static-twice = staticCopies [ v v ] "v";
+  flake.tests.two-views-one-count.test-static-three-times = staticCopies [ v v v ] "v";
+  flake.tests.two-views-one-count.test-static-beside-another = staticCopies [ v w v ] "v w";
+
   flake.tests.two-views-one-count.test-twice-and-three-times = {
     expr = {
       twice = each (

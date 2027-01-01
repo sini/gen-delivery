@@ -3684,7 +3684,12 @@ let
         else if builtins.any (v: inClass.${v}) names then
           let
             # No node is named: S holds no guard leaf here, so no copy sits in an instance and none is read.
-            inherit (tableFor null S) table alias dropped;
+            inherit (tableFor null S)
+              table
+              alias
+              dropped
+              answered
+              ;
           in
           {
             inherit
@@ -3692,6 +3697,7 @@ let
               table
               alias
               dropped
+              answered
               ;
             countOf = countOfIn table;
           }
