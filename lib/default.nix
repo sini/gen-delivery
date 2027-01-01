@@ -2008,149 +2008,120 @@ let
             placedEntry = if cutHere then i: entry (copyPlaces.placed i) else entry;
             # ── THE GUARDS WRITTEN IN A COPY, UNDER CUTS ──
             guardPlaces = rec {
-              # The guards written in place in the copies, which the relation names by where they stand: the copy, the
-              # position in it, and the instances by what they were applied to. It applies none in the body of another
-              # instance, so one there has a `refusal` and no instances.
-              written = builtins.concatMap (
-                c:
-                let
-                  under =
-                    pos: item:
-                    builtins.concatLists (
-                      prelude.imap0 (
-                        i: s:
-                        let
-                          d = contentItem item i s;
-                          here = {
-                            copy = c;
-                            pos = pos ++ [ i ];
-                          };
-                        in
-                        if s.kind == "content" then
-                          if d ? k2 then [ ] else under here.pos d
-                        else if s.kind == "local" && placedGuard s.target then
-                          [
-                            (
-                              here
-                              // {
-                                id = s.target;
-                                instances = builtins.groupBy (iid: builtins.toJSON (appliedTo iid)) (listedAt c.i.inst s.target);
-                              }
-                            )
-                          ]
-                        else if s.kind == "sealed" then
-                          [ (here // { refusal = siteRefusal item i s; }) ]
-                        else
-                          [ ]
-                      ) (itemSites item)
-                    );
-                in
-                under [ ] c.i
-              ) named;
-              guards = builtins.listToAttrs (
-                builtins.concatMap (
-                  g:
-                  if g ? id then
-                    [
-                      {
-                        name = g.id;
-                        value = g;
-                      }
-                    ]
-                  else
-                    [ ]
-                ) written
+              # The guards written in place in each copy, which the relation names by where they stand: the position, the
+              # guard as its author wrote it (gen-aspects marks each sighting of a named value), and its instances by what
+              # they were applied to. The relation applies none in the body of another instance, so one there has a
+              # `refusal` and no instances.
+              written = builtins.listToAttrs (
+                map (c: {
+                  name = c.place;
+                  value =
+                    let
+                      under =
+                        pos: elem: item:
+                        builtins.concatLists (
+                          prelude.imap0 (
+                            i: s:
+                            let
+                              d = contentItem item i s;
+                              here = {
+                                copy = c;
+                                pos = pos ++ [ i ];
+                                guard = builtins.elemAt elem.includes i;
+                              };
+                            in
+                            if s.kind == "content" then
+                              if d ? k2 then [ ] else under here.pos here.guard d
+                            else if s.kind == "local" && placedGuard s.target then
+                              [
+                                (
+                                  here
+                                  // {
+                                    id = s.target;
+                                    instances = builtins.groupBy (iid: builtins.toJSON (appliedTo iid)) (listedAt c.i.inst s.target);
+                                  }
+                                )
+                              ]
+                            else if s.kind == "sealed" then
+                              [ (here // { refusal = siteRefusal item i s; }) ]
+                            else
+                              [ ]
+                          ) (itemSites item)
+                        );
+                      e = contentOf c.i;
+                    in
+                    under [ ] (e.meta.sighting.value or e) c.i;
+                }) named
               );
-              guardsAt = builtins.groupBy siteOf written;
-              guardsIn = builtins.groupBy (g: g.copy.place) written;
-              positionsIn = builtins.mapAttrs (_: map (g: g.pos)) guardsIn;
-              siteOf =
-                g:
+              all = builtins.concatLists (builtins.attrValues written);
+              byId = builtins.listToAttrs (
+                map (g: {
+                  name = g.id;
+                  value = g;
+                }) (builtins.filter (g: g ? id) all)
+              );
+              at =
+                copy: pos:
                 builtins.toJSON [
-                  (if rooted then g.copy.i.k2 else g.copy.i.id)
-                  g.pos
+                  copy.place
+                  pos
                 ];
+              byPosition = builtins.listToAttrs (
+                map (g: {
+                  name = at g.copy g.pos;
+                  value = g;
+                }) all
+              );
               relation = if rooted then rows.${nodeName} else instances;
               appliedTo = iid: relation.vertices.${iid}.formals or { inherit iid; };
-              # The guard that an instance is of, or "" where it is of none written in place.
-              guardIdOf =
-                iid:
-                let
-                  id = builtins.concatStringsSep "" (relation.instantiates.${iid} or [ ]);
-                in
-                if id != "" && placedGuard id then id else "";
-              # Whether something is cut in an instance of such a guard at all.
-              some = builtins.any (place: guardIdOf (builtins.head (builtins.split "/includes/" place)) != "") (
-                builtins.attrNames stopped.${nodeName}
-              );
-              # The guard as its author wrote it: gen-aspects marks each sighting of a named value.
-              guardOf =
-                g:
-                let
-                  e = contentOf g.copy.i;
-                in
-                builtins.foldl' (e: i: builtins.elemAt e.includes i) (e.meta.sighting.value or e) g.pos;
-              # An instance of such a guard, and what is written in it, stands at the same place in the instance of the
-              # same guard in every other copy, applied to the same. The same guard is the one at the same position or,
-              # in a package that has another there or none, any that is equal.
+              # An instance of such a guard, and what is written in it, where something is cut at it: it stands at the same
+              # place in the instance of the same guard in every other copy, applied to the same. The same guard is the one
+              # at the same position or, in a package that has another there or none, any that is equal.
               placed =
                 item:
                 let
-                  g = guards.${guardIdOf item.inst} or null;
+                  own = placesOf item;
+                  g = byId.${builtins.concatStringsSep "" (relation.instantiates.${item.inst} or [ ])} or null;
                   to = appliedTo item.inst;
-                  positions = positionsIn.${g.copy.place};
+                  key = builtins.toJSON to;
                   standsIn =
-                    o:
+                    c:
                     let
-                      from = appliedTo o.copy.i.inst;
-                      same =
-                        guardOf g == guardOf o
-                        && (
-                          o.pos == g.pos
-                          || !(builtins.any (h: h.copy.place == copy.place && guardOf g == guardOf h) guardsAt.${siteOf g})
-                        );
-                      inherit (o) copy;
+                      here = byPosition.${at c g.pos} or null;
+                      from = appliedTo c.i.inst;
                     in
-                    if copy.place == g.copy.place then
-                      [ ]
-                    else if o ? id then
-                      map (inst: {
-                        inherit copy same inst;
-                        place = placeIn inst item.pos;
-                      }) (o.instances.${builtins.toJSON to} or [ ])
-                    else if builtins.intersectAttrs from to == builtins.intersectAttrs to from then
-                      [
-                        {
-                          inherit copy same;
-                          inherit (o) refusal;
-                          # no place of the relation: whether something is cut there is not known
-                          place = "sealed";
-                        }
-                      ]
-                    else
-                      [ ];
-                  s = {
-                    k = g.copy;
-                    own = placesOf item;
-                    others = builtins.concatMap standsIn (
-                      guardsAt.${siteOf g}
-                      ++ builtins.concatMap (
-                        c:
-                        if positionsIn.${c.place} or positions == positions then
-                          [ ]
+                    builtins.concatMap
+                      (
+                        o:
+                        if o ? id then
+                          map (inst: {
+                            inherit inst;
+                            place = placeIn inst item.pos;
+                          }) (o.instances.${key} or [ ])
+                        else if builtins.intersectAttrs from to == builtins.intersectAttrs to from then
+                          [ o.refusal ]
                         else
-                          builtins.filter (o: o.pos != g.pos) guardsIn.${c.place}
-                      ) candidates.${if rooted then g.copy.i.k2 else g.copy.i.id}
-                    );
-                  };
-                  found = copyPlaces.placedAs (k: p: countsFor k p.copy && p.same) item s;
+                          [ ]
+                      )
+                      (
+                        if here != null && here.guard == g.guard then
+                          [ here ]
+                        else
+                          builtins.filter (o: o.guard == g.guard) written.${c.place}
+                      );
                 in
-                if !some || g == null then
+                if !(copyPlaces.cutAt own) || g == null then
                   item
-                else if (found.places or null) == null then
-                  found
                 else
-                  found // { places = map (p: p.refusal or p) found.places; };
+                  item
+                  // {
+                    places =
+                      own
+                      ++ builtins.concatMap standsIn (
+                        builtins.filter (c: c.place != g.copy.place && countsFor g.copy c)
+                          candidates.${if rooted then g.copy.i.k2 else g.copy.i.id}
+                      );
+                  };
             };
             # ── THE PLACES OF A COPY UNDER CUTS ──
             cutHere = cutting && hasCuts nodeName;
@@ -2159,6 +2130,7 @@ let
               # The copy an item is, or is written in, and all it is written in.
               chainOf = i: (i.within or [ ]) ++ (if i ? k2 then [ (placeOf i) ] else [ ]);
 
+              cutAt = builtins.any (p: stopped.${nodeName} ? ${p.place});
               # The aspects a copy lists itself, each with the places it writes them at. The place is built on the way
               # down, not read from each item, whose whole path it is.
               lists = builtins.mapAttrs (
@@ -2193,7 +2165,7 @@ let
               # Where each copy is written.
               writtenPlace = builtins.mapAttrs (_: c: cutPlaceOf c.i) copyOf;
               # The places an item stands at: its `own`, and `others`, that in every other copy of the name of `k`, the
-              # copy that the item is or is written in; `at as s` keeps those `p` for which `as k p`. A
+              # copy that the item is or is written in; `at as s` keeps those of the copies `r` for which `as k r`. A
               # named value inside a copy is a copy itself, so no place is derived from another derived one.
               standing =
                 item:
@@ -2221,19 +2193,23 @@ let
                       ]
                   ) candidates.${if rooted then k.i.k2 else k.i.id};
                 };
-              at = as: s: s.own ++ builtins.filter (as s.k) s.others;
+              at = as: s: s.own ++ builtins.filter (p: as s.k p.copy) s.others;
               # Whether something is cut at one of those places. A place is looked up before a copy is compared.
-              cutAt = builtins.any (p: stopped.${nodeName} ? ${p.place});
               cutIn =
-                as: s: cutAt s.own || builtins.any (p: stopped.${nodeName} ? ${p.place} && as s.k p) s.others;
+                as: s: cutAt s.own || builtins.any (p: stopped.${nodeName} ? ${p.place} && as s.k p.copy) s.others;
               # A copy that may stand for several says its places when asked.
-              placed = item: if cutHere then placedAs (k: p: countsFor k p.copy) item (standing item) else item;
-              placedAs =
-                as: item: s:
-                if cutAt s.own || cutAt s.others then
-                  item // { places = if cutIn as s then at as s else null; }
+              placed =
+                item:
+                if !cutHere then
+                  item
                 else
-                  item;
+                  let
+                    s = standing item;
+                  in
+                  if cutAt s.own || cutAt s.others then
+                    item // { places = if cutIn countsFor s then at countsFor s else null; }
+                  else
+                    item;
             };
             droppedOf =
               cs:

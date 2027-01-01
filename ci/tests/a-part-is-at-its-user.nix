@@ -319,6 +319,8 @@ in
               ])
             ]
         );
+        # CONTROL: another value of that name has a guard of its own, and it alone leads on
+        unlike = edges (twoCuts [ "x" ] [ ] [ (v [ (g [ "x" ]) ]) ] [ (v [ (g [ "x" ]) ] // m "other") ]);
         # CONTROLS: both cut it; another guard at that place, which a package does not tell apart
         cutTwice = both (twoCuts [ "x" ] [ "x" ] [ (v [ (g [ "x" ]) ]) ] [ (v [ (g [ "x" ]) ]) ]);
         another = both (
@@ -343,6 +345,7 @@ in
         named = "p u u v x";
         moved = "d u u x";
         twice = "d u u";
+        unlike = "other>u other>u u>x u>x v>u v>u";
         each = "u u v w.ann w.bob x";
         cutTwice = "u u v";
         another = "d u u";
@@ -353,29 +356,37 @@ in
     test-a-guard-in-a-function-beside-the-same-in-an-aspect = {
       expr =
         let
-          program = targets: o: {
+          program = targets: value: o: {
             scopes.h = o [
               "a"
               "f"
             ];
             fns = {
               inherit w;
-              f = { user, ... }: inc [ (v [ (g [ "x" ]) ]) ];
+              f = { user, ... }: inc [ value ];
             };
             defs = [
               leaves
-              { a = cut targets // inc [ (v [ (g [ "x" ]) ]) ]; }
+              { a = cut targets // inc [ value ]; }
             ];
           };
         in
         {
-          open = both (program [ ]);
-          elsewhere = both (program [ "y" ]);
-          cut = both (program [ "x" ]);
+          open = both (program [ ] (v [ (g [ "x" ]) ]));
+          elsewhere = both (program [ "y" ] (v [ (g [ "x" ]) ]));
+          # cut beside the guard, and not behind it
+          beside = both (
+            program [ "x" ] (v [
+              (g [ "w" ])
+              "x"
+            ])
+          );
+          cut = both (program [ "x" ] (v [ (g [ "x" ]) ]));
         };
       expected = {
         open = "u u v x";
         elsewhere = "u u v x";
+        beside = "u u v w.ann w.bob x";
         cut = "REFUSED";
       };
     };
