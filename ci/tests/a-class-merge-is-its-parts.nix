@@ -66,6 +66,10 @@ let
       type = T.bool;
       default = false;
     };
+    meta.tag = E {
+      type = T.str;
+      default = "-";
+    };
   };
   hosts = {
     gm =
@@ -220,6 +224,73 @@ in
         )
       ) applied;
       expected = lib.mapAttrs (_: _: "p q r y") applied;
+    };
+
+    # A `meta` beside settings is a setting, and beside `config` one more definition of it: it stays under the part's
+    # condition, which may ask the host, bare and below a priority.
+    # RED `meta` counted as structure: the condition is decided where the class is delivered, infinite recursion.
+    test-a-condition-over-meta-may-ask-the-host = {
+      expr = lib.mapAttrs (
+        _: place:
+        lib.mapAttrs
+          (
+            _: rank:
+            both
+              (r: {
+                marks = marks r;
+                inherit (r.config.meta) tag;
+              })
+              place
+              (
+                host:
+                rank (mkMerge [
+                  ({ on = true; } // p)
+                  (mkIf host.on (q // { meta.tag = "m"; }))
+                  (mkIf host.on {
+                    config = of "r";
+                    meta = { };
+                  })
+                ])
+              )
+          )
+          {
+            bare = v: v;
+            forced = mkForce;
+          }
+      ) applied;
+      expected = lib.mapAttrs (
+        _: _:
+        let
+          r = {
+            marks = "p q r y";
+            tag = "m";
+          };
+        in
+        {
+          bare = r;
+          forced = r;
+        }
+      ) applied;
+    };
+
+    # A condition over `meta` that throws, and that nobody asks for, leaves everything else of the host.
+    # RED `meta` counted as structure: every row is REFUSED.
+    test-a-condition-over-meta-stays-unread = {
+      expr = lib.mapAttrs (
+        _: place:
+        both marks place (
+          _:
+          mkMerge [
+            p
+            (mkIf (throw "condition") { meta.tag = "m"; })
+            (mkIf (throw "condition") {
+              config = { };
+              meta.tag = "m";
+            })
+          ]
+        )
+      ) applied;
+      expected = lib.mapAttrs (_: _: "p y") applied;
     };
 
     # A condition that refuses stops the option it stands on and no other.

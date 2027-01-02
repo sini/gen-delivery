@@ -231,9 +231,21 @@ evaluated beside others it acts on them all. Take class content from `classes`.
 
 **A `mkMerge` at a class means its parts.** `nixos = mkMerge [ … ]` delivers what each part says, in a plain aspect, a
 function, a guard and named content alike. A part is any module: settings, a function, a path, or one with `imports` or
-`options`. A condition on a part stays unread here, so it may ask what the host itself came to. Over a part with `imports`
-or `options` it is read to load the host, so there it cannot ask the host, as in nixpkgs. An `entry` of `contentGraph`
-still holds the merge as it was written.
+`options`. A condition over settings, over a function or over a `config` stays unread here, so it may ask what the host
+itself came to; `meta` beside settings is a setting, and beside `config` it stays under the condition with it. Over the
+other kinds of part the condition is read to load the host, so there it cannot ask the host: the evaluation recurses
+without end, and `tryEval` does not catch it. They are a part with `imports` (written, or returned by a function),
+`options`, `key`, `_class`, `disabledModules`, `freeformType` or `require`, a part that is a path or a string of one, and
+a part that is `null`. An `entry` of `contentGraph` still holds the merge as it was written.
+
+Three limits. `mkMerge [ null (mkIf false …) ]` is nothing in a plain aspect and refused in an applied one. As a part,
+`mkForce (mkIf true m)` is refused where `m` is more than settings (a function, a path, or a set with `imports`, `options`
+or `config`); write `mkIf true (mkForce m)`. In a plain aspect, a priority or an order around the merge
+(`mkForce (mkMerge …)`) leaves it as written: gen-merge takes it and nixpkgs refuses it.
+
+A `mkMerge` costs only where it is written: 0 without one, and 3 thunks and 304 B for each instance whose class is a
+merge of two settings (gen-merge, over the same merge handed on as written). A merge with a function costs 6 thunks and
+376 B for each instance, and one with an `imports` 6 and 392 B, over the same parts written by hand as `imports`.
 
 **Fan-out siblings** are delivered in the relation's edge order, which gen-aspects derives from
 `containment`: the descendants' identifiers in canonical order (ruling 13), never by identity or
