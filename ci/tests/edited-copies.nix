@@ -725,6 +725,140 @@ in
           ))
         ];
       };
+    # A function that the copy takes from another aspect's list is the one declaration that stands there, so a host that
+    # reaches both has it once, and nothing outside what it reaches is asked for it.
+    test-a-copy-shares-a-function-with-the-aspect-that-wrote-it =
+      let
+        at =
+          members:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = members;
+              placed.written = { host, ... }: m host;
+              defs = [
+                {
+                  two = m "two" // inc [ result.door.nodes.written ];
+                  role = m "old" // inc [ (m "n") ];
+                  unreached.includes = throw "an unreached list";
+                  box = inc [ (a.role // inc [ (builtins.head a.two.includes) ]) ];
+                }
+              ];
+            };
+          in
+          words (try (via result));
+      in
+      {
+        expr = map at [
+          [ "box" ]
+          [
+            "box"
+            "two"
+          ]
+          [
+            "two"
+            "box"
+          ]
+        ];
+        expected = [
+          "h old"
+          "h old two"
+          "h old two"
+        ];
+      };
+    # A second aspect that is an edited copy of a guard, or of a guard beside plain definitions: what the edit says would be
+    # lost, so it is refused, whether the guard holds or not. One that says nothing, and a definition beside it, are served.
+    test-an-edit-of-a-guarded-aspect-is-refused-or-beside-it =
+      let
+        at =
+          holds: beside: edit:
+          let
+            has = aspects.pred.has "host";
+            guarded = aspects.guard (if holds then has else aspects.pred.not has) (m "held");
+            result = run {
+              keyed = false;
+              classes = [ "V" ];
+              scopes.h = [ "edited" ];
+              defs = [
+                {
+                  guarded =
+                    if beside then
+                      genMerge.mkMerge [
+                        guarded
+                        (m "plain")
+                      ]
+                    else
+                      guarded;
+                }
+                { edited = edit result.values.aspects.guarded; }
+              ];
+            };
+          in
+          words (try (via result));
+        edits = [
+          (e: e // m "new")
+          (e: e // { V.marks = [ "new" ]; })
+          (e: e // inc [ "guarded" ])
+          (e: e // inc (e.includes or [ ]))
+          (
+            e:
+            genMerge.mkMerge [
+              e
+              (m "new")
+            ]
+          )
+        ];
+      in
+      {
+        expr =
+          map
+            (
+              holds:
+              map (beside: map (at holds beside) edits) [
+                false
+                true
+              ]
+            )
+            [
+              true
+              false
+            ];
+        expected = [
+          [
+            [
+              "REFUSED"
+              "REFUSED"
+              "REFUSED"
+              "held"
+              "held new"
+            ]
+            [
+              "REFUSED"
+              "REFUSED"
+              "REFUSED"
+              "held plain"
+              "held new plain"
+            ]
+          ]
+          [
+            [
+              "REFUSED"
+              "REFUSED"
+              "REFUSED"
+              ""
+              "new"
+            ]
+            [
+              "REFUSED"
+              "REFUSED"
+              "REFUSED"
+              "plain"
+              "new plain"
+            ]
+          ]
+        ];
+      };
     # Of two copies that functions of functions lead to, the first as it is written counts. The ids of the functions say nothing
     # of it, so each pair of names is read in both orders.
     test-the-first-written-copy-counts-behind-functions =

@@ -4453,32 +4453,45 @@ let
                   builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
                 }
           ) (authoredBy nodeName);
-      # A copy may repeat what its original's list holds, and that is one declaration. So a name that comes twice in it counts
-      # as often as the original has it.
-      placedInCopy =
-        v: body:
-        let
-          listed = placedOf body.sites;
-          once = builtins.groupBy (id: id) listed;
-        in
-        if builtins.length listed == builtins.length (builtins.attrNames once) then
-          listed
-        else
-          builtins.filter (id: once ? ${id}) (placedIn.${v} or [ ]);
+      # A copy may repeat what its original's list holds, or hold what another aspect's list does, and each is one declaration.
+      # So where a name comes twice, one that stands in a copy counts as often as the copy's original has it, and one that
+      # the original has not counts where it was written, or once.
       placedNamesOf = builtins.mapAttrs (
         n: _:
         let
           bodies = if rooted then rows.${n}.supplied or { } else bodiesAt n;
         in
-        builtins.concatMap (v: if bodies ? ${v} then placedInCopy v bodies.${v} else placedIn.${v} or [ ]) (
-          builtins.attrNames reachedByOf.${n}
-        )
+        if bodies == { } then
+          builtins.concatMap (v: placedIn.${v} or [ ]) (builtins.attrNames reachedByOf.${n})
+        else
+          placedBeside bodies (builtins.attrNames reachedByOf.${n})
       ) nodes;
-      settled = builtins.mapAttrs (
-        _: ids:
-        ids == [ ]
-        || builtins.length ids == builtins.length (builtins.attrNames (builtins.groupBy (id: id) ids))
-      ) placedNamesOf;
+      placedBeside =
+        bodies: reached:
+        let
+          listed = builtins.concatMap (
+            v: if bodies ? ${v} then placedOf bodies.${v}.sites else placedIn.${v} or [ ]
+          ) reached;
+          copied = builtins.attrNames (
+            builtins.groupBy (id: id) (
+              builtins.concatMap (v: if bodies ? ${v} then placedOf bodies.${v}.sites else [ ]) reached
+            )
+          );
+          own = builtins.concatMap (
+            v:
+            if bodies ? ${v} then
+              builtins.filter (id: builtins.elem id copied) (placedIn.${v} or [ ])
+            else
+              placedIn.${v} or [ ]
+          ) reached;
+        in
+        if distinct listed || copied == [ ] then
+          listed
+        else
+          own ++ builtins.filter (id: !(builtins.elem id own)) copied;
+      distinct =
+        ids: builtins.length ids == builtins.length (builtins.attrNames (builtins.groupBy (id: id) ids));
+      settled = builtins.mapAttrs (_: ids: ids == [ ] || distinct ids) placedNamesOf;
       checkPlacedName =
         n: id:
         if builtins.length (builtins.filter (x: x == id) placedNamesOf.${n}) > 1 then
