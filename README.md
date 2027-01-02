@@ -76,7 +76,8 @@ members, in declared order:
   A node takes one body for one aspect, the first it reaches (gen-aspects, "Edited copies of registered aspects"), and two that
   visibly differ are refused by name. Where a copy and its original are both in reach, the order of a node's members says
   which comes first. A property on a whole class of a copy, as `mkForce`, ends at the copy.
-  Three things in a copy are refused where that class is asked, and nowhere else: a raw function at a class key; a class
+  Three things in a copy are refused where that class is asked, and nowhere else: a raw function at a class key,
+  or as a part of a `mkMerge` there; a class
   written anew, or taken away, while the function its source wrote there still stands in the list; and a list written anew
   without the function of a class the copy kept. Declare such an aspect separately, as `aspects.fresh = { … };`, and
   include that;
