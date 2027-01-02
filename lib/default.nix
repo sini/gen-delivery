@@ -3510,7 +3510,23 @@ let
                   given = suppliedEntry v facts.nodeData.${v} bodies.${v}.given;
                 };
               in
-              map (i: entry (i // { has = hasOf (contentOf i); })) ([ item ] ++ contentTree item)
+              if rooted then
+                map (i: entry (i // { has = hasOf (contentOf i); })) ([ item ] ++ contentTree item)
+              else
+                # A copy's own list, edited or not, passes the same refusals as a declared one's (`entriesAt`).
+                let
+                  items = [ item ] ++ contentTree item;
+                  refused = refusedIn items;
+                in
+                map (
+                  i:
+                  entry (
+                    i
+                    // {
+                      has = builtins.seq refused (builtins.mapAttrs (_: builtins.seq refused) (hasOf (contentOf i)));
+                    }
+                  )
+                ) items
             else if facts.nodeData ? ${v} then
               entriesAt.${v}
             else
@@ -3977,21 +3993,21 @@ let
       # Per facts vertex: its items' sites pass `succ`'s refusals, every site kind `succ` does not
       # deliver refusing by `succ`'s own arm. An anonymous declaration's sites are its host's items.
       refusedAt = builtins.mapAttrs (
-        v: _:
-        builtins.foldl' (
-          acc: item:
-          let
-            sites = itemSites item;
-          in
-          builtins.foldl' (
-            acc': i:
-            let
-              site = builtins.elemAt sites i;
-            in
-            if site.kind != "local" && site.kind != "content" then siteRefusal item i site else acc'
-          ) acc (builtins.genList (i: i) (builtins.length sites))
-        ) null ([ (nodeItem v) ] ++ staticTree.${v})
+        v: _: refusedIn ([ (nodeItem v) ] ++ staticTree.${v})
       ) facts.nodeData;
+      refusedIn = builtins.foldl' (
+        acc: item:
+        let
+          sites = itemSites item;
+        in
+        builtins.foldl' (
+          acc': i:
+          let
+            site = builtins.elemAt sites i;
+          in
+          if site.kind != "local" && site.kind != "content" then siteRefusal item i site else acc'
+        ) acc (builtins.genList (i: i) (builtins.length sites))
+      ) null;
       setOf =
         vs:
         builtins.listToAttrs (

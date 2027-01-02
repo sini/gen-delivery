@@ -1374,6 +1374,8 @@ in
     # `instances` does and as both do without the key, and refuses what is wrong in such an edit. RED: the first reading gives
     # "below old" for each edit of a class, the wrong ones included. A visible edit is refused beside the key in both. A tree
     # that cuts by the key (`used`) is refused without `instances`, which say what is cut.
+    # `misspeltClass` and `orphan` are served WITHOUT the key: that is the open hole den-hoag-e12sv, a misspelling in an edit
+    # that nobody names, and no promise. Who repairs it writes "REFUSED" there.
     test-a-class-edit-is-seen-without-instances-beside-a-declared-cut-key =
       let
         read =
@@ -1519,6 +1521,98 @@ in
               without = "below new";
               "with" = "below new";
             };
+          };
+        };
+      };
+    # A copy takes the list of its source along, edited or not, and what is no aspect there is refused as it is in a declared
+    # aspect, whichever class is asked. RED: with the source's class kept, `V` is empty and nothing is said; with the class
+    # gone, `T` too.
+    test-a-wrong-element-in-the-list-of-a-copy-is-refused =
+      let
+        at =
+          element: copy: keyed:
+          let
+            a = result.values.aspects;
+            result = run {
+              inherit keyed;
+              classes = [ "V" ];
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  role = m "old" // inc [ element ];
+                  below = m "below";
+                  box = inc [ (copy a.role) ];
+                }
+              ];
+            };
+            of = p: class: words (try (sort (builtins.concatMap marksOf p.nodes.h.classes.${class} or [ ])));
+          in
+          map
+            (p: [
+              (of p "T")
+              (of p "V")
+            ])
+            [
+              (result.projectWith { })
+              result.projected
+            ];
+        read =
+          element:
+          builtins.mapAttrs
+            (_: copy: {
+              key = at element copy true;
+              noKey = at element copy false;
+            })
+            {
+              byValue = role: role;
+              edited = role: role // m "new";
+              without = role: role // { T = null; };
+            };
+        every = v: {
+          key = [
+            v
+            v
+          ];
+          noKey = [
+            v
+            v
+          ];
+        };
+        refused = every [
+          "REFUSED"
+          "REFUSED"
+        ];
+      in
+      {
+        expr = {
+          right = read "below";
+          number = read 5;
+          list = read [ "below" ];
+        };
+        expected = {
+          right = {
+            byValue = every [
+              "below old"
+              ""
+            ];
+            edited = every [
+              "below new"
+              ""
+            ];
+            without = every [
+              "below"
+              ""
+            ];
+          };
+          number = {
+            byValue = refused;
+            edited = refused;
+            without = refused;
+          };
+          list = {
+            byValue = refused;
+            edited = refused;
+            without = refused;
           };
         };
       };
