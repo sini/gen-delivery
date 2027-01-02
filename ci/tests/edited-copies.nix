@@ -1654,6 +1654,235 @@ in
           };
         };
       };
+    # Beside a declared cut key a visible edit of a copy is refused, whichever class is asked and whatever else the node has.
+    # RED: without `instances`, where the list is taken away and nothing else gives the class, it is empty and nothing is said.
+    # Without the key each edit is delivered; that the misspelt class is served there is the open hole den-hoag-e12sv, and no
+    # promise. The text: `a-visible-edit-beside-a-cut-key`, ci/tests-error.nix.
+    test-a-visible-edit-beside-a-cut-key-is-refused-whichever-class-is-asked =
+      let
+        read =
+          edit:
+          let
+            at =
+              keyed: own:
+              let
+                a = result.values.aspects;
+                result = run {
+                  inherit keyed;
+                  classes = [ "V" ];
+                  scopes.h = [ "box" ];
+                  defs = [
+                    {
+                      pack = inc [ "below" ];
+                      below = m "below";
+                      added = m "added";
+                      box = own // inc [ (a.pack // edit) ];
+                    }
+                  ];
+                };
+                of = p: class: words (try (sort (builtins.concatMap marksOf (p.nodes.h.classes.${class} or [ ]))));
+                both = class: {
+                  without = of (result.projectWith { }) class;
+                  "with" = of result.projected class;
+                };
+                T = both "T";
+                V = both "V";
+              in
+              # the two readings agree, or both are shown
+              map (r: if r.without == r."with" then r.without else r) [
+                T
+                V
+              ];
+          in
+          {
+            key = at true { };
+            keyBesideOwn = at true (m "own");
+            noKey = at false { };
+            noKeyBesideOwn = at false (m "own");
+          };
+      in
+      {
+        expr = builtins.mapAttrs (_: read) {
+          none = { };
+          class = m "new";
+          listGone = inc [ ];
+          listGoneAndMisspelt = inc [ ] // {
+            Tt.marks = [ "x" ];
+          };
+          listGoneAndClass = inc [ ] // m "new";
+          listReplaced = inc [ "added" ];
+          listLonger = inc [
+            "below"
+            "added"
+          ];
+          nestedAdded.part = m "part";
+          misspelt.Tt.marks = [ "x" ];
+        };
+        expected = {
+          none = {
+            key = [
+              "below"
+              ""
+            ];
+            keyBesideOwn = [
+              "below own"
+              ""
+            ];
+            noKey = [
+              "below"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "below own"
+              ""
+            ];
+          };
+          class = {
+            key = [
+              "below new"
+              ""
+            ];
+            keyBesideOwn = [
+              "below new own"
+              ""
+            ];
+            noKey = [
+              "below new"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "below new own"
+              ""
+            ];
+          };
+          listGone = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              ""
+              ""
+            ];
+            noKeyBesideOwn = [
+              "own"
+              ""
+            ];
+          };
+          listGoneAndMisspelt = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              ""
+              ""
+            ];
+            noKeyBesideOwn = [
+              "own"
+              ""
+            ];
+          };
+          listGoneAndClass = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              "new"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "new own"
+              ""
+            ];
+          };
+          listReplaced = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              "added"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "added own"
+              ""
+            ];
+          };
+          listLonger = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              "added below"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "added below own"
+              ""
+            ];
+          };
+          nestedAdded = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              "below"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "below own"
+              ""
+            ];
+          };
+          misspelt = {
+            key = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            keyBesideOwn = [
+              "REFUSED"
+              "REFUSED"
+            ];
+            noKey = [
+              "below"
+              ""
+            ];
+            noKeyBesideOwn = [
+              "below own"
+              ""
+            ];
+          };
+        };
+      };
     # What is misspelt behind a function in place, under `closedKeys` and without them. In the function's own body it is refused
     # under a cut as it is without one; in a copy it is a visible edit, refused where something is cut.
     test-a-misspelling-behind-a-function-in-place-is-refused-under-a-cut =

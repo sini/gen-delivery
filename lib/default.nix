@@ -4005,7 +4005,13 @@ let
           let
             site = builtins.elemAt sites i;
           in
-          if site.kind != "local" && site.kind != "content" then siteRefusal item i site else acc'
+          if site.kind != "local" && site.kind != "content" then
+            siteRefusal item i site
+          # beside a declared cut key a visible edit is refused, whichever class is asked (`succAt`)
+          else if !rooted && site ? edited then
+            builtins.seq site.edited acc'
+          else
+            acc'
         ) acc (builtins.genList (i: i) (builtins.length sites))
       ) null;
       setOf =

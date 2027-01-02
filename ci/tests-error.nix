@@ -2014,4 +2014,77 @@ in
         expected = "below";
       };
     }) ways;
+
+  # An edit of a copy's list, of its keys or of its cuts is refused by name beside a declared cut key, in a node that has nothing
+  # else at the class that is asked.
+  flake.testsError.a-visible-edit-beside-a-cut-key =
+    let
+      F = import ./cuts-fixture.nix {
+        inherit
+          aspects
+          doorOver
+          genDelivery
+          genMerge
+          ;
+      };
+      read =
+        withInstances: edit:
+        let
+          a = result.values.aspects;
+          result = F.run {
+            scopes.h = [ "box" ];
+            defs = [
+              {
+                pack = F.inc [ "below" ];
+                below = F.m "below";
+                added = F.m "added";
+                box = F.inc [ (a.pack // edit) ];
+              }
+            ];
+          };
+          projected = if withInstances then result.projected else result.projectWith { };
+        in
+        F.words (F.sort (builtins.concatMap F.marksOf projected.nodes.h.classes.T));
+      text =
+        what:
+        exactly (
+          "gen-aspects.includes (aspect 'box', include position 0): aspect 'pack' includes ${what}. "
+          + "Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `config.aspects.fresh`."
+        );
+      visible = text "a visible edit in a tree with a declared cut key";
+      edits = {
+        list-gone = {
+          edit = F.inc [ ];
+          msg = visible;
+        };
+        list-gone-and-misspelt = {
+          edit = F.inc [ ] // {
+            Tt.marks = [ "x" ];
+          };
+          msg = visible;
+        };
+        list-replaced = {
+          edit = F.inc [ "added" ];
+          msg = visible;
+        };
+        nested-added = {
+          edit.part = F.m "part";
+          msg = visible;
+        };
+        cuts-edited = {
+          edit = F.cut [ "below" ];
+          msg = text "an edit of its cuts";
+        };
+      };
+    in
+    lib.concatMapAttrs (name: e: {
+      "test-${name}-plain" = {
+        expr = read false e.edit;
+        expectedError.msg = e.msg;
+      };
+      "test-${name}-instances" = {
+        expr = read true e.edit;
+        expectedError.msg = e.msg;
+      };
+    }) edits;
 }
