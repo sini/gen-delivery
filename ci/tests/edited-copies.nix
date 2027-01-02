@@ -576,7 +576,156 @@ in
             };
           };
       };
-    # A function in the list has no fields, so an edit of one would be lost.
+    # What the copy leaves out is not read, whatever the copy keeps beside it, as it was or changed.
+    test-what-a-copy-leaves-out-stays-unread =
+      let
+        named = name: { inherit name; } // m name;
+        unread = throw "an element that the copy leaves out";
+        at =
+          first: second: keep:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  role =
+                    m "old"
+                    // inc [
+                      first
+                      second
+                    ];
+                  box = inc [ (a.role // inc [ (keep (builtins.elemAt a.role.includes 1)) ]) ];
+                }
+              ];
+            };
+          in
+          words (try (via result));
+      in
+      {
+        expr =
+          builtins.concatMap
+            (
+              first:
+              builtins.concatMap
+                (
+                  second:
+                  map (at first second) [
+                    (e: e)
+                    (e: e // m "new")
+                  ]
+                )
+                [
+                  (named "kept")
+                  (m "kept")
+                ]
+            )
+            [
+              {
+                name = "gone";
+                T = unread;
+              }
+              { T = unread; }
+              (named "gone" // { includes = unread; })
+              (named "gone" // inc [ unread ])
+            ];
+        expected = builtins.concatLists (
+          builtins.genList (_: [
+            "kept old"
+            "new old"
+          ]) 8
+        );
+      };
+    # An element that another aspect's list holds is found there, at the top of the copy's list and in the list of an element.
+    # The other aspect keeps its own.
+    test-a-copy-takes-an-element-of-another-aspects-list =
+      let
+        at =
+          value: change: place: members:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = members;
+              defs = [
+                {
+                  leaf = m "leaf";
+                  two = m "two" // inc [ (value // inc [ "leaf" ]) ];
+                  role = m "old" // inc [ (m "n" // inc [ "leaf" ]) ];
+                  box = inc [ (a.role // inc (place (change (builtins.head a.two.includes)) a.role.includes)) ];
+                }
+              ];
+            };
+            plain = sort (builtins.concatMap marksOf (result.projectWith { }).nodes.h.classes.T);
+          in
+          map (marks: words (try marks)) [
+            (via result)
+            plain
+          ];
+        places = [
+          (e: l: l ++ [ e ])
+          (e: l: [ (builtins.head l // inc [ e ]) ])
+        ];
+        rows = map (
+          value:
+          builtins.concatMap
+            (
+              change:
+              builtins.concatMap (
+                place:
+                map (at value change place) [
+                  [ "box" ]
+                  [
+                    "box"
+                    "two"
+                  ]
+                ]
+              ) places
+            )
+            [
+              (e: e)
+              (e: e // m "q")
+            ]
+        );
+        twice = map (text: [
+          text
+          text
+        ]);
+        edited = [
+          "leaf n old q"
+          "leaf n old q two z"
+          "leaf n old q"
+          "leaf n old q two z"
+        ];
+      in
+      {
+        expr = rows [
+          ({ name = "z"; } // m "z")
+          (m "z")
+        ];
+        expected = [
+          (twice (
+            [
+              "leaf n old z"
+              "leaf n old two z"
+              "leaf n old z"
+              "leaf n old two z"
+            ]
+            ++ edited
+          ))
+          (twice (
+            [
+              "leaf n old z"
+              "leaf n old two z z"
+              "leaf n old z"
+              "leaf n old two z z"
+            ]
+            ++ edited
+          ))
+        ];
+      };
+    # A function in the list has no fields, so an edit of one would be lost. One that says nothing is none.
     test-an-edit-of-a-function-in-a-copied-list-is-refused =
       let
         at =
@@ -602,9 +751,15 @@ in
         expr = map at [
           (l: [ "extra" ] ++ l)
           (map (e: e // m "q"))
+          (map (e: e // inc (e.includes or [ ])))
+          (map (e: e // { T = e.T or { }; }))
+          (map (e: e // inc [ "extra" ]))
         ];
         expected = [
           "extra h old"
+          "REFUSED"
+          "h old"
+          "h old"
           "REFUSED"
         ];
       };

@@ -695,9 +695,25 @@
           echo "member-orders: $oneOrder thunks for 16 hosts in one order, $thunks with each in its own"
           [ "$thunks" -le $((oneOrder + 120)) ] \
             || die member-orders "hosts that list the same members in another order share nothing: $thunks thunks against $oneOrder"
+          # grow: one more aspect costs a host what the last one did, in bytes too: no walk copies what it has gathered.
+          # RED where a walk keeps its keys in a set of its own and adds each one to it.
+          for way in flat-name flat-value chain-name chain-value; do
+            [ "''${way%-*}" = flat ] && more=1 || more=0
+            for read in plain instances; do
+              for k in 48 96 192; do
+                at "grow-$way-$read" "$k" "$((k + more))"
+                eval "grow$k=$bytes"
+              done
+              # shellcheck disable=SC2154
+              echo "grow-$way-$read: $((grow96 - grow48)) bytes from 48 to 96 and $((grow192 - grow96)) from 96 to 192"
+              # shellcheck disable=SC2154
+              [ $((grow192 - grow96)) -le $((2 * (grow96 - grow48))) ] \
+                || die "grow-$way-$read" "an aspect costs more the more there are: $grow48 / $grow96 / $grow192 bytes at 48 / 96 / 192"
+            done
+          done
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "174" ] || die runner "expected 174 evaluations, ran $ran"
-          echo "tests-process: 48 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "198" ] || die runner "expected 198 evaluations, ran $ran"
+          echo "tests-process: 56 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
