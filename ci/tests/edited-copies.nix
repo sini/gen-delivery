@@ -1525,12 +1525,12 @@ in
         };
       };
     # A copy takes the list of its source along, edited or not, and what is no aspect there is refused as it is in a declared
-    # aspect, whichever class is asked. RED: with the source's class kept, `V` is empty and nothing is said; with the class
-    # gone, `T` too.
+    # aspect, whichever class is asked. RED: a class that the copy has nothing for is empty and nothing is said: `V`, and `T` too where
+    # the source has no class of its own or the copy takes it away. The text: `a-wrong-element-in-a-copy`, ci/tests-error.nix.
     test-a-wrong-element-in-the-list-of-a-copy-is-refused =
       let
         at =
-          element: copy: keyed:
+          own: element: copy: keyed:
           let
             a = result.values.aspects;
             result = run {
@@ -1539,7 +1539,7 @@ in
               scopes.h = [ "box" ];
               defs = [
                 {
-                  role = m "old" // inc [ element ];
+                  role = own // inc [ element ];
                   below = m "below";
                   box = inc [ (copy a.role) ];
                 }
@@ -1556,12 +1556,12 @@ in
               (result.projectWith { })
               result.projected
             ];
-        read =
-          element:
+        readOf =
+          own: element:
           builtins.mapAttrs
             (_: copy: {
-              key = at element copy true;
-              noKey = at element copy false;
+              key = at own element copy true;
+              noKey = at own element copy false;
             })
             {
               byValue = role: role;
@@ -1582,37 +1582,75 @@ in
           "REFUSED"
           "REFUSED"
         ];
+        # the wrong element stands alone: its source has no class of its own
+        alone = readOf { };
+        beside = readOf (m "old");
       in
       {
         expr = {
-          right = read "below";
-          number = read 5;
-          list = read [ "below" ];
+          alone = {
+            right = alone "below";
+            number = alone 5;
+            list = alone [ "below" ];
+          };
+          beside = {
+            right = beside "below";
+            number = beside 5;
+            list = beside [ "below" ];
+          };
         };
         expected = {
-          right = {
-            byValue = every [
-              "below old"
-              ""
-            ];
-            edited = every [
-              "below new"
-              ""
-            ];
-            without = every [
-              "below"
-              ""
-            ];
+          alone = {
+            right = {
+              byValue = every [
+                "below"
+                ""
+              ];
+              edited = every [
+                "below new"
+                ""
+              ];
+              without = every [
+                "below"
+                ""
+              ];
+            };
+            number = {
+              byValue = refused;
+              edited = refused;
+              without = refused;
+            };
+            list = {
+              byValue = refused;
+              edited = refused;
+              without = refused;
+            };
           };
-          number = {
-            byValue = refused;
-            edited = refused;
-            without = refused;
-          };
-          list = {
-            byValue = refused;
-            edited = refused;
-            without = refused;
+          beside = {
+            right = {
+              byValue = every [
+                "below old"
+                ""
+              ];
+              edited = every [
+                "below new"
+                ""
+              ];
+              without = every [
+                "below"
+                ""
+              ];
+            };
+            number = {
+              byValue = refused;
+              edited = refused;
+              without = refused;
+            };
+            list = {
+              byValue = refused;
+              edited = refused;
+              without = refused;
+            };
           };
         };
       };

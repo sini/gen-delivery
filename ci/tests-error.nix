@@ -1961,4 +1961,57 @@ in
       };
     };
   };
+
+  # What is no aspect, alone in the list of an aspect included by value as it is, is refused by the name of that aspect and its
+  # place: with and without `instances`, with and without a declared cut key.
+  flake.testsError.a-wrong-element-in-a-copy =
+    let
+      F = import ./cuts-fixture.nix {
+        inherit
+          aspects
+          doorOver
+          genDelivery
+          genMerge
+          ;
+      };
+      read =
+        keyed: withInstances: element:
+        let
+          a = result.values.aspects;
+          result = F.run {
+            inherit keyed;
+            scopes.h = [ "box" ];
+            defs = [
+              {
+                role = F.inc [ element ];
+                below = F.m "below";
+                box = F.inc [ a.role ];
+              }
+            ];
+          };
+          projected = if withInstances then result.projected else result.projectWith { };
+        in
+        F.words (F.sort (builtins.concatMap F.marksOf projected.nodes.h.classes.T));
+      ways = {
+        plain = read false false;
+        instances = read false true;
+        key = read true false;
+        key-and-instances = read true true;
+      };
+      text = exactly (builtins.replaceStrings [ "aspect 'a'" ] [ "aspect 'role'" ] (sealedInclude "0"));
+    in
+    lib.concatMapAttrs (way: of: {
+      "test-a-number-${way}" = {
+        expr = of 5;
+        expectedError.msg = text;
+      };
+      "test-a-list-${way}" = {
+        expr = of [ "below" ];
+        expectedError.msg = text;
+      };
+      "test-a-name-arrives-${way}" = {
+        expr = of "below";
+        expected = "below";
+      };
+    }) ways;
 }
