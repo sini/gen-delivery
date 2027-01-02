@@ -1370,6 +1370,47 @@ in
             ]
           ];
       };
+    # A PRESENT LIMIT: in a tree that declares a cut key, a reading without `instances` takes the registered body, so a class
+    # edit is not seen there. With `instances` it is delivered, and without the key both readings deliver it.
+    test-a-class-edit-beside-a-declared-cut-key-is-not-seen-without-instances =
+      let
+        at =
+          keyed:
+          let
+            a = result.values.aspects;
+            result = run {
+              inherit keyed;
+              scopes.h = [ "box" ];
+              defs = [
+                {
+                  role = m "old";
+                  box = inc [ (a.role // m "new") ];
+                }
+              ];
+            };
+            read = p: words (try (sort (builtins.concatMap marksOf p.nodes.h.classes.T)));
+          in
+          {
+            without = read (result.projectWith { });
+            "with" = read result.projected;
+          };
+      in
+      {
+        expr = {
+          key = at true;
+          noKey = at false;
+        };
+        expected = {
+          key = {
+            without = "old";
+            "with" = "new";
+          };
+          noKey = {
+            without = "new";
+            "with" = "new";
+          };
+        };
+      };
     # What is misspelt behind a function in place, under `closedKeys` and without them. In the function's own body it is refused
     # under a cut as it is without one; in a copy it is a visible edit, refused where something is cut.
     test-a-misspelling-behind-a-function-in-place-is-refused-under-a-cut =

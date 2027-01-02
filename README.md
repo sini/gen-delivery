@@ -74,8 +74,9 @@ members, in declared order:
 - an **edited copy**, an aspect included by value after `//`, delivers what the copy says, its classes and its own
   includes, at the nodes that reach it: `includes = [ (config.aspects.role // { nixos.marks = [ "new" ]; }) ];` gives `new`.
   A node takes one body for one aspect, the first it reaches (gen-aspects, "Edited copies of registered aspects"), and two that
-  visibly differ are refused by name. Where a copy and its original are both in reach, the order of a node's members says
-  which comes first. A property on a whole class of a copy, as `mkForce`, ends at the copy.
+  visibly differ are refused by name. In a tree that declares a cut key, a reading without `instances` does not see an edit of
+  class values alone: the aspect's registered classes are delivered. Hand `instances` there. Where a copy and its original are
+  both in reach, the order of a node's members says which comes first. A property on a whole class of a copy, as `mkForce`, ends at the copy.
   Three things in a copy are refused where that class is asked, and nowhere else: a raw function at a class key,
   or as a part of a `mkMerge` there; a class
   written anew, or taken away, while the function its source wrote there still stands in the list; and a list written anew
