@@ -690,8 +690,9 @@
           # cut-includes: where something is cut, a receiver of sixteen includes by name pays 16 thunks for the question
           # whether any is a copy, and one of sixteen by value the walk that says whose body each has. cut-fired is the
           # same where a function of each receiver leads to the list, as with the users of a host: one host that cuts, and
-          # up to 64 users of it who each reach 17 includes by name, pays 23 thunks and 1,024 bytes a user (Nix). Exact.
-          for pin in includes-name:29832:59664 includes-value:36368:72736 fired-name:38307:76611 fired-value:55979:111955; do
+          # up to 64 users of it who each reach 17 includes by name, pays 21 thunks and 960 bytes a user (Nix). cut-own
+          # is a function that lists the aspects itself, and the question costs no thunk for each of them. Exact.
+          for pin in includes-name:29832:59664 includes-value:36424:72848 fired-name:38291:76579 fired-value:56067:112131 own-name:42819:85635; do
             IFS=: read -r way low high <<<"$pin"
             at "cut-$way" 8 127; c8=$thunks; b8=$bytes
             at "cut-$way" 16 255; c16=$thunks; b16=$bytes
@@ -728,8 +729,8 @@
             done
           done
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "213" ] || die runner "expected 213 evaluations, ran $ran"
-          echo "tests-process: 61 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "216" ] || die runner "expected 216 evaluations, ran $ran"
+          echo "tests-process: 62 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

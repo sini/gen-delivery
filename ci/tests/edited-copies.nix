@@ -1249,6 +1249,127 @@ in
           "old"
         ];
       };
+    # A function written in the list of another is at its place among the copies too, where something is cut as where nothing
+    # is: each program is read without a cut, and with one at the host or at the user that stops nothing of it.
+    test-a-copy-behind-functions-in-place-is-the-same-under-a-cut =
+      let
+        at =
+          program:
+          let
+            read =
+              cuts:
+              let
+                a = result.values.aspects;
+                result = run {
+                  inherit cuts;
+                  keyed = false;
+                  scopes = {
+                    h = [ "box" ];
+                    ann = {
+                      members = [ "box" ];
+                      user = "ann";
+                      host = "h";
+                    };
+                  };
+                  fns = {
+                    source = { host, ... }: inc [ "role" ];
+                    copy = { host, ... }: inc [ (a.role // m "later") ];
+                    userSource = { user, ... }: inc [ "role" ];
+                  }
+                  // (program a).fns or { };
+                  defs = [
+                    (
+                      {
+                        role = m "old";
+                        added = m "added";
+                        spare = m "spare";
+                      }
+                      // (program a).defs or { }
+                    )
+                  ];
+                };
+              in
+              words (try (sort (builtins.concatMap marksOf result.projected.nodes.ann.classes.T)));
+          in
+          map read [
+            { }
+            { h = [ "spare" ]; }
+            { ann = [ "spare" ]; }
+          ];
+        new = a: a.role // m "new";
+        box = list: a: { fns.box = { host, ... }: inc (list a); };
+        long = 60;
+      in
+      {
+        expr = map at [
+          (box (a: [ ({ user, ... }: inc [ (new a) ]) ]))
+          (box (a: [
+            ({ user, ... }: inc [ (new a) ])
+            "source"
+          ]))
+          (box (a: [
+            "source"
+            ({ user, ... }: inc [ (new a) ])
+          ]))
+          (box (_: [
+            ({ user, ... }: inc [ "role" ])
+            "copy"
+          ]))
+          (box (a: [
+            ({ user, ... }: inc [ (new a) ])
+            "userSource"
+            ({ user, ... }: inc [ (a.role // m "second") ])
+          ]))
+          # one inside the other, three deep, and one of the host inside one of the user
+          (box (a: [
+            ({ user, ... }: inc [ ({ host, user, ... }: inc [ (new a) ]) ])
+            "source"
+          ]))
+          (a: {
+            fns.box =
+              { user, ... }:
+              inc [
+                ({ host, ... }: inc [ (new a) ])
+                "source"
+              ];
+          })
+          # a long chain leads to the copy
+          (a: {
+            fns.box =
+              { host, ... }:
+              inc [
+                ({ user, ... }: inc [ "link-0" ])
+                "source"
+              ];
+            defs = builtins.listToAttrs (
+              builtins.genList (i: {
+                name = "link-${toString i}";
+                value = inc [ (if i + 1 == long then new a else "link-${toString (i + 1)}") ];
+              }) long
+            );
+          })
+          # an edit of more than a class is refused where something is cut
+          (box (a: [ ({ user, ... }: inc [ (a.role // inc [ "added" ]) ]) ]))
+        ];
+        expected =
+          map (mark: builtins.genList (_: mark) 3) [
+            "new"
+            "new"
+            "old"
+            "old"
+            "new"
+            "new"
+            "new"
+            "new"
+          ]
+          ++ [
+            [
+              "added old"
+              "REFUSED"
+              "REFUSED"
+            ]
+          ];
+      };
     # A function written at a class key stands in the include list, marked with that key. The copy that keeps both has both; one
     # that parts them is refused where the class is asked, and nowhere else.
     test-a-class-function-and-its-class-are-kept-or-refused-together = {
