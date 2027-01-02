@@ -97,6 +97,8 @@ let
       }
       // extra;
   };
+  # What arrived, each arrival counted, in no promised order.
+  contents = builtins.sort builtins.lessThan;
   cyclic = {
     nixos.marks = [ "s" ];
     includes = [ cyclic ];
@@ -316,39 +318,43 @@ in
       ];
     };
     # G9b: an aspect split across modules (an attrset and a `{ config, ... }:` function) delivers
-    # BOTH parts: `aspectType` coerces the function part into inline content.
+    # BOTH definitions, each once.
     test-split-aspect-delivers-every-part = {
       expr = {
-        split = marks (
-          server
-            [ "p" ]
-            [
-              splitAttr
-              (splitFn { })
-            ]
+        split = contents (
+          marks (
+            server
+              [ "p" ]
+              [
+                splitAttr
+                (splitFn { })
+              ]
+          )
         );
         # G9bc CONTROL: the function as the only definition.
         single = marks (server [ "p" ] [ (splitFn { }) ]);
       };
       expected = {
         split = [
-          "fn"
           "attr"
+          "fn"
         ];
         single = [ "fn" ];
       };
     };
-    # G9c: what the split's function part includes is delivered too.
+    # G9c: what the split's function definition includes is delivered too.
     test-split-aspect-part-includes-are-followed = {
       expr = {
-        split = marks (
-          server
-            [ "p" ]
-            [
-              sshMarks
-              splitAttr
-              (splitFn { includes = [ "ssh" ]; })
-            ]
+        split = contents (
+          marks (
+            server
+              [ "p" ]
+              [
+                sshMarks
+                splitAttr
+                (splitFn { includes = [ "ssh" ]; })
+              ]
+          )
         );
         # G9cc CONTROL: the function alone.
         single = marks (
@@ -362,9 +368,9 @@ in
       };
       expected = {
         split = [
-          "ssh"
-          "fn"
           "attr"
+          "fn"
+          "ssh"
         ];
         single = [
           "ssh"
