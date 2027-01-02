@@ -3931,7 +3931,7 @@ let
       # no `nested` edge), so a static reach is one resolution PER FACTS VERTEX, shared by every
       # receiver, and a node's projection is the union of its members' reaches. A reach's facts (its
       # set, O's table over it and the table's count per declared class) are shared per MEMBER SET
-      # by every node with that set (`staticAt` for one member, `staticBySet` for several). A count
+      # by every node with that set (`staticAt` for one member, `staticByList` of the first list that has the set for several). A count
       # reads each delivered item's decision for its one class only after its vertex's sites pass
       # `succ`'s own refusals, so a reach that O would refuse refuses here first. A node whose reach meets a
       # guard leaf, or that the instance relation lists, takes the per-node strata whole: its
@@ -4152,8 +4152,8 @@ let
         else
           setKeyOf (map (k: facts.nodeIdOf.${k}) ks)
       ) nodes;
-      # Several members' reach, shared by every node whose member list has that one set. Its domain
-      # is the selected nodes' member lists, read declaration-side.
+      # Several members' reach is shared by every node whose member list has that one set: the first list that
+      # has it, whose facts they take. Its domain is the selected nodes' member lists, read declaration-side.
       staticBySet = builtins.listToAttrs (
         builtins.concatMap (
           nodeName:
