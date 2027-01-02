@@ -688,15 +688,16 @@
           [ $((nested32 - nested16)) -le $((3 * (nested16 - nested8))) ] \
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
           # cut-includes: where something is cut, a receiver of sixteen includes by name pays 16 thunks for the question
-          # whether any is a copy, and one of sixteen by value the walk that says whose body each has. Exact.
-          for pin in name:3729 value:4672; do
-            way=''${pin%:*} p=''${pin#*:}
-            at "cut-includes-$way" 8 127; c8=$thunks
-            at "cut-includes-$way" 16 255; c16=$thunks
-            at "cut-includes-$way" 32 511; c32=$thunks
-            echo "cut-includes-$way: $(((c16 - c8) / 8)) thunks a receiver (pin $p)"
-            [ $((c16 - c8)) = $((8 * p)) ] && [ $((c32 - c16)) = $((16 * p)) ] \
-              || die "cut-includes-$way" "expected $p thunks a receiver, measured $((c16 - c8)) over 8 and $((c32 - c16)) over 16"
+          # whether any is a copy, and one of sixteen by value the walk that says whose body each has. cut-fired is the
+          # same where a function of each receiver leads to the list, as with the users of a host. Exact.
+          for pin in includes-name:29832:59664 includes-value:37120:74240 fired-name:38307:76611 fired-value:56763:113523; do
+            IFS=: read -r way low high <<<"$pin"
+            at "cut-$way" 8 127; c8=$thunks
+            at "cut-$way" 16 255; c16=$thunks
+            at "cut-$way" 32 511; c32=$thunks
+            echo "cut-$way: $((c16 - c8)) thunks for 8 more receivers and $((c32 - c16)) for 16 (pins $low and $high)"
+            [ $((c16 - c8)) = "$low" ] && [ $((c32 - c16)) = "$high" ] \
+              || die "cut-$way" "expected $low thunks for 8 more receivers and $high for 16, measured $((c16 - c8)) and $((c32 - c16))"
           done
           # member-orders: hosts with one member set share its static facts in whatever order each lists them, where no
           # aspect is in reach both as a copy and otherwise.
@@ -707,8 +708,8 @@
           [ "$thunks" -le $((oneOrder + 120)) ] \
             || die member-orders "hosts that list the same members in another order share nothing: $thunks thunks against $oneOrder"
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "180" ] || die runner "expected 180 evaluations, ran $ran"
-          echo "tests-process: 50 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "186" ] || die runner "expected 186 evaluations, ran $ran"
+          echo "tests-process: 52 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

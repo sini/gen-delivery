@@ -96,15 +96,17 @@ let
       inherit (r.projectWith { }) nodes;
     in
     builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 (builtins.attrNames nodes);
-  # `n` hosts that each have a list of sixteen, by name or by value, where one of them cuts one of those
+  # `n` hosts that each have a list of sixteen, by name or by value, where one of them cuts one of those. `fired`: each
+  # host has a function of its own that leads to the list, as each user of a host has.
   cutIncludes =
-    by:
+    fired: by:
     let
       names = builtins.genList (j: "a${toString j}") 16;
       hosts = [ "h" ] ++ builtins.genList (i: "h${toString i}") (builtins.fromJSON n - 1);
       r = cuts.run {
         keyed = false;
         cuts.h = [ "a1" ];
+        ${if fired then "placed" else null}.fire = { host, ... }: cuts.inc [ (by r.values.aspects "list") ];
         scopes = builtins.listToAttrs (
           map (name: {
             inherit name;
@@ -120,7 +122,8 @@ let
               }) names
             )
             // {
-              box = cuts.inc (map (by r.values.aspects) names);
+              ${if fired then "list" else null} = cuts.inc (map (by r.values.aspects) names);
+              box = cuts.inc (if fired then [ r.door.nodes.fire ] else map (by r.values.aspects) names);
             }
           )
         ];
@@ -161,8 +164,10 @@ in
     in
     builtins.length r.projected.nodes.h.classes.T;
   # sixteen hosts with the same `n` members, all in one order, or each starting at a member of its own
-  cut-includes-name = cutIncludes (_: name: name);
-  cut-includes-value = cutIncludes (a: name: a.${name});
+  cut-includes-name = cutIncludes false (_: name: name);
+  cut-includes-value = cutIncludes false (a: name: a.${name});
+  cut-fired-name = cutIncludes true (_: name: name);
+  cut-fired-value = cutIncludes true (a: name: a.${name});
   member-orders = memberOrders false;
   member-orders-rotated = memberOrders true;
 }
