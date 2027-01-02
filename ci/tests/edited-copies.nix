@@ -1370,6 +1370,76 @@ in
             ]
           ];
       };
+    # What is misspelt behind a function in place, under `closedKeys` and without them. In the function's own body it is refused
+    # under a cut as it is without one; in a copy it is a visible edit, refused where something is cut.
+    test-a-misspelling-behind-a-function-in-place-is-refused-under-a-cut =
+      let
+        read =
+          closed: body: cuts:
+          let
+            a = result.values.aspects;
+            result = run {
+              inherit closed cuts;
+              keyed = false;
+              scopes = {
+                h = [ "box" ];
+                ann = {
+                  members = [ "box" ];
+                  user = "ann";
+                  host = "h";
+                };
+              };
+              fns.box = { host, ... }: inc [ ({ user, ... }: body a) ];
+              defs = [
+                {
+                  role = m "old";
+                  spare = m "spare";
+                }
+              ];
+            };
+          in
+          words (try (sort (builtins.concatMap marksOf result.projected.nodes.ann.classes.T)));
+        cut = [
+          { h = [ "spare" ]; }
+          { ann = [ "spare" ]; }
+        ];
+        wrong = [
+          { Tt.marks = [ "x" ]; }
+          { includs = [ "role" ]; }
+          { part.Tt.marks = [ "x" ]; }
+        ];
+      in
+      {
+        expr = {
+          right = map (read true (_: m "own")) ([ { } ] ++ cut);
+          body = map (edit: map (read true (_: m "own" // edit)) ([ { } ] ++ cut)) wrong;
+          copy =
+            map (closed: map (edit: map (read closed (a: inc [ (a.role // m "new" // edit) ])) cut) wrong)
+              [
+                true
+                false
+              ];
+        };
+        expected = {
+          right = [
+            "own"
+            "own"
+            "own"
+          ];
+          body = builtins.genList (_: [
+            "REFUSED"
+            "REFUSED"
+            "REFUSED"
+          ]) 3;
+          copy = builtins.genList (
+            _:
+            builtins.genList (_: [
+              "REFUSED"
+              "REFUSED"
+            ]) 3
+          ) 2;
+        };
+      };
     # A function written at a class key stands in the include list, marked with that key. The copy that keeps both has both; one
     # that parts them is refused where the class is asked, and nowhere else.
     test-a-class-function-and-its-class-are-kept-or-refused-together = {

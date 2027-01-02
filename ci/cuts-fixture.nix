@@ -75,6 +75,8 @@ rec {
       nodeKinds ? null,
       # whether the cut key is declared at all
       keyed ? true,
+      # whether an undeclared key is refused
+      closed ? false,
       # the class keys beside `T`
       classes ? [ ],
       # what is mounted into every aspect
@@ -88,6 +90,7 @@ rec {
       door = doorOver (fns // placed);
       config = cnf // {
         inherit nodeKinds;
+        ${if closed then "closedKeys" else null} = true;
         ${if modules == [ ] then null else "aspectModules"} = modules;
         keySemantics =
           (if keyed then cnf.keySemantics else removeAttrs cnf.keySemantics [ "without" ])
