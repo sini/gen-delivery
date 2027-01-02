@@ -725,6 +725,54 @@ in
           ))
         ];
       };
+    # Of two copies that functions of functions lead to, the first as it is written counts. The ids of the functions say nothing
+    # of it, so each pair of names is read in both orders.
+    test-the-first-written-copy-counts-behind-functions =
+      let
+        at =
+          suffix: members:
+          let
+            a = result.values.aspects;
+            to = mark: { host, ... }: inc [ (a.shared // m mark) ];
+            via = name: { host, ... }: inc [ name ];
+            result = run {
+              keyed = false;
+              scopes.h = map (name: "${name}${suffix}") members;
+              fns = {
+                "second-left${suffix}" = to "left";
+                "second-right${suffix}" = to "right";
+                "left${suffix}" = via "second-left${suffix}";
+                "right${suffix}" = via "second-right${suffix}";
+              };
+              defs = [ { shared = m "shared"; } ];
+            };
+          in
+          words (try (sort (builtins.concatMap marksOf result.projected.nodes.h.classes.T)));
+      in
+      {
+        expr =
+          map
+            (suffix: [
+              (at suffix [
+                "left"
+                "right"
+              ])
+              (at suffix [
+                "right"
+                "left"
+              ])
+            ])
+            [
+              ""
+              "-a"
+              "-b"
+              "-c"
+            ];
+        expected = builtins.genList (_: [
+          "left"
+          "right"
+        ]) 4;
+      };
     # A function in the list has no fields, so an edit of one would be lost. One that says nothing is none.
     test-an-edit-of-a-function-in-a-copied-list-is-refused =
       let
