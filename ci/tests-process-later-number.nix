@@ -2,6 +2,7 @@
 # every cell in it. The number of a copy that waits for a comparison that fails: a failure nothing catches leaves
 # its trace on stderr, where `tests-process.nix` reads the text beside it. And the cost of `n` derivations of one
 # output path, each inside the last, below a cut. And what hosts with one member set share.
+# And what one more aspect costs a host.
 {
   arm,
   n,
@@ -96,8 +97,54 @@ let
       inherit (r.projectWith { }) nodes;
     in
     builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 (builtins.attrNames nodes);
+  # `n` more aspects: each a member that includes one and the same, or a chain of them below one member.
+  grow =
+    shape: byValue: withInstances:
+    let
+      size = builtins.fromJSON n;
+      nameOf = i: "a${toString (1000 + i)}";
+      names = builtins.genList nameOf size;
+      a = r.values.aspects;
+      to = name: if byValue then a.${name} else name;
+      r = cuts.run {
+        keyed = false;
+        scopes.h = if shape == "flat" then names else [ (nameOf 0) ];
+        defs = [
+          (
+            builtins.listToAttrs (
+              builtins.genList (i: {
+                name = nameOf i;
+                value =
+                  cuts.m (nameOf i)
+                  // cuts.inc (
+                    if shape == "flat" then
+                      [ (to "base") ]
+                    else if i + 1 < size then
+                      [ (to (nameOf (i + 1))) ]
+                    else
+                      [ ]
+                  );
+              }) size
+            )
+            // {
+              base = cuts.m "base";
+            }
+          )
+        ];
+      };
+    in
+    builtins.length
+      (r.projectWith (if withInstances then { inherit (r) instances; } else { })).nodes.h.classes.T;
 in
 {
+  grow-flat-name-plain = grow "flat" false false;
+  grow-flat-value-plain = grow "flat" true false;
+  grow-flat-name-instances = grow "flat" false true;
+  grow-flat-value-instances = grow "flat" true true;
+  grow-chain-name-plain = grow "chain" false false;
+  grow-chain-value-plain = grow "chain" true false;
+  grow-chain-name-instances = grow "chain" false true;
+  grow-chain-value-instances = grow "chain" true true;
   later-number = builtins.stringLength fixture.lastNumber;
   # the same number where the two values have names of their own
   later-number-two-names =

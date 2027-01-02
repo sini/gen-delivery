@@ -1770,46 +1770,75 @@ let
                   site.target or null
               )
             ]) (x.sites or facts.includeSitesOf.${x.key});
-          visit =
-            seen: x:
-            if seen ? ${x.key} then
-              let
-                first = seen.${x.key};
-                field =
-                  if keys first != keys x then
-                    "keys"
-                  else if shape first != shape x then
-                    "includes"
-                  else
-                    null;
-              in
-              if !(first ? given || x ? given) then
-                seen
-              else if field != null then
-                throw "gen-delivery: project: ${
-                  if n == null then "a receiver" else "receiver '${n}'"
-                } reaches '${x.key}' at '${first.place}' and '${x.place}' with different ${field}. Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `config.aspects.fresh`."
-              else
-                seen // { "%" = null; }
+          differs =
+            first: x:
+            if keys first != keys x then
+              "keys"
+            else if shape first != shape x then
+              "includes"
             else
-              builtins.foldl' visit (seen // { ${x.key} = x; }) (kids x);
-          met = builtins.foldl' visit { } (
-            map (key: {
-              inherit key;
-              place = "member ${key}";
-            }) start
-            ++ (
-              if n == null then [ ] else applied (if rooted then reachesAt n else instances.reaches.${n} or { })
-            )
-          );
-          all = if met ? "%" then builtins.removeAttrs met [ "%" ] else met;
+              null;
+          walk =
+            published.preorder
+              {
+                ends =
+                  x:
+                  if x ? sites then
+                    x.sites == [ ]
+                  else
+                    !(x ? inst) && (!(facts.nodeData ? ${x.key}) || guardAt x.key || declaredKids.${x.key} == [ ]);
+                below = x: _: up: {
+                  kids = kids x;
+                  inherit up;
+                };
+              }
+              [
+                {
+                  kids =
+                    map (key: { inherit key; }) start
+                    ++ (
+                      if n == null then [ ] else applied (if rooted then reachesAt n else instances.reaches.${n} or { })
+                    );
+                }
+              ];
+          met = builtins.filter (i: i ? name) walk;
+          # each address with the edge that first led to it
+          first = builtins.listToAttrs met;
+          copied = builtins.any (e: e ? x && e.x ? given) walk;
+          # Each later edge to an aspect that is here or there a copy, held to the body the aspect has.
+          repeats =
+            { x, ... }@e:
+            let
+              f = first.${x.key};
+            in
+            f.key != e.key
+            && (f.x ? given || x ? given)
+            && (
+              let
+                field = differs f.x x;
+              in
+              field == null
+              || throw "gen-delivery: project: ${
+                if n == null then "a receiver" else "receiver '${n}'"
+              } reaches '${x.key}' at '${placeOfEdge f}' and '${placeOfEdge e}' with different ${field}. Declare the changed aspect separately, for example `aspects.fresh.nixos.marks = [ \"new\" ];`, then include `config.aspects.fresh`."
+            );
+          placeOfEdge = e: e.x.place or "member ${e.x.key}";
+          # Whether an aspect was met twice, once as a copy: then the order of the members decides which body is here.
+          ordered = copied && builtins.foldl' (any: e: e ? x && repeats e || any) false walk;
         in
-        {
-          S = builtins.mapAttrs (_: _: false) all;
-          bodies = prelude.filterAttrs (_: x: x ? given) all;
-          # Whether an aspect was met twice, once as a copy: then the order of the members decides which body is here. An
-          # id escapes its `%`, so none is that key.
-          ordered = met ? "%";
+        builtins.seq ordered {
+          S = builtins.mapAttrs (_: _: false) first;
+          bodies =
+            if copied then
+              builtins.listToAttrs (
+                map (i: {
+                  inherit (i) name;
+                  value = i.value.x;
+                }) (builtins.filter (i: i.value.x ? given) met)
+              )
+            else
+              { };
+          inherit ordered;
         };
       closureAt = builtins.mapAttrs (n: v: closeOver n (map (memberId n) (v.aspects or [ ]))) nodes;
       bodiesAt =
@@ -4031,25 +4060,53 @@ let
       # Whether a declaration leads to an include by value: its own preorder, up to the first. It reads the lists that a walk
       # of any node reads before it meets a copy, and no other, so a node that asks its members in its own order opens nothing
       # that its walk would leave shut. One fact per declaration, for every node.
-      bears = builtins.mapAttrs (v: _: leadsFrom { } v == null) facts.nodeData;
-      # the declarations passed, or null from the first include by value on
-      leadsFrom =
-        seen: v:
-        if seen ? ${v} || !(facts.nodeData ? ${v}) || guardAt v then
-          seen
-        else
-          leadsIn (seen // { ${v} = null; }) facts.includeSitesOf.${v};
-      leadsIn = builtins.foldl' (
-        seen: site:
-        if seen == null then
-          null
-        else if site.kind == "local" then
-          if site ? given then null else leadsFrom seen site.target
-        else if site.kind == "content" then
-          leadsIn seen site.sites
-        else
-          seen
-      );
+      bears = builtins.mapAttrs (
+        v: _:
+        builtins.any (i: i ? stop) (
+          published.preorder
+            {
+              ends = x: !(leads ? ${x.key}) || (leads.${x.key}.kids or null) == [ ];
+              below =
+                x: _: up:
+                if leads.${x.key} ? kids then
+                  {
+                    inherit (leads.${x.key}) kids;
+                    inherit up;
+                  }
+                else
+                  leads.${x.key};
+            }
+            [
+              {
+                kids = [ { key = v; } ];
+              }
+            ]
+        )
+      ) facts.nodeData;
+      leads =
+        let
+          byValue = s: if s.kind == "content" then builtins.any byValue s.sites else s ? given;
+          targets = builtins.concatMap (
+            s:
+            if s.kind == "local" then
+              [ { key = s.target; } ]
+            else if s.kind == "content" then
+              targets s.sites
+            else
+              [ ]
+          );
+        in
+        builtins.mapAttrs (
+          v: _:
+          if guardAt v then
+            null
+          else if builtins.any byValue facts.includeSitesOf.${v} then
+            { stop = true; }
+          else
+            {
+              kids = targets facts.includeSitesOf.${v};
+            }
+        ) facts.nodeData;
       # One member list's own walk, and the facts over it where its order decides which body an aspect has. Only a walk in
       # the order that the host wrote can tell: in another one a copy would be met that this host never follows.
       staticByList = listsOf (ids: rec {
@@ -4106,7 +4163,7 @@ let
             [
               {
                 name = setKeyAt.${nodeName};
-                value = staticByList.${builtins.toJSON (idsAt nodeName)}.facts;
+                value = builtins.toJSON (idsAt nodeName);
               }
             ]
         ) (builtins.attrNames nodes)
@@ -4116,18 +4173,24 @@ let
         if instances.reaches ? ${nodeName} || instances.nestedAt ? ${nodeName} then
           null
         else if setKeyAt.${nodeName} != null then
+          let
+            first = staticBySet.${setKeyAt.${nodeName}};
+            own = builtins.toJSON (idsAt nodeName);
+          in
           if
-            builtins.any (v: bears.${v}) (idsAt nodeName)
-            && staticByList.${builtins.toJSON (idsAt nodeName)}.closure.ordered
+            own != first && builtins.any (v: bears.${v}) (idsAt nodeName) && staticByList.${own}.closure.ordered
           then
-            staticByList.${builtins.toJSON (idsAt nodeName)}.facts
+            staticByList.${own}.facts
           else
-            staticBySet.${setKeyAt.${nodeName}}
+            staticByList.${first}.facts
         else
           let
             ids = map (memberId nodeName) (inst.aspects or [ ]);
           in
-          if builtins.length ids == 1 then staticAt.${builtins.head ids} else staticBySet.${setKeyOf ids};
+          if builtins.length ids == 1 then
+            staticAt.${builtins.head ids}
+          else
+            staticByList.${staticBySet.${setKeyOf ids}}.facts;
       # A PRIORITY ON A WHOLE CLASS RANKS THE INSTANCES OF ONE DEFINITION AT THIS NODE, and ends there (ADR-0029): a
       # function of the user has one for each, and the strongest of them stands. The instances that it outranks
       # deliver an empty module, as `entryOf` does, so the lists stay positional. Asked of class `a` where an
