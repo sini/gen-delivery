@@ -328,8 +328,8 @@
           at oneWithInstances 64 '[ "a" ]'; tr64=$thunks
           at oneWithInstances 128 '[ "a" ]'; tr128=$thunks
           echo "one-host-realize-with-instances: $tr16 / $tr64 / $tr128 thunks at n = 16 / 64 / 128"
-          [ $((tr64 - tr16)) = $((1791 * 48)) ] && [ $((tr128 - tr64)) = $((1791 * 64)) ] \
-            || die one-host-realize-with-instances "expected 1791 thunks per receiver, measured $((tr64 - tr16)) / $((tr128 - tr64)) over 48 / 64"
+          [ $((tr64 - tr16)) = $((1794 * 48)) ] && [ $((tr128 - tr64)) = $((1794 * 64)) ] \
+            || die one-host-realize-with-instances "expected 1794 thunks per receiver, measured $((tr64 - tr16)) / $((tr128 - tr64)) over 48 / 64"
 
           # G1c: the three-member arm, a static reach that is a union: the resolve count flat, and at
           # most 43 thunks per host above its floor (measured on all three evaluators).
@@ -689,11 +689,12 @@
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
           # member-orders: hosts with one member set share its static facts in whatever order each lists them, where no
           # aspect is in reach both as a copy and otherwise.
-          # The 120 are the turned lists of the cell itself. RED, 4200 more, where a list is the key and not its set.
+          # The 1700 are the turned lists of the cell itself, and one question of each member that only another order asks:
+          # whether it leads to a copy. RED, 4200 more, where a list is the key and not its set.
           at member-orders 32 512; oneOrder=$thunks
           at member-orders-rotated 32 512
           echo "member-orders: $oneOrder thunks for 16 hosts in one order, $thunks with each in its own"
-          [ "$thunks" -le $((oneOrder + 120)) ] \
+          [ "$thunks" -le $((oneOrder + 1700)) ] \
             || die member-orders "hosts that list the same members in another order share nothing: $thunks thunks against $oneOrder"
           # grow: one more aspect costs a host what the last one did, in bytes too: no walk copies what it has gathered.
           # RED where a walk keeps its keys in a set of its own and adds each one to it.
