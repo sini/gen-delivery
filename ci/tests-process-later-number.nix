@@ -98,49 +98,91 @@ let
     in
     builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 (builtins.attrNames nodes);
   # `n` more aspects: each a member that includes one and the same, or a chain of them below one member.
-  grow =
-    shape: byValue: withInstances:
+  grow = growWhere { };
+  growCut = growWhere { cuts.h = [ "spare" ]; } "flat" true true;
+  growWhere =
+    extra: shape: byValue: withInstances:
     let
       size = builtins.fromJSON n;
       nameOf = i: "a${toString (1000 + i)}";
       names = builtins.genList nameOf size;
       a = r.values.aspects;
       to = name: if byValue then a.${name} else name;
+      r = cuts.run (
+        extra
+        // {
+          keyed = false;
+          scopes.h = if shape == "flat" then names else [ (nameOf 0) ];
+          defs = [
+            (
+              builtins.listToAttrs (
+                builtins.genList (i: {
+                  name = nameOf i;
+                  value =
+                    cuts.m (nameOf i)
+                    // cuts.inc (
+                      if shape == "flat" then
+                        [ (to "base") ]
+                      else if i + 1 < size then
+                        [ (to (nameOf (i + 1))) ]
+                      else
+                        [ ]
+                    );
+                }) size
+              )
+              // {
+                base = cuts.m "base";
+                ${if extra ? cuts then "spare" else null} = cuts.m "spare";
+              }
+            )
+          ];
+        }
+      );
+    in
+    builtins.length
+      (r.projectWith (if withInstances then { inherit (r) instances; } else { })).nodes.h.classes.T;
+  # `n` hosts that each have a list of sixteen, by name or by value, where one of them cuts one of those. `fired`: each
+  # host has a function of its own that leads to the list, as each user of a host has.
+  cutIncludes =
+    fired: by:
+    let
+      names = builtins.genList (j: "a${toString j}") 16;
+      hosts = [ "h" ] ++ builtins.genList (i: "h${toString i}") (builtins.fromJSON n - 1);
       r = cuts.run {
         keyed = false;
-        scopes.h = if shape == "flat" then names else [ (nameOf 0) ];
+        cuts.h = [ "a1" ];
+        ${if fired then "placed" else null}.fire = { host, ... }: cuts.inc [ (by r.values.aspects "list") ];
+        scopes = builtins.listToAttrs (
+          map (name: {
+            inherit name;
+            value = [ "box" ];
+          }) hosts
+        );
         defs = [
           (
             builtins.listToAttrs (
-              builtins.genList (i: {
-                name = nameOf i;
-                value =
-                  cuts.m (nameOf i)
-                  // cuts.inc (
-                    if shape == "flat" then
-                      [ (to "base") ]
-                    else if i + 1 < size then
-                      [ (to (nameOf (i + 1))) ]
-                    else
-                      [ ]
-                  );
-              }) size
+              map (name: {
+                inherit name;
+                value = cuts.m name;
+              }) names
             )
             // {
-              base = cuts.m "base";
+              ${if fired then "list" else null} = cuts.inc (map (by r.values.aspects) names);
+              box = cuts.inc (if fired then [ r.door.nodes.fire ] else map (by r.values.aspects) names);
             }
           )
         ];
       };
+      inherit (r.projected) nodes;
     in
-    builtins.length
-      (r.projectWith (if withInstances then { inherit (r) instances; } else { })).nodes.h.classes.T;
+    builtins.foldl' (s: h: s + builtins.length nodes.${h}.classes.T) 0 hosts;
 in
 {
   grow-flat-name-plain = grow "flat" false false;
   grow-flat-value-plain = grow "flat" true false;
   grow-flat-name-instances = grow "flat" false true;
   grow-flat-value-instances = grow "flat" true true;
+  grow-flat-value-cut = growCut;
   grow-chain-name-plain = grow "chain" false false;
   grow-chain-value-plain = grow "chain" true false;
   grow-chain-name-instances = grow "chain" false true;
@@ -175,6 +217,10 @@ in
       };
     in
     builtins.length r.projected.nodes.h.classes.T;
+  cut-includes-name = cutIncludes false (_: name: name);
+  cut-includes-value = cutIncludes false (a: name: a.${name});
+  cut-fired-name = cutIncludes true (_: name: name);
+  cut-fired-value = cutIncludes true (a: name: a.${name});
   # sixteen hosts with the same `n` members, all in one order, or each starting at a member of its own
   member-orders = memberOrders false;
   member-orders-rotated = memberOrders true;

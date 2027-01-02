@@ -687,6 +687,19 @@
           # shellcheck disable=SC2154
           [ $((nested32 - nested16)) -le $((3 * (nested16 - nested8))) ] \
             || die nested-repeat "the cost grows faster than the nesting: $nested8 -> $nested16 -> $nested32 thunks"
+          # cut-includes: where something is cut, a receiver of sixteen includes by name pays 16 thunks for the question
+          # whether any is a copy, and one of sixteen by value the walk that says whose body each has. cut-fired is the
+          # same where a function of each receiver leads to the list, as with the users of a host: one host that cuts, and
+          # up to 64 users of it who each reach 17 includes by name, pays 23 thunks and 1,024 bytes a user (Nix). Exact.
+          for pin in includes-name:29832:59664 includes-value:36960:73920 fired-name:38307:76611 fired-value:56619:113235; do
+            IFS=: read -r way low high <<<"$pin"
+            at "cut-$way" 8 127; c8=$thunks; b8=$bytes
+            at "cut-$way" 16 255; c16=$thunks; b16=$bytes
+            at "cut-$way" 32 511; c32=$thunks
+            echo "cut-$way: $((c16 - c8)) thunks and $((b16 - b8)) bytes for 8 more receivers and $((c32 - c16)) for 16 (pins $low and $high)"
+            [ $((c16 - c8)) = "$low" ] && [ $((c32 - c16)) = "$high" ] \
+              || die "cut-$way" "expected $low thunks for 8 more receivers and $high for 16, measured $((c16 - c8)) and $((c32 - c16))"
+          done
           # member-orders: hosts with one member set share its static facts in whatever order each lists them, where no
           # aspect is in reach both as a copy and otherwise.
           # The 1700 are the turned lists of the cell itself, and one question of each member that only another order asks:
@@ -700,7 +713,9 @@
           # RED where a walk keeps its keys in a set of its own and adds each one to it.
           for way in flat-name flat-value chain-name chain-value; do
             [ "''${way%-*}" = flat ] && more=1 || more=0
-            for read in plain instances; do
+            for read in plain instances cut; do
+              # a chain below a cut is not among them: what a cut holds for each place is as it was
+              [ "$read" = cut ] && [ "$way" != flat-value ] && continue
               for k in 48 96 192; do
                 at "grow-$way-$read" "$k" "$((k + more))"
                 eval "grow$k=$bytes"
@@ -713,8 +728,8 @@
             done
           done
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "198" ] || die runner "expected 198 evaluations, ran $ran"
-          echo "tests-process: 56 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "213" ] || die runner "expected 213 evaluations, ran $ran"
+          echo "tests-process: 61 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
