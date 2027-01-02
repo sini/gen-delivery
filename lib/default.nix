@@ -1580,7 +1580,12 @@ let
               # A copy of a named value is known by what the declaration's reader says of its element.
               sites =
                 if builtins.any isContent place.sites then
-                  readSites { vertices.${id}.entry = given; } id
+                  readSites {
+                    vertices.${id} = {
+                      entry = given;
+                      supplied = true;
+                    };
+                  } id
                 else
                   place.sites;
             }
@@ -1680,7 +1685,7 @@ let
       # THE COPIES A RECEIVER INCLUDES. One closure by address; the first value that leads to an address is
       # its body here, and every other value for it must look the same: the same keys, the same list.
       plainKids =
-        inBody: holder: sites:
+        inBody: inCopy: holder: sites:
         builtins.concatLists (
           prelude.imap0 (
             i: site:
@@ -1707,18 +1712,21 @@ let
               [
                 {
                   key = site.target;
-                  inherit (site) sites;
+                  sites = if inCopy then [ ] else site.sites;
                   inherit place;
                 }
               ]
-              ++ (if inClass.${site.target} or false then plainKids inBody place site.sites else [ ])
+              # a copy can hold one element twice with two lists, so each is followed where it stands
+              ++ (
+                if inCopy || inClass.${site.target} or false then plainKids inBody inCopy place site.sites else [ ]
+              )
             else if site.kind == "content" then
-              plainKids inBody place site.sites
+              plainKids inBody inCopy place site.sites
             else
               [ ]
           ) sites
         );
-      declaredKids = builtins.mapAttrs (v: plainKids false v) facts.includeSitesOf;
+      declaredKids = builtins.mapAttrs (v: plainKids false false v) facts.includeSitesOf;
       closeOver =
         n: start:
         let
@@ -1739,13 +1747,13 @@ let
             x:
             if x ? inst then
               builtins.filter (y: facts.nodeData ? ${y.key} && !guardAt y.key) (
-                plainKids true x.key (if rooted then row.sites.${x.key} else sitesOfInstance x.key)
+                plainKids true false x.key (if rooted then row.sites.${x.key} else sitesOfInstance x.key)
               )
               ++ applied (
                 if rooted then row.nestedAt.${x.key} or { } else instances.nestedAt.${n}.${x.key} or { }
               )
             else if x ? sites then
-              plainKids false x.key x.sites
+              plainKids false (x ? given) x.key x.sites
             else if facts.nodeData ? ${x.key} && !guardAt x.key then
               declaredKids.${x.key}
             else
@@ -4382,12 +4390,24 @@ let
                   builtins.head (oneAuthored nodeName dc (builtins.filter (a: shared.countOf.${a} > 0) as))
                 }
           ) (authoredBy nodeName);
+      # A copy may repeat what its original's list holds, and that is one declaration. So a name that comes twice in it counts
+      # as often as the original has it.
+      placedInCopy =
+        v: body:
+        let
+          listed = placedOf body.sites;
+          once = builtins.groupBy (id: id) listed;
+        in
+        if builtins.length listed == builtins.length (builtins.attrNames once) then
+          listed
+        else
+          builtins.filter (id: once ? ${id}) (placedIn.${v} or [ ]);
       placedNamesOf = builtins.mapAttrs (
         n: _:
         let
           bodies = if rooted then rows.${n}.supplied or { } else bodiesAt n;
         in
-        builtins.concatMap (v: if bodies ? ${v} then placedOf bodies.${v}.sites else placedIn.${v} or [ ]) (
+        builtins.concatMap (v: if bodies ? ${v} then placedInCopy v bodies.${v} else placedIn.${v} or [ ]) (
           builtins.attrNames reachedByOf.${n}
         )
       ) nodes;

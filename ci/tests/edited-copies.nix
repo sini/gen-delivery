@@ -518,6 +518,15 @@ in
           (map (e: e // { T = genMerge.mkForce { marks = [ "q" ]; }; }))
           (l: l ++ l)
           (map (e: e // { T = { host, ... }: { marks = [ host ]; }; }))
+          # one element twice, each with a list of its own, and an element in the list of its own copy
+          (l: [
+            (head l)
+            (head l // inc [ "extra" ])
+          ])
+          (l: [ (head l // inc [ (head l) ]) ])
+          # content written anew, one level down
+          (map (e: e // inc (e.includes ++ [ (m "z") ])))
+          (map (e: e // inc (e.includes ++ [ ({ host, ... }: m "z") ])))
         ];
       in
       {
@@ -543,6 +552,10 @@ in
               "extra n o old"
               "leaf old q q"
               twice
+              "REFUSED"
+              "extra leaf n n old"
+              "leaf n n old"
+              "REFUSED"
               "REFUSED"
             ];
           in
@@ -593,6 +606,48 @@ in
         expected = [
           "extra h old"
           "REFUSED"
+        ];
+      };
+    # A function that the copy repeats is the one that the original wrote, so nothing outside the two is asked for it. One in
+    # the original of a value is found where that stands in the value's own copy.
+    test-a-copied-list-repeats-its-function =
+      let
+        at =
+          listed: arrange:
+          let
+            a = result.values.aspects;
+            result = run {
+              keyed = false;
+              scopes.h = [ "box" ];
+              placed.written = { host, ... }: m host;
+              defs = [
+                {
+                  role = m "old" // inc (listed result.door.nodes.written);
+                  unreached.includes = throw "an unreached list";
+                  box = inc [ (a.role // inc (arrange a.role.includes)) ];
+                }
+              ];
+            };
+          in
+          words (try (via result));
+        named = name: includes: { inherit name; } // m name // inc includes;
+        head = builtins.head;
+      in
+      {
+        expr = [
+          (at (f: [ f ]) (l: l ++ l))
+          (at (f: [ (named "n" [ (named "o" [ f ]) ]) ]) (l: [
+            (
+              head l
+              // inc [
+                (head (head l).includes // inc ((head (head l).includes).includes ++ [ (head l) ]))
+              ]
+            )
+          ]))
+        ];
+        expected = [
+          "h old"
+          "h n n o o old"
         ];
       };
     # What an aspect module writes is in the value that is copied: a class written anew replaces it, a list written anew leaves
