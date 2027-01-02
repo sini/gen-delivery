@@ -4067,7 +4067,7 @@ let
               ]
           ) (builtins.attrNames nodes)
         );
-      idsAt = nodeName: map (k: facts.nodeIdOf.${k}) nodes.${nodeName}.aspects;
+      idsAt = nodeName: map (k: facts.nodeIdOf.${k}) (nodes.${nodeName}.aspects or [ ]);
       # Each selected node's member-set key, made once per node and read both by the memo's domain and
       # by the node's own lookup. Null where the node takes no several-member entry:
       # it is on the per-node strata, it has one member, or a member does not resolve, which then

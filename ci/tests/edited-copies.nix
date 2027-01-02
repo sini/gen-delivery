@@ -704,6 +704,44 @@ in
           ];
         };
       };
+    # A node that lists no member, or does not say, has nothing, beside nodes that share their facts.
+    test-a-node-without-members-has-nothing =
+      let
+        result = run {
+          keyed = false;
+          scopes.h = [
+            "role"
+            "other"
+          ];
+          defs = [
+            {
+              role = m "old";
+              other = m "other";
+            }
+          ];
+        };
+        inherit
+          (result.projectWith {
+            selectNodes = _: {
+              silent = { };
+              none.aspects = [ ];
+              two.aspects = [
+                "other"
+                "role"
+              ];
+            };
+          })
+          nodes
+          ;
+      in
+      {
+        expr = builtins.mapAttrs (_: n: words (sort (builtins.concatMap marksOf n.classes.T))) nodes;
+        expected = {
+          silent = "";
+          none = "";
+          two = "old other";
+        };
+      };
     # Where a scope cuts, here or for a peer, a copy that visibly differs is refused if it is followed.
     test-a-scope-that-cuts-refuses-a-visible-copy-it-follows =
       let
