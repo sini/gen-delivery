@@ -241,7 +241,8 @@ a part that is `null`. An `entry` of `contentGraph` still holds the merge as it 
 Three limits. `mkMerge [ null (mkIf false …) ]` is nothing in a plain aspect and refused in an applied one. As a part,
 `mkForce (mkIf true m)` is refused where `m` is more than settings (a function, a path, or a set with `imports`, `options`
 or `config`); write `mkIf true (mkForce m)`. In a plain aspect, a priority or an order around the merge
-(`mkForce (mkMerge …)`) leaves it as written: gen-merge takes it and nixpkgs refuses it.
+(`mkForce (mkMerge …)`) leaves it as written: where every part is settings gen-merge takes it and nixpkgs refuses it,
+and with a function, `imports` or `config` among the parts both refuse it.
 
 A `mkMerge` costs only where it is written: 0 without one, and 3 thunks and 304 B for each instance whose class is a
 merge of two settings (gen-merge, over the same merge handed on as written). A merge with a function costs 6 thunks and
