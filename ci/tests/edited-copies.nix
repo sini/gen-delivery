@@ -1370,44 +1370,155 @@ in
             ]
           ];
       };
-    # A PRESENT LIMIT: in a tree that declares a cut key, a reading without `instances` takes the registered body, so a class
-    # edit is not seen there. With `instances` it is delivered, and without the key both readings deliver it.
-    test-a-class-edit-beside-a-declared-cut-key-is-not-seen-without-instances =
+    # A reading without `instances` sees an edit of class values alone where a cut key is declared, as a reading with
+    # `instances` does and as both do without the key, and refuses what is wrong in such an edit. RED: the first reading gives
+    # "below old" for each edit of a class, the wrong ones included. A visible edit is refused beside the key in both. A tree
+    # that cuts by the key (`used`) is refused without `instances`, which say what is cut.
+    test-a-class-edit-is-seen-without-instances-beside-a-declared-cut-key =
       let
-        at =
-          keyed:
+        read =
+          {
+            edit,
+            own ? { },
+          }:
           let
-            a = result.values.aspects;
-            result = run {
-              inherit keyed;
-              scopes.h = [ "box" ];
-              defs = [
-                {
-                  role = m "old";
-                  box = inc [ (a.role // m "new") ];
-                }
-              ];
-            };
-            read = p: words (try (sort (builtins.concatMap marksOf p.nodes.h.classes.T)));
+            at =
+              keyed:
+              let
+                a = result.values.aspects;
+                result = run {
+                  inherit keyed;
+                  scopes.h = [ "box" ];
+                  defs = [
+                    {
+                      role = m "old" // inc [ "below" ];
+                      below = m "below";
+                      added = m "added";
+                      box = inc [ (a.role // edit) ] // (if keyed then own else { });
+                    }
+                  ];
+                };
+                of = p: words (try (sort (builtins.concatMap marksOf p.nodes.h.classes.T)));
+              in
+              {
+                without = of (result.projectWith { });
+                "with" = of result.projected;
+              };
           in
           {
-            without = read (result.projectWith { });
-            "with" = read result.projected;
+            key = at true;
+            noKey = at false;
           };
       in
       {
-        expr = {
-          key = at true;
-          noKey = at false;
+        expr = builtins.mapAttrs (_: read) {
+          none.edit = { };
+          class.edit = m "new";
+          forced.edit.T = genMerge.mkForce { marks = [ "new" ]; };
+          misspeltOption.edit.T.mraks = [ "new" ];
+          wrongType.edit.T.marks = 5;
+          misspeltClass.edit = m "new" // {
+            Tt.marks = [ "new" ];
+          };
+          orphan.edit = m "new" // {
+            part.foo = 5;
+          };
+          list.edit = inc [ "added" ];
+          used = {
+            edit = m "new";
+            own.without = [ "below" ];
+          };
         };
         expected = {
-          key = {
-            without = "old";
-            "with" = "new";
+          none = {
+            key = {
+              without = "below old";
+              "with" = "below old";
+            };
+            noKey = {
+              without = "below old";
+              "with" = "below old";
+            };
           };
-          noKey = {
-            without = "new";
-            "with" = "new";
+          class = {
+            key = {
+              without = "below new";
+              "with" = "below new";
+            };
+            noKey = {
+              without = "below new";
+              "with" = "below new";
+            };
+          };
+          forced = {
+            key = {
+              without = "below new";
+              "with" = "below new";
+            };
+            noKey = {
+              without = "below new";
+              "with" = "below new";
+            };
+          };
+          misspeltOption = {
+            key = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+            noKey = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+          };
+          wrongType = {
+            key = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+            noKey = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+          };
+          misspeltClass = {
+            key = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+            noKey = {
+              without = "below new";
+              "with" = "below new";
+            };
+          };
+          orphan = {
+            key = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+            noKey = {
+              without = "below new";
+              "with" = "below new";
+            };
+          };
+          list = {
+            key = {
+              without = "REFUSED";
+              "with" = "REFUSED";
+            };
+            noKey = {
+              without = "added old";
+              "with" = "added old";
+            };
+          };
+          used = {
+            key = {
+              without = "REFUSED";
+              "with" = "new";
+            };
+            noKey = {
+              without = "below new";
+              "with" = "below new";
+            };
           };
         };
       };

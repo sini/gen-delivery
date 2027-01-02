@@ -1695,7 +1695,12 @@ let
             if site.kind == "local" then
               [
                 (
-                  if site ? given && cutKeys == [ ] && facts.nodeData ? ${site.target} && !guardAt site.target then
+                  if
+                    site ? given
+                    && (cutKeys == [ ] || !rooted)
+                    && facts.nodeData ? ${site.target}
+                    && !guardAt site.target
+                  then
                     {
                       key = site.target;
                       inherit place;
@@ -1843,7 +1848,7 @@ let
       closureAt = builtins.mapAttrs (n: v: closeOver n (map (memberId n) (v.aspects or [ ]))) nodes;
       bodiesAt =
         n:
-        if n == null || cutKeys != [ ] then
+        if n == null then
           { }
         else if rooted then
           rows.${n}.supplied or { }
